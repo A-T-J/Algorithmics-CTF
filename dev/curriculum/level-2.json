@@ -1,0 +1,4434 @@
+{
+  "title": "Python sinior Level 2",
+  "modules": [
+    {
+      "title": "Review",
+      "lessons": [
+        {
+          "title": "Review 1 - Variables, Functions, Loops, Conditions",
+          "tasks": [
+            {
+              "title": "Variables and types",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Division and types",
+                  "statement": "What is the type of the value that 7 / 2 produces in Python 3?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o_int",
+                        "text": "int"
+                      },
+                      {
+                        "id": "o_float",
+                        "text": "float"
+                      },
+                      {
+                        "id": "o_str",
+                        "text": "str"
+                      },
+                      {
+                        "id": "o_err",
+                        "text": "It raises an error"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o_float"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "Which type is each value?",
+                  "statement": "Drop every value into the type it has.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "i1",
+                        "text": "42"
+                      },
+                      {
+                        "id": "i2",
+                        "text": "-7"
+                      },
+                      {
+                        "id": "i3",
+                        "text": "'hi'"
+                      },
+                      {
+                        "id": "i4",
+                        "text": "'42'"
+                      },
+                      {
+                        "id": "i5",
+                        "text": "[1, 2]"
+                      },
+                      {
+                        "id": "i6",
+                        "text": "[]"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_int",
+                        "label": "int"
+                      },
+                      {
+                        "id": "t_str",
+                        "label": "str"
+                      },
+                      {
+                        "id": "t_list",
+                        "label": "list"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "i1": "t_int",
+                    "i2": "t_int",
+                    "i3": "t_str",
+                    "i4": "t_str",
+                    "i5": "t_list",
+                    "i6": "t_list"
+                  }
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: swap two variables",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "a = 5",
+                      "b = 9",
+                      "a, b = b, a",
+                      "print(a, b)"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "a = 5\nb = 9\na, b = b, a\nprint(a, b)"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Conditions",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Which branch runs?",
+                  "statement": "What does this print?\n\nx = 7\nif x > 10:\n    print('large')\nelif x > 5:\n    print('medium')\nelse:\n    print('small')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o_large",
+                        "text": "large"
+                      },
+                      {
+                        "id": "o_medium",
+                        "text": "medium"
+                      },
+                      {
+                        "id": "o_small",
+                        "text": "small"
+                      },
+                      {
+                        "id": "o_none",
+                        "text": "Nothing at all"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o_medium"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Build the grade check",
+                  "statement": "Put the lines in the order that prints A for 90 and above, B for 80 and above, and C for anything else.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "l4",
+                        "text": "elif score >= 80:"
+                      },
+                      {
+                        "id": "l1",
+                        "text": "score = 85"
+                      },
+                      {
+                        "id": "l7",
+                        "text": "    print('C')"
+                      },
+                      {
+                        "id": "l2",
+                        "text": "if score >= 90:"
+                      },
+                      {
+                        "id": "l5",
+                        "text": "    print('B')"
+                      },
+                      {
+                        "id": "l3",
+                        "text": "    print('A')"
+                      },
+                      {
+                        "id": "l6",
+                        "text": "else:"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "l1",
+                    "l2",
+                    "l3",
+                    "l4",
+                    "l5",
+                    "l6",
+                    "l7"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Loops",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "How many times?",
+                  "statement": "How many times does the body of this loop run?\n\nfor i in range(2, 10, 2):",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o3",
+                        "text": "3"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "4"
+                      },
+                      {
+                        "id": "o5",
+                        "text": "5"
+                      },
+                      {
+                        "id": "o8",
+                        "text": "8"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o4"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: print the even numbers",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "for n in range(2, 11, 2):",
+                      "    print(n)"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "for n in range(2, 11, 2):\n    print(n)"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Functions",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "True about functions",
+                  "statement": "Pick every statement that is true of Python functions.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "f1",
+                        "text": "A function that returns nothing gives back None"
+                      },
+                      {
+                        "id": "f2",
+                        "text": "def is the keyword that defines one"
+                      },
+                      {
+                        "id": "f3",
+                        "text": "A parameter can have a default value"
+                      },
+                      {
+                        "id": "f4",
+                        "text": "A function must take at least one argument"
+                      },
+                      {
+                        "id": "f5",
+                        "text": "A function can return several values at once as a tuple"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "f1",
+                    "f2",
+                    "f3",
+                    "f5"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "Call and result",
+                  "statement": "Connect each call to the value it produces.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "c1",
+                        "text": "len('python')"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "max(4, 9)"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "sorted([3, 1, 2])"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "str(12) + '3'"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "r3",
+                        "text": "[1, 2, 3]"
+                      },
+                      {
+                        "id": "r1",
+                        "text": "6"
+                      },
+                      {
+                        "id": "r4",
+                        "text": "'123'"
+                      },
+                      {
+                        "id": "r2",
+                        "text": "9"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "c1": "r1",
+                    "c2": "r2",
+                    "c3": "r3",
+                    "c4": "r4"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Review 2 - Libraries, Modules and Debugging",
+          "tasks": [
+            {
+              "title": "Libraries and modules",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Importing sqrt",
+                  "statement": "Which import lets you write sqrt(16) with no prefix in front of it?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "m1",
+                        "text": "import math"
+                      },
+                      {
+                        "id": "m2",
+                        "text": "from math import sqrt"
+                      },
+                      {
+                        "id": "m3",
+                        "text": "import sqrt from math"
+                      },
+                      {
+                        "id": "m4",
+                        "text": "include math"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "m2"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "What is each module for?",
+                  "statement": "Connect each module to the job it does.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "mo1",
+                        "text": "math"
+                      },
+                      {
+                        "id": "mo2",
+                        "text": "random"
+                      },
+                      {
+                        "id": "mo3",
+                        "text": "datetime"
+                      },
+                      {
+                        "id": "mo4",
+                        "text": "json"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "u3",
+                        "text": "Dates, times and the gap between them"
+                      },
+                      {
+                        "id": "u1",
+                        "text": "Square roots, pi and rounding"
+                      },
+                      {
+                        "id": "u4",
+                        "text": "Reading and writing JSON text"
+                      },
+                      {
+                        "id": "u2",
+                        "text": "Shuffling a list and picking at random"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "mo1": "u1",
+                    "mo2": "u2",
+                    "mo3": "u3",
+                    "mo4": "u4"
+                  }
+                },
+                {
+                  "type": "categorize",
+                  "title": "Ships with Python, or installed?",
+                  "statement": "Some of these come with Python. The rest have to be installed with pip. Sort them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "p1",
+                        "text": "os"
+                      },
+                      {
+                        "id": "p2",
+                        "text": "random"
+                      },
+                      {
+                        "id": "p3",
+                        "text": "json"
+                      },
+                      {
+                        "id": "p4",
+                        "text": "numpy"
+                      },
+                      {
+                        "id": "p5",
+                        "text": "requests"
+                      },
+                      {
+                        "id": "p6",
+                        "text": "pandas"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_std",
+                        "label": "Standard library"
+                      },
+                      {
+                        "id": "t_pip",
+                        "label": "Installed with pip"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "p1": "t_std",
+                    "p2": "t_std",
+                    "p3": "t_std",
+                    "p4": "t_pip",
+                    "p5": "t_pip",
+                    "p6": "t_pip"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Debugging puzzles",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Name the error",
+                  "statement": "Which error does Python raise on this line?\n\nprint('total: ' + 5)",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "e1",
+                        "text": "TypeError"
+                      },
+                      {
+                        "id": "e2",
+                        "text": "NameError"
+                      },
+                      {
+                        "id": "e3",
+                        "text": "SyntaxError"
+                      },
+                      {
+                        "id": "e4",
+                        "text": "IndexError"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "e1"
+                  ]
+                },
+                {
+                  "type": "match",
+                  "title": "Error and cause",
+                  "statement": "Drop each mistake onto the error it raises.",
+                  "data": {
+                    "cards": [
+                      {
+                        "id": "k2",
+                        "text": "Asking for items[5] of a three-item list"
+                      },
+                      {
+                        "id": "k4",
+                        "text": "Leaving the colon off the end of an if line"
+                      },
+                      {
+                        "id": "k1",
+                        "text": "Using a variable that was never assigned"
+                      },
+                      {
+                        "id": "k3",
+                        "text": "Dividing by a value that turned out to be 0"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "g1",
+                        "label": "NameError"
+                      },
+                      {
+                        "id": "g2",
+                        "label": "IndexError"
+                      },
+                      {
+                        "id": "g3",
+                        "label": "ZeroDivisionError"
+                      },
+                      {
+                        "id": "g4",
+                        "label": "SyntaxError"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "g1": "k1",
+                    "g2": "k2",
+                    "g3": "k3",
+                    "g4": "k4"
+                  }
+                },
+                {
+                  "type": "sort",
+                  "title": "Debug in order",
+                  "statement": "Put the five steps in the order you would actually do them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "d3",
+                        "text": "Print the values going into that line"
+                      },
+                      {
+                        "id": "d1",
+                        "text": "Read the error message, last line first"
+                      },
+                      {
+                        "id": "d5",
+                        "text": "Run it again to confirm the fix"
+                      },
+                      {
+                        "id": "d2",
+                        "text": "Find the line number the message points at"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "Change the one thing that caused it"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d1",
+                    "d2",
+                    "d3",
+                    "d4",
+                    "d5"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Fix the average",
+                  "statement": "This should return the average but returns the total. What is the fix?\n\ndef average(numbers):\n    total = sum(numbers)\n    return total",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "return total / len(numbers)"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "return sum(total)"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "return total // numbers"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "return average(total)"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a1"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "What is wrong with this loop?",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "One short of the target",
+                  "statement": "This should print 1 to 5, but it stops at 4. What is wrong?\n\nfor i in range(1, 5):\n    print(i)",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "range stops before its second number, so it needs range(1, 6)"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "print should be outside the loop"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "range needs a third argument to reach 5"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "i is never assigned a value"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a1"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The loop that never ends",
+                  "statement": "This prints 0 forever. What is missing?\n\nn = 0\nwhile n < 5:\n    print(n)",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "n is never increased, so n < 5 stays true"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "while cannot take a comparison, it needs a range"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "print resets n to 0 on every pass"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "the condition should be n <= 5"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b1"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The total that forgets",
+                  "statement": "This should print 16, the sum of the list, but it prints 8. What is wrong?\n\nnumbers = [3, 5, 8]\nfor n in numbers:\n    total = 0\n    total = total + n\nprint(total)",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "total = 0 is inside the loop, so it resets on every pass"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "print is outside the loop and should be inside it"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "the list has to be sorted before it can be added up"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "total + n should be total + numbers"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c1"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "What is wrong with this condition?",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Python refuses the line",
+                  "statement": "Python will not even run this. What is wrong?\n\nif score = 100:\n    print('perfect')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "d1",
+                        "text": "= assigns a value; a comparison needs =="
+                      },
+                      {
+                        "id": "d2",
+                        "text": "score has to be declared with a type first"
+                      },
+                      {
+                        "id": "d3",
+                        "text": "the condition needs brackets around it"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "'perfect' has to use double quotes"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d1"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The branch nothing reaches",
+                  "statement": "A score of 95 prints B instead of A. Why?\n\nif score >= 80:\n    print('B')\nelif score >= 90:\n    print('A')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "e1",
+                        "text": "95 already passes the first test, so the 90 test is never reached — check the highest band first"
+                      },
+                      {
+                        "id": "e2",
+                        "text": "elif should be a second if"
+                      },
+                      {
+                        "id": "e3",
+                        "text": "score >= 90 should be score > 90"
+                      },
+                      {
+                        "id": "e4",
+                        "text": "the two print lines are the wrong way round"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "e1"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "True or False, with x = 5",
+                  "statement": "x = 5. Sort each condition by what it evaluates to.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "f1",
+                        "text": "x == 5"
+                      },
+                      {
+                        "id": "f2",
+                        "text": "x != 5"
+                      },
+                      {
+                        "id": "f3",
+                        "text": "x > 5"
+                      },
+                      {
+                        "id": "f4",
+                        "text": "x >= 5"
+                      },
+                      {
+                        "id": "f5",
+                        "text": "x < 10 and x > 0"
+                      },
+                      {
+                        "id": "f6",
+                        "text": "x < 0 or x > 10"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_true",
+                        "label": "True"
+                      },
+                      {
+                        "id": "t_false",
+                        "label": "False"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "f1": "t_true",
+                    "f2": "t_false",
+                    "f3": "t_false",
+                    "f4": "t_true",
+                    "f5": "t_true",
+                    "f6": "t_false"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Broken imports",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Imported, but not defined",
+                  "statement": "This raises NameError: name 'sqrt' is not defined. The import worked, so what is wrong?\n\nimport math\nprint(sqrt(16))",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "g1",
+                        "text": "import math means the name lives on math, so it is math.sqrt(16)"
+                      },
+                      {
+                        "id": "g2",
+                        "text": "math does not have a sqrt function"
+                      },
+                      {
+                        "id": "g3",
+                        "text": "the import has to come after the code that uses it"
+                      },
+                      {
+                        "id": "g4",
+                        "text": "sqrt needs its argument as a string"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "g1"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The file that imports itself",
+                  "statement": "This works in one folder and crashes in another. The folder it crashes in has a file called random.py. Why?\n\nimport random\nprint(random.randint(1, 6))",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "h1",
+                        "text": "the local random.py shadows the real module, so the import finds the file instead"
+                      },
+                      {
+                        "id": "h2",
+                        "text": "random has to be installed with pip in that folder"
+                      },
+                      {
+                        "id": "h3",
+                        "text": "randint takes three arguments, not two"
+                      },
+                      {
+                        "id": "h4",
+                        "text": "the import should be from random import randint"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "h1"
+                  ]
+                },
+                {
+                  "type": "match",
+                  "title": "Which import gives which name?",
+                  "statement": "Drop each call onto the import line that makes it work.",
+                  "data": {
+                    "cards": [
+                      {
+                        "id": "i2",
+                        "text": "sqrt(16)"
+                      },
+                      {
+                        "id": "i4",
+                        "text": "sqrt(16) and pi, both unqualified"
+                      },
+                      {
+                        "id": "i1",
+                        "text": "math.sqrt(16)"
+                      },
+                      {
+                        "id": "i3",
+                        "text": "m.sqrt(16)"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "j1",
+                        "label": "import math"
+                      },
+                      {
+                        "id": "j2",
+                        "label": "from math import sqrt"
+                      },
+                      {
+                        "id": "j3",
+                        "label": "import math as m"
+                      },
+                      {
+                        "id": "j4",
+                        "label": "from math import *"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "j1": "i1",
+                    "j2": "i2",
+                    "j3": "i3",
+                    "j4": "i4"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Python next to other languages",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Python next to C++ and Java",
+                  "statement": "Pick every statement that is true of Python compared with C++ or Java.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "v1",
+                        "text": "A variable does not need a declared type"
+                      },
+                      {
+                        "id": "v2",
+                        "text": "Indentation marks a block, instead of braces"
+                      },
+                      {
+                        "id": "v3",
+                        "text": "Every statement has to end with a semicolon"
+                      },
+                      {
+                        "id": "v4",
+                        "text": "The same task usually runs slower than it would in C++"
+                      },
+                      {
+                        "id": "v5",
+                        "text": "The code is compiled to machine code before it runs"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "v1",
+                    "v2",
+                    "v4"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "Whose line is it?",
+                  "statement": "Each line is valid in one of the two. Sort them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "w1",
+                        "text": "print('hi')"
+                      },
+                      {
+                        "id": "w2",
+                        "text": "System.out.println(\"hi\");"
+                      },
+                      {
+                        "id": "w3",
+                        "text": "x = 5"
+                      },
+                      {
+                        "id": "w4",
+                        "text": "int x = 5;"
+                      },
+                      {
+                        "id": "w5",
+                        "text": "# a comment"
+                      },
+                      {
+                        "id": "w6",
+                        "text": "// a comment"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_py",
+                        "label": "Python"
+                      },
+                      {
+                        "id": "t_cj",
+                        "label": "Java or C++"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "w1": "t_py",
+                    "w2": "t_cj",
+                    "w3": "t_py",
+                    "w4": "t_cj",
+                    "w5": "t_py",
+                    "w6": "t_cj"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Dynamically typed",
+                  "statement": "Python is described as dynamically typed. What does that mean?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "y1",
+                        "text": "A variable takes its type from the value it holds, and the type is checked while the program runs"
+                      },
+                      {
+                        "id": "y2",
+                        "text": "A compiler checks every type before the program is allowed to run"
+                      },
+                      {
+                        "id": "y3",
+                        "text": "Every variable is a string until you convert it"
+                      },
+                      {
+                        "id": "y4",
+                        "text": "Once a variable has a type it can never hold another one"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "y1"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Dev Environment",
+      "lessons": [
+        {
+          "title": "Setup and Errors - Virtual Environments and try/except",
+          "tasks": [
+            {
+              "title": "The development environment",
+              "exercises": [
+                {
+                  "type": "connect",
+                  "title": "What does each tool do?",
+                  "statement": "Connect each tool to the job it does.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "w1",
+                        "text": "Python interpreter"
+                      },
+                      {
+                        "id": "w2",
+                        "text": "Code editor (VS Code)"
+                      },
+                      {
+                        "id": "w3",
+                        "text": "Terminal"
+                      },
+                      {
+                        "id": "w4",
+                        "text": "pip"
+                      },
+                      {
+                        "id": "w5",
+                        "text": "venv"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "j4",
+                        "text": "Downloads and installs packages"
+                      },
+                      {
+                        "id": "j1",
+                        "text": "Reads a .py file and runs it"
+                      },
+                      {
+                        "id": "j5",
+                        "text": "Gives one project its own set of packages"
+                      },
+                      {
+                        "id": "j3",
+                        "text": "Where you type commands like python main.py"
+                      },
+                      {
+                        "id": "j2",
+                        "text": "Where you write and edit the code"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "w1": "j1",
+                    "w2": "j2",
+                    "w3": "j3",
+                    "w4": "j4",
+                    "w5": "j5"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Running a file",
+                  "statement": "You saved your code as game.py and the terminal is open in that folder. Which command runs it?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "r1",
+                        "text": "pip game.py"
+                      },
+                      {
+                        "id": "r2",
+                        "text": "python game.py"
+                      },
+                      {
+                        "id": "r3",
+                        "text": "run game.py"
+                      },
+                      {
+                        "id": "r4",
+                        "text": "import game.py"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "r2"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "Terminal or .py file?",
+                  "statement": "Some of these are commands you type in the terminal. The rest are Python code that goes in the file. Sort them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "c1",
+                        "text": "pip install requests"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "import requests"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "python main.py"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "print('hello')"
+                      },
+                      {
+                        "id": "c5",
+                        "text": "python -m venv .venv"
+                      },
+                      {
+                        "id": "c6",
+                        "text": "def greet(name):"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_term",
+                        "label": "Typed in the terminal"
+                      },
+                      {
+                        "id": "t_file",
+                        "label": "Written in the .py file"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "c1": "t_term",
+                    "c2": "t_file",
+                    "c3": "t_term",
+                    "c4": "t_file",
+                    "c5": "t_term",
+                    "c6": "t_file"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Virtual environments",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Why a virtual environment?",
+                  "statement": "Your old project needs version 1 of a package. Your new one needs version 2. What does a virtual environment give you?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "v1",
+                        "text": "Python runs your program faster"
+                      },
+                      {
+                        "id": "v2",
+                        "text": "Each project gets its own packages, so both versions can be installed"
+                      },
+                      {
+                        "id": "v3",
+                        "text": "You can run Python without installing it"
+                      },
+                      {
+                        "id": "v4",
+                        "text": "Your code is backed up automatically"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "v2"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Start a new project",
+                  "statement": "Put the steps in order, from an empty folder to a running program that uses requests.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s4",
+                        "text": "Install a package: pip install requests"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "Create the environment: python -m venv .venv"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "Run the program: python main.py"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "Open a terminal in the project folder"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "Activate it, and check (.venv) shows before the prompt"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "What does each command do?",
+                  "statement": "Connect each command to what it does.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "m1",
+                        "text": "python -m venv .venv"
+                      },
+                      {
+                        "id": "m2",
+                        "text": "pip install requests"
+                      },
+                      {
+                        "id": "m3",
+                        "text": "pip freeze > requirements.txt"
+                      },
+                      {
+                        "id": "m4",
+                        "text": "pip install -r requirements.txt"
+                      },
+                      {
+                        "id": "m5",
+                        "text": "deactivate"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "u3",
+                        "text": "Writes every installed package and its version into a file"
+                      },
+                      {
+                        "id": "u5",
+                        "text": "Leaves the environment"
+                      },
+                      {
+                        "id": "u1",
+                        "text": "Creates a new environment in a folder called .venv"
+                      },
+                      {
+                        "id": "u4",
+                        "text": "Installs every package a file lists"
+                      },
+                      {
+                        "id": "u2",
+                        "text": "Installs one package into the active environment"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "m1": "u1",
+                    "m2": "u2",
+                    "m3": "u3",
+                    "m4": "u4",
+                    "m5": "u5"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Installed, but not found",
+                  "statement": "You ran pip install requests and it worked. Later you open a new terminal, run python main.py, and get:\n\nModuleNotFoundError: No module named 'requests'\n\nWhat is the most likely cause?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "e1",
+                        "text": "A package has to be installed again before every run"
+                      },
+                      {
+                        "id": "e2",
+                        "text": "requests is part of the standard library, so it must not be installed"
+                      },
+                      {
+                        "id": "e3",
+                        "text": "The virtual environment is not active in the new terminal"
+                      },
+                      {
+                        "id": "e4",
+                        "text": "The program has to be run with pip main.py instead"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "e3"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "try and except",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Caught",
+                  "statement": "What does this print?\n\ntry:\n    print(10 / 0)\nexcept ZeroDivisionError:\n    print('cannot divide by zero')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "0"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "ZeroDivisionError, and the program stops"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "cannot divide by zero"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "Nothing at all"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a3"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Build a safe input",
+                  "statement": "Put the lines in order: ask for an age, and print a friendly message instead of crashing when the answer is not a number.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "y4",
+                        "text": "except ValueError:"
+                      },
+                      {
+                        "id": "y2",
+                        "text": "    age = int(input('Age: '))"
+                      },
+                      {
+                        "id": "y5",
+                        "text": "    print('Please type a number')"
+                      },
+                      {
+                        "id": "y1",
+                        "text": "try:"
+                      },
+                      {
+                        "id": "y3",
+                        "text": "    print('Next year you will be', age + 1)"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "y1",
+                    "y2",
+                    "y3",
+                    "y4",
+                    "y5"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: a price that falls back to 0",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "try:",
+                      "    price = float(input('Price: '))",
+                      "except ValueError:",
+                      "    price = 0",
+                      "print('Price is', price)"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "try:\n    price = float(input('Price: '))\nexcept ValueError:\n    price = 0\nprint('Price is', price)"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "try/except puzzles",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Which lines print?",
+                  "statement": "What does this print?\n\ntry:\n    print('A')\n    x = int('hello')\n    print('B')\nexcept ValueError:\n    print('C')\nprint('D')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "p1",
+                        "text": "A, B, C, D"
+                      },
+                      {
+                        "id": "p2",
+                        "text": "A, C, D"
+                      },
+                      {
+                        "id": "p3",
+                        "text": "A, B, D"
+                      },
+                      {
+                        "id": "p4",
+                        "text": "C, D"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "p2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The wrong except",
+                  "statement": "What happens when this runs?\n\nnumbers = [4, 8, 15]\ntry:\n    print(numbers[3])\nexcept ValueError:\n    print('bad value')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "n1",
+                        "text": "It prints bad value"
+                      },
+                      {
+                        "id": "n2",
+                        "text": "It prints 15"
+                      },
+                      {
+                        "id": "n3",
+                        "text": "It crashes with IndexError, because only ValueError is caught"
+                      },
+                      {
+                        "id": "n4",
+                        "text": "Nothing, the error is ignored"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "n3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "else and finally",
+                  "statement": "else runs only when try raised nothing. finally runs every time. What does this print?\n\ntry:\n    n = int('seven')\nexcept ValueError:\n    print('error')\nelse:\n    print('ok')\nfinally:\n    print('done')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "f1",
+                        "text": "error, ok, done"
+                      },
+                      {
+                        "id": "f2",
+                        "text": "ok, done"
+                      },
+                      {
+                        "id": "f3",
+                        "text": "error, done"
+                      },
+                      {
+                        "id": "f4",
+                        "text": "error"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "f3"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "Caught, crashed or fine?",
+                  "statement": "Each line runs inside try, followed by except ValueError. Sort them by what happens.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "q1",
+                        "text": "int('abc')"
+                      },
+                      {
+                        "id": "q2",
+                        "text": "int('3.5')"
+                      },
+                      {
+                        "id": "q3",
+                        "text": "float('3.5')"
+                      },
+                      {
+                        "id": "q4",
+                        "text": "10 / 0"
+                      },
+                      {
+                        "id": "q5",
+                        "text": "[1, 2, 3][5]"
+                      },
+                      {
+                        "id": "q6",
+                        "text": "int('42')"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "k_caught",
+                        "label": "Caught by except ValueError"
+                      },
+                      {
+                        "id": "k_crash",
+                        "label": "Crashes anyway"
+                      },
+                      {
+                        "id": "k_fine",
+                        "label": "No error at all"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "q1": "k_caught",
+                    "q2": "k_caught",
+                    "q3": "k_fine",
+                    "q4": "k_crash",
+                    "q5": "k_crash",
+                    "q6": "k_fine"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Fix it with try/except",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "True about try/except",
+                  "statement": "Pick every statement that is true.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "h1",
+                        "text": "After an error, the rest of the try block is skipped"
+                      },
+                      {
+                        "id": "h2",
+                        "text": "except runs every time, after try finishes"
+                      },
+                      {
+                        "id": "h3",
+                        "text": "except runs only when something in try raised an error"
+                      },
+                      {
+                        "id": "h4",
+                        "text": "Wrapping a bug in try fixes the bug"
+                      },
+                      {
+                        "id": "h5",
+                        "text": "The program carries on after the except block"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "h1",
+                    "h3",
+                    "h5"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Fill the gap",
+                  "statement": "When the file is missing, this should print No such file instead of crashing. What goes on the empty line?\n\nname = input('File: ')\ntry:\n    f = open(name)\n_____\n    print('No such file')",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "g1",
+                        "text": "except ValueError:"
+                      },
+                      {
+                        "id": "g2",
+                        "text": "finally:"
+                      },
+                      {
+                        "id": "g3",
+                        "text": "except FileNotFoundError:"
+                      },
+                      {
+                        "id": "g4",
+                        "text": "else:"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "g3"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Ask until it is a number",
+                  "statement": "Put the lines in order so the program keeps asking until a number is typed, then prints Thanks! once.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "z5",
+                        "text": "    except ValueError:"
+                      },
+                      {
+                        "id": "z1",
+                        "text": "while True:"
+                      },
+                      {
+                        "id": "z4",
+                        "text": "        break"
+                      },
+                      {
+                        "id": "z7",
+                        "text": "print('Thanks!')"
+                      },
+                      {
+                        "id": "z2",
+                        "text": "    try:"
+                      },
+                      {
+                        "id": "z6",
+                        "text": "        print('Numbers only, try again')"
+                      },
+                      {
+                        "id": "z3",
+                        "text": "        age = int(input('Age: '))"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "z1",
+                    "z2",
+                    "z3",
+                    "z4",
+                    "z5",
+                    "z6",
+                    "z7"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Local repo vs GitHub repo",
+          "tasks": [
+            {
+              "title": "Two copies of one project",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "What is a repository?",
+                  "statement": "GitHub Desktop and github.com both talk about repositories. What is a repository?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "A website for sharing videos"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "A project folder that remembers every saved step of its files"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "A program that runs your Python code"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "A copy of your computer that GitHub makes every night"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a2"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "On my computer, or on GitHub?",
+                  "statement": "Your project has two copies: the local repo on your computer and the GitHub repo on github.com. Where is each of these?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "b1",
+                        "text": "The project folder you open in VS Code"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "The page at github.com/your-name/my-game"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "A change you saved but did not commit"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "A commit you made but did not push"
+                      },
+                      {
+                        "id": "b5",
+                        "text": "A fix you committed on github.com and did not pull"
+                      },
+                      {
+                        "id": "b6",
+                        "text": "What your teacher sees when they open your project link"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_local",
+                        "label": "Local repo (my computer)"
+                      },
+                      {
+                        "id": "t_github",
+                        "label": "GitHub repo (github.com)"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "b1": "t_local",
+                    "b2": "t_github",
+                    "b3": "t_local",
+                    "b4": "t_local",
+                    "b5": "t_github",
+                    "b6": "t_github"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Saved, but where?",
+                  "statement": "You change main.py in VS Code and press Ctrl+S. Then you open your project on github.com. Which main.py does it show?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "The new one: saving sends it to GitHub"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "Both, side by side"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "The old one: nothing has been sent to GitHub yet"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "An error, because the two copies are different"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c3"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Commit saves a step",
+              "exercises": [
+                {
+                  "type": "sort",
+                  "title": "Your first commit",
+                  "statement": "Put the steps in order, from changing the code to having a commit in the history.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s3",
+                        "text": "Check the changed file in GitHub Desktop's Changes tab"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "Click the Commit button"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "Change the code in VS Code"
+                      },
+                      {
+                        "id": "s4",
+                        "text": "Write a summary, like: Add a score counter"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "Save the file with Ctrl+S"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "No local changes?",
+                  "statement": "You edited game.py in VS Code but forgot to save it. GitHub Desktop says No local changes. Why?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "You have to push before changes appear"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "GitHub Desktop only sees saved files, and the edit is not saved yet"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "Changes only appear after you pull"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "GitHub Desktop only shows changes in new files"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "What does a commit keep?",
+                  "statement": "A commit is one step in your project's history. Pick everything it keeps.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "The changes in the files you ticked"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "The summary you wrote"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "Edits you typed in VS Code but did not save"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "The date, and who made it"
+                      },
+                      {
+                        "id": "c5",
+                        "text": "A copy on github.com"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c1",
+                    "c2",
+                    "c4"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "A useful summary",
+                  "statement": "Next week you will read the History tab to find when you added the restart button. Which summary helps you most?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "d1",
+                        "text": "update"
+                      },
+                      {
+                        "id": "d2",
+                        "text": "changes"
+                      },
+                      {
+                        "id": "d3",
+                        "text": "Add a restart button to the game over screen"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "asdf"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d3"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Push and pull",
+              "exercises": [
+                {
+                  "type": "connect",
+                  "title": "What does each one do?",
+                  "statement": "Connect each word to what it does.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "a1",
+                        "text": "Clone"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "Commit"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "Push"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "Pull"
+                      },
+                      {
+                        "id": "a5",
+                        "text": "Fetch"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "v3",
+                        "text": "Sends your commits from your computer to GitHub"
+                      },
+                      {
+                        "id": "v5",
+                        "text": "Checks GitHub for new commits without changing your files"
+                      },
+                      {
+                        "id": "v1",
+                        "text": "Copies a repository from GitHub onto your computer, once, at the start"
+                      },
+                      {
+                        "id": "v2",
+                        "text": "Saves your changes as one step in the history, on your computer"
+                      },
+                      {
+                        "id": "v4",
+                        "text": "Brings new commits from GitHub to your computer"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "a1": "v1",
+                    "a2": "v2",
+                    "a3": "v3",
+                    "a4": "v4",
+                    "a5": "v5"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Push without a commit",
+                  "statement": "You saved three files in VS Code but did not commit them. How many of those changes can you push to GitHub?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "All three"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "Only the last file you saved"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "Only the .py files"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "None: push only sends commits, so commit them first"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b4"
+                  ]
+                },
+                {
+                  "type": "categorize",
+                  "title": "Push or pull?",
+                  "statement": "Which button does each moment need?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "c1",
+                        "text": "You committed a new level and want it on GitHub"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "You added a picture on github.com and want it in your project folder"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "Your teacher will look at your project on github.com tonight"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "Yesterday you pushed from the school computer, and today you are on your laptop"
+                      },
+                      {
+                        "id": "c5",
+                        "text": "You made two commits and github.com still shows the old code"
+                      },
+                      {
+                        "id": "c6",
+                        "text": "Your teammate pushed a fix and you want it on your computer"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_push",
+                        "label": "Push"
+                      },
+                      {
+                        "id": "t_pull",
+                        "label": "Pull"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "c1": "t_push",
+                    "c2": "t_pull",
+                    "c3": "t_push",
+                    "c4": "t_pull",
+                    "c5": "t_push",
+                    "c6": "t_pull"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Committed, but not online",
+                  "statement": "You made a commit in GitHub Desktop and opened your project on github.com. Your new code is not there. Why?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "d1",
+                        "text": "You have not pushed the commit yet"
+                      },
+                      {
+                        "id": "d2",
+                        "text": "Commits take a day to reach GitHub"
+                      },
+                      {
+                        "id": "d3",
+                        "text": "You have to commit a second time"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "github.com only shows the first commit"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d1"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "The three tools",
+              "exercises": [
+                {
+                  "type": "categorize",
+                  "title": "Which tool?",
+                  "statement": "Each job is done in one of the three tools. Sort them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "a1",
+                        "text": "Run your Python file with the Run button"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "Save a file with Ctrl+S"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "Click Push origin"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "Click Pull origin"
+                      },
+                      {
+                        "id": "a5",
+                        "text": "Send your teacher the link to your project"
+                      },
+                      {
+                        "id": "a6",
+                        "text": "Start a new repository with the green New button"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_code",
+                        "label": "VS Code"
+                      },
+                      {
+                        "id": "t_desktop",
+                        "label": "GitHub Desktop"
+                      },
+                      {
+                        "id": "t_web",
+                        "label": "github.com"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "a1": "t_code",
+                    "a2": "t_code",
+                    "a3": "t_desktop",
+                    "a4": "t_desktop",
+                    "a5": "t_web",
+                    "a6": "t_web"
+                  }
+                },
+                {
+                  "type": "match",
+                  "title": "Find it in GitHub Desktop",
+                  "statement": "Drag each part of GitHub Desktop to what it is for.",
+                  "data": {
+                    "cards": [
+                      {
+                        "id": "k4",
+                        "text": "Push origin"
+                      },
+                      {
+                        "id": "k1",
+                        "text": "Changes tab"
+                      },
+                      {
+                        "id": "k5",
+                        "text": "Open in Visual Studio Code"
+                      },
+                      {
+                        "id": "k3",
+                        "text": "Summary box"
+                      },
+                      {
+                        "id": "k2",
+                        "text": "History tab"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "g1",
+                        "label": "Lists the files you changed since your last commit"
+                      },
+                      {
+                        "id": "g2",
+                        "label": "Lists every commit made so far"
+                      },
+                      {
+                        "id": "g3",
+                        "label": "Where you write what the commit does"
+                      },
+                      {
+                        "id": "g4",
+                        "label": "Sends your commits to GitHub"
+                      },
+                      {
+                        "id": "g5",
+                        "label": "Opens the project folder in your code editor"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "g1": "k1",
+                    "g2": "k2",
+                    "g3": "k3",
+                    "g4": "k4",
+                    "g5": "k5"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Green and red lines",
+                  "statement": "In GitHub Desktop you click a changed file. Some lines are green with a +, some are red with a -. What do they mean?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "Green lines are correct, red lines have errors"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "Green lines are pushed, red lines are not"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "Green lines were added, red lines were removed"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "Green lines are new files, red lines are deleted files"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "A new computer",
+                  "statement": "Your project is on github.com but not yet on this computer. What do you do first in GitHub Desktop?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "d1",
+                        "text": "Pull origin"
+                      },
+                      {
+                        "id": "d2",
+                        "text": "Clone repository"
+                      },
+                      {
+                        "id": "d3",
+                        "text": "Commit"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "Push origin"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d2"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Keeping the two copies in step",
+              "exercises": [
+                {
+                  "type": "categorize",
+                  "title": "On GitHub yet?",
+                  "statement": "Which of these can someone see on github.com right now?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "a1",
+                        "text": "An edit typed in VS Code but not saved"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "A change saved in VS Code but not committed"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "A commit you did not push"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "A commit you pushed"
+                      },
+                      {
+                        "id": "a5",
+                        "text": "A fix you made and committed on github.com"
+                      },
+                      {
+                        "id": "a6",
+                        "text": "A new file you created, committed and pushed"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_yes",
+                        "label": "On GitHub"
+                      },
+                      {
+                        "id": "t_no",
+                        "label": "Not on GitHub yet"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "a1": "t_no",
+                    "a2": "t_no",
+                    "a3": "t_no",
+                    "a4": "t_yes",
+                    "a5": "t_yes",
+                    "a6": "t_yes"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Fixed on the website",
+                  "statement": "You fixed a typo in README.md on github.com and clicked Commit changes. The file in VS Code still has the typo. What do you do in GitHub Desktop?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "Commit, then push"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "Fetch origin, then Pull origin"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "Nothing: VS Code updates itself"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "Clone the repository again"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b2"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "From school to home",
+                  "statement": "You worked on your game at school and want to keep going on your laptop at home. Put the steps in order.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s4",
+                        "text": "At home: click Fetch origin, then Pull origin"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "At school: commit in GitHub Desktop"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "At home: open the project in VS Code and keep working"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "At school: save your files in VS Code"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "At school: click Push origin"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Data Structures",
+      "lessons": [
+        {
+          "title": "Persistent vs runtime data",
+          "tasks": [
+            {
+              "title": "Runtime data",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Where does a variable live?",
+                  "statement": "score = 0\n\nWhile the program runs, where is score kept?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "In a file on the disk"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "In the computer's memory (RAM)"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "On GitHub"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "Inside the .py file"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Play it again",
+                  "statement": "A game starts with score = 0 and the player reaches 50. They close the game and open it again. What is score now?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "50"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "An error"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "0: score was only in memory, and memory is cleared when the program stops"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "The game asks the player"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "What wipes runtime data?",
+                  "statement": "Pick everything that wipes the data a program holds in memory.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "The program ends"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "Printing a variable"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "The computer restarts"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "The program crashes"
+                      },
+                      {
+                        "id": "c5",
+                        "text": "Adding an item to a list"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c1",
+                    "c3",
+                    "c4"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Persistent data",
+              "exercises": [
+                {
+                  "type": "categorize",
+                  "title": "Runtime or persistent?",
+                  "statement": "Runtime data disappears when the program stops. Persistent data stays. Sort them.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "a1",
+                        "text": "A variable holding the player's lives"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "A save file written to the disk"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "A list built while the program runs"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "A table in a database"
+                      },
+                      {
+                        "id": "a5",
+                        "text": "What you typed into input() a moment ago"
+                      },
+                      {
+                        "id": "a6",
+                        "text": "A photo stored on your phone"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_run",
+                        "label": "Runtime (memory)"
+                      },
+                      {
+                        "id": "t_keep",
+                        "label": "Persistent (disk)"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "a1": "t_run",
+                    "a2": "t_keep",
+                    "a3": "t_run",
+                    "a4": "t_keep",
+                    "a5": "t_run",
+                    "a6": "t_keep"
+                  }
+                },
+                {
+                  "type": "categorize",
+                  "title": "Memory or disk?",
+                  "statement": "Which one does each sentence describe?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "b1",
+                        "text": "Very fast to read and change"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "Still there after a restart"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "Emptied when the program stops"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "Holds files and databases"
+                      },
+                      {
+                        "id": "b5",
+                        "text": "Holds your variables and lists"
+                      },
+                      {
+                        "id": "b6",
+                        "text": "Slower to read and write"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_mem",
+                        "label": "Memory"
+                      },
+                      {
+                        "id": "t_disk",
+                        "label": "Disk"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "b1": "t_mem",
+                    "b2": "t_disk",
+                    "b3": "t_mem",
+                    "b4": "t_disk",
+                    "b5": "t_mem",
+                    "b6": "t_disk"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Why use memory at all?",
+                  "statement": "The disk keeps data after the program stops. Why do programs still keep their data in memory while they run?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "Python cannot read data from the disk"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "Memory keeps data forever"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "The disk is only for photos and videos"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "Memory is much faster to read and change"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c4"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Remember the high score",
+                  "statement": "Put the steps in order so a game still knows the high score the next time it is opened.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s4",
+                        "text": "The game writes the new high score to the file"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "The game starts and reads the high score from the file"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "Next time the game opens, the file still has it"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "The game ends with a new best score"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "The player plays, and the score changes in memory"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "JSON and SQL",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "What is JSON?",
+                  "statement": "{\"volume\": 7, \"language\": \"fr\"}\n\nThis is JSON. What is JSON?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "a1",
+                        "text": "A language for asking a database for data"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "A text file that keeps data as names and values"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "The memory a program uses while it runs"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "A kind of image"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "a2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "What is SQL?",
+                  "statement": "SELECT name FROM students WHERE age > 12\n\nThis is SQL. What is SQL?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "A text file that keeps data as names and values"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "A Python library for drawing"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "A language for asking a database for data, kept in tables of rows and columns"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "The memory a program uses while it runs"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Which one is relational?",
+                  "statement": "Relational means the data sits in tables that are linked to each other: each student points to their group, so the group is written only once. Which one is relational?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "c1",
+                        "text": "SQL: its tables are linked to each other"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "JSON: one file links to another by itself"
+                      },
+                      {
+                        "id": "c3",
+                        "text": "Both of them, just as easily"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "Neither of them"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "c1"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Rename the group",
+                  "statement": "In an SQL database each student points to their group, and the group's name is written only once, in the groups table. The group G1 is renamed Python G1. How many places have to change?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "d1",
+                        "text": "One for every student in the group"
+                      },
+                      {
+                        "id": "d2",
+                        "text": "Every table in the database"
+                      },
+                      {
+                        "id": "d3",
+                        "text": "None: the database guesses the new name"
+                      },
+                      {
+                        "id": "d4",
+                        "text": "One: the group's row, and every student sees the new name"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "d4"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Which one to use?",
+              "exercises": [
+                {
+                  "type": "categorize",
+                  "title": "Unique or repetitive?",
+                  "statement": "One-of-a-kind data fits a JSON file. Lots of data of the same kind fits an SQL database. Where would you keep each?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "a1",
+                        "text": "One game's settings: volume, language, difficulty"
+                      },
+                      {
+                        "id": "a2",
+                        "text": "Every student of the school, each with a name, age and group"
+                      },
+                      {
+                        "id": "a3",
+                        "text": "Your VS Code settings: font size, theme, auto save"
+                      },
+                      {
+                        "id": "a4",
+                        "text": "Every sale a shop makes, each with a date, product and price"
+                      },
+                      {
+                        "id": "a5",
+                        "text": "A one-player save: level 4, 3 lives, 250 coins"
+                      },
+                      {
+                        "id": "a6",
+                        "text": "Every message sent in a class chat, each with a sender, time and text"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t_json",
+                        "label": "JSON file"
+                      },
+                      {
+                        "id": "t_sql",
+                        "label": "SQL database"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "a1": "t_json",
+                    "a2": "t_sql",
+                    "a3": "t_json",
+                    "a4": "t_sql",
+                    "a5": "t_json",
+                    "a6": "t_sql"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Where are your answers kept?",
+                  "statement": "This website keeps every answer you give, even after you close the tab. Where does it keep them?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "b1",
+                        "text": "In variables in your browser's memory"
+                      },
+                      {
+                        "id": "b2",
+                        "text": "In a JSON file on your computer"
+                      },
+                      {
+                        "id": "b3",
+                        "text": "Nowhere: it forgets them when you close the tab"
+                      },
+                      {
+                        "id": "b4",
+                        "text": "In an SQL database, so they are still there tomorrow"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "b4"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Sql",
+          "tasks": [
+            {
+              "title": "Tables, rows and columns",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "How many rows?",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nEach row is one student, each column one detail about them. How many rows does this table have?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "4"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "5"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "20"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "1"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "match",
+                  "title": "Name the parts",
+                  "statement": "Drag each word to what it means in the students table.",
+                  "data": {
+                    "cards": [
+                      {
+                        "id": "c3",
+                        "text": "Column"
+                      },
+                      {
+                        "id": "c4",
+                        "text": "id"
+                      },
+                      {
+                        "id": "c1",
+                        "text": "Table"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "Row"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t1",
+                        "label": "Everything about the students, kept together"
+                      },
+                      {
+                        "id": "t2",
+                        "label": "One student: 2 | Sara | 15 | Marrakech"
+                      },
+                      {
+                        "id": "t3",
+                        "label": "One detail for every student, like age"
+                      },
+                      {
+                        "id": "t4",
+                        "label": "A number no two students ever share"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "t1": "c1",
+                    "t2": "c2",
+                    "t3": "c3",
+                    "t4": "c4"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Two students called Sara",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nA new student, also called Sara, joins the school. Which column always tells the two Saras apart?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "name"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "age"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "id"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "city"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "SELECT: get data out",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Every name",
+                  "statement": "Which query gives the name of every student?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "SELECT students FROM name"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "SELECT name FROM students"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "GET name FROM students"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "FROM students SELECT name"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "What does * mean?",
+                  "statement": "SELECT * FROM students\n\nWhat does the * mean?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Multiply everything"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Only the first column"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Every column"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "It is a mistake"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Build the query",
+                  "statement": "Put the pieces in order to get every student's name and age.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s3",
+                        "text": "FROM"
+                      },
+                      {
+                        "id": "s4",
+                        "text": "students"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "SELECT"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "name, age"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: every name and city",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "SELECT name, city FROM students;"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "SELECT name, city FROM students;"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "WHERE: find a certain row",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Find student 3",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nSELECT name FROM students WHERE id = 3\n\nWhat comes back?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Amine"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Youssef"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Sara"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Every name"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Who lives in Agadir?",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nSELECT name FROM students WHERE city = 'Agadir'\n\nPick every name that comes back.",
+                  "data": {
+                    "mode": "multi",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Amine"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Sara"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Youssef"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Lina"
+                      },
+                      {
+                        "id": "o5",
+                        "text": "Omar"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o1",
+                    "o3",
+                    "o5"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "Ask for the right rows",
+                  "statement": "Connect each question to the WHERE that answers it.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "l1",
+                        "text": "The student whose id is 2"
+                      },
+                      {
+                        "id": "l2",
+                        "text": "Every student from Rabat"
+                      },
+                      {
+                        "id": "l3",
+                        "text": "Every student older than 13"
+                      },
+                      {
+                        "id": "l4",
+                        "text": "Every student who is exactly 15"
+                      },
+                      {
+                        "id": "l5",
+                        "text": "Every student younger than 14"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "r3",
+                        "text": "WHERE age > 13"
+                      },
+                      {
+                        "id": "r5",
+                        "text": "WHERE age < 14"
+                      },
+                      {
+                        "id": "r1",
+                        "text": "WHERE id = 2"
+                      },
+                      {
+                        "id": "r4",
+                        "text": "WHERE age = 15"
+                      },
+                      {
+                        "id": "r2",
+                        "text": "WHERE city = 'Rabat'"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "l1": "r1",
+                    "l2": "r2",
+                    "l3": "r3",
+                    "l4": "r4",
+                    "l5": "r5"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Text goes in quotes",
+                  "statement": "In SQL, text goes between quotes and numbers do not. Which one finds the students from Agadir?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "WHERE city = Agadir"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "WHERE 'city' = Agadir"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "WHERE city = 'Agadir'"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "WHERE Agadir = city"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: one student by id",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "SELECT * FROM students WHERE id = 4;"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "SELECT * FROM students WHERE id = 4;"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "ORDER BY and LIMIT",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Who comes first?",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nSELECT name FROM students ORDER BY age\n\nWhich name comes first?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Amine"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Sara"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Youssef"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Omar"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The oldest one",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nDESC means biggest first.\n\nSELECT name FROM students ORDER BY age DESC LIMIT 1\n\nWhat comes back?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Youssef"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Omar"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Every name, oldest first"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Sara"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "The youngest in Agadir",
+                  "statement": "Put the pieces in order to get the youngest student from Agadir.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s4",
+                        "text": "ORDER BY age"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "SELECT name"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "LIMIT 1"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "WHERE city = 'Agadir'"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "FROM students"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "What each word does",
+                  "statement": "Connect each word to its job in a query.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "l1",
+                        "text": "SELECT"
+                      },
+                      {
+                        "id": "l2",
+                        "text": "FROM"
+                      },
+                      {
+                        "id": "l3",
+                        "text": "WHERE"
+                      },
+                      {
+                        "id": "l4",
+                        "text": "ORDER BY"
+                      },
+                      {
+                        "id": "l5",
+                        "text": "LIMIT"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "r4",
+                        "text": "Puts the rows in order"
+                      },
+                      {
+                        "id": "r1",
+                        "text": "Picks the columns"
+                      },
+                      {
+                        "id": "r5",
+                        "text": "Keeps only the first few rows"
+                      },
+                      {
+                        "id": "r2",
+                        "text": "Names the table"
+                      },
+                      {
+                        "id": "r3",
+                        "text": "Keeps only the rows that match"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "l1": "r1",
+                    "l2": "r2",
+                    "l3": "r3",
+                    "l4": "r4",
+                    "l5": "r5"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "INSERT, UPDATE and DELETE",
+              "exercises": [
+                {
+                  "type": "connect",
+                  "title": "Four commands",
+                  "statement": "Connect each command to what it does to the table.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "l1",
+                        "text": "INSERT INTO"
+                      },
+                      {
+                        "id": "l2",
+                        "text": "UPDATE"
+                      },
+                      {
+                        "id": "l3",
+                        "text": "DELETE FROM"
+                      },
+                      {
+                        "id": "l4",
+                        "text": "SELECT"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "r3",
+                        "text": "Removes rows"
+                      },
+                      {
+                        "id": "r4",
+                        "text": "Reads rows and changes nothing"
+                      },
+                      {
+                        "id": "r2",
+                        "text": "Changes values in rows that are already there"
+                      },
+                      {
+                        "id": "r1",
+                        "text": "Adds a new row"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "l1": "r1",
+                    "l2": "r2",
+                    "l3": "r3",
+                    "l4": "r4"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Add a student",
+                  "statement": "Nora is 13 and comes from Tiznit. Which query adds her? The database gives her the next id by itself.",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "SELECT 'Nora' FROM students"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "INSERT INTO students (name, age, city) VALUES ('Nora', 13, 'Tiznit')"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "UPDATE students SET name = 'Nora'"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "INSERT students Nora 13 Tiznit"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The missing WHERE",
+                  "statement": "Lina is moving to Agadir, and someone runs:\n\nUPDATE students SET city = 'Agadir'\n\nThey forgot the WHERE. What happens?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Only the first student moves"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Nothing: UPDATE needs a WHERE"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "The table is deleted"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Every student now lives in Agadir"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o4"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: Lina moves to Agadir",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "UPDATE students SET city = 'Agadir' WHERE id = 4;"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "UPDATE students SET city = 'Agadir' WHERE id = 4;"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "title": "Remove one student",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nYoussef leaves the school. Which query removes only him?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "DELETE FROM students"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "DELETE FROM students WHERE id = 3"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "DELETE Youssef"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "UPDATE students SET name = ''"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "sqlite3: SQL inside Python",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "What is sqlite3?",
+                  "statement": "import sqlite3\n\nWhat is sqlite3?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "A website you send your data to"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "A library you have to install with pip first"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "A library that comes with Python and keeps a whole SQL database in one file"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "A kind of JSON file"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Where is the database?",
+                  "statement": "conn = sqlite3.connect('school.db')\n\nThe first time this line runs, school.db does not exist yet. What is in the project folder afterwards?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Nothing: the database lives on the internet"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "A folder called sqlite3"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "A new file called school.db"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "A JSON file called school.json"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "connect",
+                  "title": "What each line does",
+                  "statement": "Connect each line of Python to what it does.",
+                  "data": {
+                    "left": [
+                      {
+                        "id": "l1",
+                        "text": "import sqlite3"
+                      },
+                      {
+                        "id": "l2",
+                        "text": "conn = sqlite3.connect('school.db')"
+                      },
+                      {
+                        "id": "l3",
+                        "text": "cur = conn.cursor()"
+                      },
+                      {
+                        "id": "l4",
+                        "text": "cur.execute('SELECT name FROM students')"
+                      },
+                      {
+                        "id": "l5",
+                        "text": "conn.close()"
+                      }
+                    ],
+                    "right": [
+                      {
+                        "id": "r2",
+                        "text": "Opens the database file, and creates it if it is not there"
+                      },
+                      {
+                        "id": "r5",
+                        "text": "Closes the database when you are done"
+                      },
+                      {
+                        "id": "r1",
+                        "text": "Loads the library"
+                      },
+                      {
+                        "id": "r4",
+                        "text": "Runs one SQL query"
+                      },
+                      {
+                        "id": "r3",
+                        "text": "Makes a cursor, the thing that runs queries"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "l1": "r1",
+                    "l2": "r2",
+                    "l3": "r3",
+                    "l4": "r4",
+                    "l5": "r5"
+                  }
+                },
+                {
+                  "type": "categorize",
+                  "title": "SQL or Python?",
+                  "statement": "In a Python program, the SQL sits inside the quotes of execute(). Is each piece SQL or Python?",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "i1",
+                        "text": "SELECT name FROM students"
+                      },
+                      {
+                        "id": "i2",
+                        "text": "import sqlite3"
+                      },
+                      {
+                        "id": "i3",
+                        "text": "WHERE age > 13"
+                      },
+                      {
+                        "id": "i4",
+                        "text": "conn.commit()"
+                      },
+                      {
+                        "id": "i5",
+                        "text": "ORDER BY age"
+                      },
+                      {
+                        "id": "i6",
+                        "text": "for row in rows:"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "g1",
+                        "label": "SQL"
+                      },
+                      {
+                        "id": "g2",
+                        "label": "Python"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "i1": "g1",
+                    "i2": "g2",
+                    "i3": "g1",
+                    "i4": "g2",
+                    "i5": "g1",
+                    "i6": "g2"
+                  }
+                },
+                {
+                  "type": "sort",
+                  "title": "Read from a database",
+                  "statement": "Put the lines in order to print every row of the students table.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s3",
+                        "text": "cur = conn.cursor()"
+                      },
+                      {
+                        "id": "s6",
+                        "text": "conn.close()"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "import sqlite3"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "print(cur.fetchall())"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "conn = sqlite3.connect('school.db')"
+                      },
+                      {
+                        "id": "s4",
+                        "text": "cur.execute('SELECT * FROM students')"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5",
+                    "s6"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: open the database",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "import sqlite3",
+                      "conn = sqlite3.connect('school.db')",
+                      "cur = conn.cursor()"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "import sqlite3\nconn = sqlite3.connect('school.db')\ncur = conn.cursor()"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Reading rows in Python",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "What does fetchall() give?",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\ncur.execute(\"SELECT name, age FROM students WHERE city = 'Agadir'\")\nprint(cur.fetchall())\n\nEach row comes back as a tuple. What is printed?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "['Amine', 'Youssef', 'Omar']"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "[('Amine', 13), ('Youssef', 12), ('Omar', 16)]"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "('Amine', 13)"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Amine 13 Youssef 12 Omar 16"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Loop over the rows",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\ncur.execute('SELECT name, city FROM students WHERE age > 13')\nfor name, city in cur.fetchall():\n    print(name, 'lives in', city)\n\nHow many lines does it print?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "5"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "3"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "1"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "2"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Just one row",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\ncur.execute('SELECT name FROM students WHERE id = 2')\nrow = cur.fetchone()\nprint(row[0])\n\nWhat is printed?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "('Sara',)"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Sara"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "2"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "An error"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "No row found",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\ncur.execute('SELECT name FROM students WHERE id = 9')\nrow = cur.fetchone()\nprint(row)\n\nThere is no student with id 9. What is printed?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "An error"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "None"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "0"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "('',)"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Count the rows",
+                  "statement": "students\nid | name | age | city\n1 | Amine | 13 | Agadir\n2 | Sara | 15 | Marrakech\n3 | Youssef | 12 | Agadir\n4 | Lina | 14 | Rabat\n5 | Omar | 16 | Agadir\n\nCOUNT(*) counts the rows instead of sending them back.\n\ncur.execute('SELECT COUNT(*) FROM students')\nprint(cur.fetchone()[0])\n\nWhat is printed?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "4"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "(5,)"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "5"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "students"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: print every name",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "cur.execute('SELECT name FROM students')",
+                      "for row in cur.fetchall():",
+                      "    print(row[0])"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "cur.execute('SELECT name FROM students')\nfor row in cur.fetchall():\n    print(row[0])"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Saving rows from Python",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "The missing commit",
+                  "statement": "cur.execute(\"INSERT INTO students (name, age, city) VALUES ('Nora', 13, 'Tiznit')\")\nconn.close()\n\nThe program runs without an error, but Nora is not in the database. Why?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Nora is too young for the table"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "INSERT only works in the terminal"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "close() deletes the new rows"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "conn.commit() was never called, so the change was never saved"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o4"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "What does the ? do?",
+                  "statement": "name = input('Name: ')\ncur.execute('SELECT * FROM students WHERE name = ?', (name,))\n\nWhat does the ? do?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "It asks the user a question"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "It marks where sqlite3 puts the value of name, safely"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "It matches any name"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "It is a typo"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "How many values?",
+                  "statement": "cur.execute('INSERT INTO students (name, age, city) VALUES (?, ?, ?)', values)\n\nWhat must values be?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "A list of the column names"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "A tuple of 3 values, in the same order as the columns"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "One string with all three in it"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Nothing: the ? fill themselves in"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "Change a row safely",
+                  "statement": "city = input('New city: ')\n\nWhich line moves student 4 to that city, safely?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "cur.execute('UPDATE students SET city = ' + city + ' WHERE id = 4')"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "cur.execute(f'UPDATE students SET city = {city} WHERE id = 4')"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "cur.execute('UPDATE students SET city = ? WHERE id = ?', (city, 4))"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "cur.execute('UPDATE students SET city = ? WHERE id = ?')"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o3"
+                  ]
+                },
+                {
+                  "type": "sort",
+                  "title": "Save a new student",
+                  "statement": "Never glue a value into a query with + or an f-string: write a ? and pass the values. Put the lines in order to save Nora for good.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s4",
+                        "text": "conn.commit()"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "conn = sqlite3.connect('school.db')"
+                      },
+                      {
+                        "id": "s5",
+                        "text": "conn.close()"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "cur.execute('INSERT INTO students (name, age, city) VALUES (?, ?, ?)', ('Nora', 13, 'Tiznit'))"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "cur = conn.cursor()"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: add a student with ?",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "cur.execute(",
+                      "    'INSERT INTO students (name, age, city) VALUES (?, ?, ?)',",
+                      "    ('Nora', 13, 'Tiznit'),",
+                      ")",
+                      "conn.commit()"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "cur.execute(\n    'INSERT INTO students (name, age, city) VALUES (?, ?, ?)',\n    ('Nora', 13, 'Tiznit'),\n)\nconn.commit()"
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Your own table: a high score saver",
+              "exercises": [
+                {
+                  "type": "choice",
+                  "title": "Make it once",
+                  "statement": "cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')\n\nWhat does IF NOT EXISTS do?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 1,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "Deletes the table if it is already there"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "Makes the table only if it is not there yet, so running the program twice is not an error"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "Checks that the table is empty"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "Makes a new copy of the table every time"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "match",
+                  "title": "Pick the type",
+                  "statement": "A table says what kind of value each column holds. Drag each type to a value it would hold.",
+                  "data": {
+                    "cards": [
+                      {
+                        "id": "c3",
+                        "text": "REAL"
+                      },
+                      {
+                        "id": "c1",
+                        "text": "TEXT"
+                      },
+                      {
+                        "id": "c2",
+                        "text": "INTEGER"
+                      }
+                    ],
+                    "targets": [
+                      {
+                        "id": "t1",
+                        "label": "'Agadir'"
+                      },
+                      {
+                        "id": "t2",
+                        "label": "42"
+                      },
+                      {
+                        "id": "t3",
+                        "label": "9.5"
+                      }
+                    ]
+                  },
+                  "solution": {
+                    "t1": "c1",
+                    "t2": "c2",
+                    "t3": "c3"
+                  }
+                },
+                {
+                  "type": "sort",
+                  "title": "Save a score",
+                  "statement": "Put the lines in order: open game.db, make the table if it is not there yet, and save Amine's 120 points for good.",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "s5",
+                        "text": "cur.execute('INSERT INTO scores (name, points) VALUES (?, ?)', ('Amine', 120))"
+                      },
+                      {
+                        "id": "s2",
+                        "text": "conn = sqlite3.connect('game.db')"
+                      },
+                      {
+                        "id": "s7",
+                        "text": "conn.close()"
+                      },
+                      {
+                        "id": "s1",
+                        "text": "import sqlite3"
+                      },
+                      {
+                        "id": "s4",
+                        "text": "cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')"
+                      },
+                      {
+                        "id": "s6",
+                        "text": "conn.commit()"
+                      },
+                      {
+                        "id": "s3",
+                        "text": "cur = conn.cursor()"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "s1",
+                    "s2",
+                    "s3",
+                    "s4",
+                    "s5",
+                    "s6",
+                    "s7"
+                  ]
+                },
+                {
+                  "type": "choice",
+                  "title": "The best score",
+                  "statement": "scores\nname | points\nAmine | 120\nSara | 95\nYoussef | 150\n\ncur.execute('SELECT name, points FROM scores ORDER BY points DESC LIMIT 1')\nprint(cur.fetchone())\n\nWhat is printed?",
+                  "data": {
+                    "mode": "single",
+                    "columns": 2,
+                    "options": [
+                      {
+                        "id": "o1",
+                        "text": "('Amine', 120)"
+                      },
+                      {
+                        "id": "o2",
+                        "text": "('Youssef', 150)"
+                      },
+                      {
+                        "id": "o3",
+                        "text": "[('Youssef', 150)]"
+                      },
+                      {
+                        "id": "o4",
+                        "text": "150"
+                      }
+                    ]
+                  },
+                  "solution": [
+                    "o2"
+                  ]
+                },
+                {
+                  "type": "typing",
+                  "title": "Retype: make the table and save a score",
+                  "statement": null,
+                  "data": {
+                    "lines": [
+                      "cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')",
+                      "cur.execute('INSERT INTO scores (name, points) VALUES (?, ?)', ('Sara', 95))",
+                      "conn.commit()"
+                    ]
+                  },
+                  "solution": {
+                    "typed": "cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')\ncur.execute('INSERT INTO scores (name, points) VALUES (?, ?)', ('Sara', 95))\nconn.commit()"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

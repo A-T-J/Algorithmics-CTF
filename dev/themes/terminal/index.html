@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en" data-phosphor="green" data-crt="on">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="ALGO://CTF — a friendly hacker terminal for Python students. Join, solve missions, capture flags.">
+<title>ALGO://CTF — Hacker Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#040704;
+  --bg2:#071008;
+  --panel:#081208;
+  --panel2:#0a1a0c;
+  --line:#1c3a22;
+  --line-bright:#2e5c38;
+  --phos:#3dff6e;
+  --phos-soft:#8fffa8;
+  --text:#c9f7d4;
+  --dim:#79b98c;
+  --faint:#4d7a5b;
+  --warn:#ffb000;
+  --red:#ff6b5e;
+  --cyan:#59d7e6;
+  --glow:rgba(61,255,110,.45);
+  --glow-soft:rgba(61,255,110,.14);
+  --syn-kw:#ffb000;
+  --syn-str:#8fffa8;
+  --syn-num:#ff9e64;
+  --syn-com:#5d8a6b;
+  --syn-fn:#59d7e6;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --display:"VT323","IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+html[data-phosphor="amber"]{
+  --bg:#070502;
+  --bg2:#100b04;
+  --panel:#120d05;
+  --panel2:#1a1308;
+  --line:#3a2c14;
+  --line-bright:#5c4620;
+  --phos:#ffb000;
+  --phos-soft:#ffd479;
+  --text:#f7e8c9;
+  --dim:#c0a06a;
+  --faint:#8a6f42;
+  --warn:#ff9e64;
+  --glow:rgba(255,176,0,.45);
+  --glow-soft:rgba(255,176,0,.13);
+  --syn-kw:#59d7e6;
+  --syn-str:#ffd479;
+  --syn-num:#ff9e64;
+  --syn-com:#8a6f42;
+  --syn-fn:#8fffa8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--mono);
+  font-size:16px;
+  line-height:1.6;
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  padding-bottom:46px;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";
+  position:fixed;inset:0;
+  background:radial-gradient(ellipse at 50% 40%,var(--bg2) 0%,var(--bg) 75%);
+  z-index:-2;
+}
+::selection{background:var(--phos);color:var(--bg)}
+.crt{
+  position:fixed;inset:0;pointer-events:none;z-index:200;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.20) 0 1px,transparent 1px 3px);
+}
+.crt::before{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.45) 100%);
+}
+.crt::after{
+  content:"";position:absolute;left:0;right:0;height:140px;top:-160px;
+  background:linear-gradient(180deg,transparent,var(--glow-soft),transparent);
+  opacity:.5;
+  animation:sweep 8s linear infinite;
+}
+@keyframes sweep{to{transform:translateY(calc(100vh + 320px))}}
+html[data-crt="off"] .crt{display:none}
+html[data-crt="off"] .glow{text-shadow:none}
+.glow{text-shadow:0 0 8px var(--glow)}
+.flash{position:fixed;inset:0;background:var(--phos);opacity:0;pointer-events:none;z-index:190}
+.flash.go{animation:flash .55s ease-out}
+@keyframes flash{0%{opacity:.16}100%{opacity:0}}
+.cursor::after{content:"▌";color:var(--phos);animation:blink 1.05s steps(1) infinite;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+a{color:var(--phos)}
+button{font-family:var(--mono);cursor:pointer}
+:focus-visible{outline:2px solid var(--phos-soft);outline-offset:2px}
+.topbar{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:10px 18px;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);
+  backdrop-filter:blur(3px);
+  border-bottom:1px solid var(--line);
+}
+.brand{font-family:var(--display);font-size:26px;letter-spacing:1px;color:var(--phos);white-space:nowrap}
+.brand .ver{font-family:var(--mono);font-size:12px;color:var(--faint);letter-spacing:0}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+.nav button{
+  background:transparent;border:1px solid var(--line);color:var(--dim);
+  font-size:16px;padding:6px 12px;border-radius:4px;letter-spacing:.5px;
+  transition:color .15s,border-color .15s,background .15s,box-shadow .15s;
+}
+.nav button:hover{color:var(--phos);border-color:var(--line-bright);background:var(--glow-soft)}
+.nav button[aria-current="page"]{color:var(--phos);border-color:var(--phos);background:var(--glow-soft);box-shadow:0 0 12px var(--glow-soft)}
+.controls{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.controls button{
+  background:transparent;border:1px solid var(--line);color:var(--dim);
+  font-size:13px;padding:5px 9px;border-radius:4px;letter-spacing:.5px;
+  transition:color .15s,border-color .15s;
+}
+.controls button:hover{color:var(--phos);border-color:var(--line-bright)}
+.controls button[aria-pressed="true"]{color:var(--phos);border-color:var(--line-bright)}
+main{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:26px 18px 40px}
+.screen{display:none}
+.screen.active{display:block;animation:screenIn .28s ease-out}
+@keyframes screenIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:8px;
+  box-shadow:inset 0 0 40px rgba(0,0,0,.35);
+}
+.panel-head{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 14px;border-bottom:1px solid var(--line);
+  color:var(--dim);font-size:14px;letter-spacing:.5px;
+}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+.dot.live{background:var(--phos);box-shadow:0 0 8px var(--glow);animation:blink 1.6s steps(1) infinite}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  background:transparent;border:1px solid var(--line-bright);color:var(--phos);
+  font-size:16px;font-weight:600;padding:10px 18px;border-radius:5px;letter-spacing:.5px;
+  transition:background .15s,box-shadow .15s,transform .1s,border-color .15s;
+}
+.btn:hover{background:var(--glow-soft);border-color:var(--phos);box-shadow:0 0 16px var(--glow-soft);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:var(--glow-soft);border-color:var(--phos);box-shadow:0 0 14px var(--glow-soft)}
+.btn.primary:hover{box-shadow:0 0 26px var(--glow)}
+.btn.big{font-family:var(--display);font-size:28px;letter-spacing:2px;padding:12px 30px;width:100%;justify-content:center}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+.btn.ghost{border-color:var(--line);color:var(--dim);font-weight:400}
+.btn.ghost:hover{color:var(--phos)}
+.join-wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:26px;align-items:start}
+.join-left{padding-top:8px}
+.ascii-logo{
+  font-family:var(--mono);color:var(--phos);
+  font-size:clamp(11px,2.2vw,16px);line-height:1.25;
+  white-space:pre;margin-bottom:6px;
+}
+.bootlog{
+  font-size:15px;color:var(--dim);min-height:132px;
+  border-left:2px solid var(--line);padding-left:14px;margin:16px 0 18px;
+}
+.bootlog .ok{color:var(--phos)}
+.bootlog .line{white-space:pre-wrap}
+.tagline{font-family:var(--display);font-size:clamp(24px,3.4vw,34px);color:var(--phos-soft);letter-spacing:1px;min-height:44px}
+.mascot{display:flex;align-items:center;gap:16px;margin-top:22px;color:var(--dim);font-size:15px}
+.mascot svg{flex:none;color:var(--phos)}
+.join-form{padding:20px}
+.join-form h2{font-family:var(--display);font-size:30px;color:var(--phos);letter-spacing:1px;margin-bottom:4px}
+.join-form .sub{color:var(--dim);font-size:15px;margin-bottom:18px}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:14px;letter-spacing:1px;color:var(--phos-soft);margin-bottom:6px;text-transform:uppercase}
+.field label .opt{color:var(--faint);text-transform:none;letter-spacing:0}
+.field input{
+  width:100%;background:var(--bg);border:1px solid var(--line-bright);border-radius:5px;
+  color:var(--text);font-family:var(--mono);font-size:17px;padding:11px 13px;
+  transition:border-color .15s,box-shadow .15s;
+}
+.field input::placeholder{color:var(--faint)}
+.field input:focus{outline:none;border-color:var(--phos);box-shadow:0 0 14px var(--glow-soft)}
+.field .help{font-size:13px;color:var(--faint);margin-top:5px}
+.field .err{font-size:14px;color:var(--warn);margin-top:5px;display:none}
+.field.bad input{border-color:var(--warn)}
+.field.bad .err{display:block}
+.join-meta{margin-top:14px;font-size:13px;color:var(--faint);text-align:center}
+.hud{
+  display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  padding:14px 18px;margin-bottom:22px;
+}
+.hud .who{min-width:180px}
+.hud .who .name{color:var(--phos);font-weight:700;font-size:18px}
+.hud .who .team{color:var(--dim);font-size:14px}
+.hud .stat{border-left:1px solid var(--line);padding-left:18px}
+.hud .stat .k{font-size:12px;letter-spacing:1px;color:var(--faint);text-transform:uppercase}
+.hud .stat .v{font-family:var(--display);font-size:30px;color:var(--phos);line-height:1.1}
+.hud .stat .v small{font-size:18px;color:var(--dim)}
+.event-chip{
+  margin-left:auto;border:1px solid var(--line-bright);border-radius:4px;
+  padding:5px 12px;font-size:13px;letter-spacing:1px;color:var(--warn);
+  background:var(--glow-soft);
+}
+.sec-title{font-family:var(--display);font-size:clamp(26px,3.6vw,36px);color:var(--phos);letter-spacing:1px;margin-bottom:4px}
+.sec-sub{color:var(--dim);font-size:15px;margin-bottom:18px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--dim);margin-bottom:16px}
+.legend b{font-weight:600}
+.legend .l-solved{color:var(--phos)}
+.legend .l-open{color:var(--phos-soft)}
+.legend .l-locked{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.mission{
+  display:block;width:100%;text-align:left;
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:15px 16px 13px;color:var(--text);font-family:var(--mono);
+  transition:border-color .15s,box-shadow .15s,transform .12s,background .15s;
+  position:relative;overflow:hidden;
+}
+.mission:hover{border-color:var(--phos);box-shadow:0 0 20px var(--glow-soft);transform:translateY(-2px);background:var(--panel2)}
+.mission .m-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.mission .m-file{font-size:13px;color:var(--faint);letter-spacing:.3px}
+.mission .m-pts{
+  flex:none;font-size:13px;font-weight:700;color:var(--warn);
+  border:1px solid var(--line-bright);border-radius:4px;padding:2px 8px;background:var(--bg);
+}
+.mission .m-name{display:block;font-family:var(--display);font-size:27px;line-height:1.1;color:var(--phos);letter-spacing:.5px;margin-bottom:2px}
+.mission .m-cat{display:inline-block;font-size:12px;letter-spacing:1px;color:var(--cyan);border:1px dashed var(--line-bright);border-radius:3px;padding:1px 7px;margin-bottom:8px;text-transform:uppercase}
+.mission .m-desc{display:block;font-size:15px;color:var(--dim);line-height:1.5;min-height:45px}
+.mission .m-status{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:14px;letter-spacing:1px}
+.mission .m-open-hint{color:var(--faint);opacity:0;transition:opacity .15s}
+.mission:hover .m-open-hint{opacity:1;color:var(--phos)}
+.mission.solved{border-left:3px solid var(--phos)}
+.mission.solved .m-status .st{color:var(--phos);font-weight:700}
+.mission.open .m-status .st{color:var(--phos-soft)}
+.mission.open .m-status .st::before{content:"●";margin-right:7px;font-size:11px;animation:blink 2.2s steps(1) infinite}
+.mission.locked{opacity:.6;border-style:dashed}
+.mission.locked:hover{opacity:.85;border-color:var(--warn);box-shadow:none;transform:none}
+.mission.locked .m-name{color:var(--dim)}
+.mission.locked .m-status .st{color:var(--warn)}
+.mission .firstmark{position:absolute;top:10px;right:-30px;transform:rotate(38deg);background:var(--warn);color:var(--bg);font-size:11px;font-weight:700;padding:2px 34px;letter-spacing:1px;display:none}
+.board-note{margin-top:20px;font-size:14px;color:var(--faint)}
+.scores-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.scores-head .live-tag{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--phos);letter-spacing:1px}
+.score-row{
+  display:grid;grid-template-columns:64px 1fr 190px 110px;gap:14px;align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:13px 16px;margin-bottom:9px;
+  transition:border-color .15s,box-shadow .15s;
+}
+.score-row:hover{border-color:var(--line-bright)}
+.score-row .rank{
+  font-family:var(--display);font-size:30px;color:var(--dim);text-align:center;
+  border:1px solid var(--line);border-radius:6px;padding:2px 0;background:var(--bg);
+}
+.score-row .tname{font-size:18px;font-weight:700;color:var(--text)}
+.score-row .tmeta{font-size:13px;color:var(--faint)}
+.score-row .firsts{color:var(--warn);font-size:14px;letter-spacing:2px;margin-left:8px}
+.score-row .solved-cell .n{font-size:14px;color:var(--dim);margin-bottom:4px}
+.bar{height:10px;border:1px solid var(--line-bright);border-radius:3px;background:var(--bg);overflow:hidden}
+.bar i{
+  display:block;height:100%;
+  background:repeating-linear-gradient(90deg,var(--phos) 0 7px,transparent 7px 10px);
+  box-shadow:0 0 8px var(--glow-soft);
+  transition:width .5s ease;
+}
+.score-row .pts{font-family:var(--display);font-size:32px;color:var(--phos);text-align:right;line-height:1}
+.score-row .pts small{font-size:16px;color:var(--dim)}
+.score-row.top1{border-color:var(--phos);background:linear-gradient(90deg,var(--glow-soft),var(--panel) 55%);box-shadow:0 0 22px var(--glow-soft)}
+.score-row.top1 .rank{background:var(--phos);color:var(--bg);border-color:var(--phos);text-shadow:none}
+.score-row.top1 .tname{color:var(--phos)}
+.score-row.top2{border-color:var(--line-bright)}
+.score-row.top2 .rank{color:var(--warn);border-color:var(--warn)}
+.score-row.top3{border-color:var(--line-bright)}
+.score-row.top3 .rank{color:var(--cyan);border-color:var(--line-bright)}
+.score-row.you{border-style:dashed;border-color:var(--phos-soft)}
+.score-row .you-tag{font-size:12px;color:var(--bg);background:var(--phos);border-radius:3px;padding:1px 7px;margin-left:9px;letter-spacing:1px;font-weight:700}
+.crown{color:var(--warn);margin-right:6px}
+.scores-note{margin-top:14px;font-size:14px;color:var(--faint)}
+.modal{position:fixed;inset:0;z-index:100;display:none;align-items:flex-start;justify-content:center;padding:5vh 14px 14px}
+.modal.show{display:flex}
+.modal-back{position:absolute;inset:0;background:rgba(2,5,2,.84);backdrop-filter:blur(2px)}
+.modal-panel{
+  position:relative;width:min(780px,100%);max-height:90vh;overflow-y:auto;
+  background:var(--panel);border:1px solid var(--line-bright);border-radius:10px;
+  box-shadow:0 0 50px var(--glow-soft),inset 0 0 60px rgba(0,0,0,.4);
+  animation:modalIn .22s ease-out;
+}
+@keyframes modalIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.modal-head{
+  position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
+  padding:11px 16px;background:var(--panel2);border-bottom:1px solid var(--line);
+  font-size:15px;color:var(--dim);
+}
+.modal-head .file{color:var(--phos);font-weight:600}
+.modal-head .x{
+  margin-left:auto;background:transparent;border:1px solid var(--line-bright);color:var(--dim);
+  border-radius:4px;font-size:14px;padding:3px 10px;transition:color .15s,border-color .15s;
+}
+.modal-head .x:hover{color:var(--red);border-color:var(--red)}
+.modal-body{padding:20px}
+.state-banner{
+  display:flex;align-items:center;gap:10px;font-size:15px;letter-spacing:1px;
+  border:1px solid var(--line);border-radius:6px;padding:9px 14px;margin-bottom:16px;background:var(--bg);
+}
+.state-banner.solved{color:var(--phos);border-color:var(--line-bright)}
+.state-banner.open{color:var(--phos-soft)}
+.state-banner.locked{color:var(--warn);border-style:dashed}
+.m-title{font-family:var(--display);font-size:clamp(30px,4.5vw,42px);color:var(--phos);letter-spacing:1px;line-height:1.1}
+.m-meta{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px;font-size:13px}
+.m-meta span{border:1px solid var(--line-bright);border-radius:4px;padding:2px 9px;color:var(--dim)}
+.m-meta .pts{color:var(--warn);font-weight:700}
+.m-meta .cat{color:var(--cyan)}
+.story{font-size:16.5px;color:var(--text);margin-bottom:18px;max-width:62ch}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.code-head{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--faint);margin-bottom:6px}
+pre.code{
+  background:var(--bg);border:1px solid var(--line);border-radius:8px;
+  padding:15px 16px;overflow-x:auto;font-family:var(--mono);
+  font-size:16px;line-height:1.6;color:var(--text);margin-bottom:18px;
+  box-shadow:inset 0 0 30px rgba(0,0,0,.4);
+}
+pre.code .kw{color:var(--syn-kw);font-weight:600}
+pre.code .str{color:var(--syn-str)}
+pre.code .num{color:var(--syn-num)}
+pre.code .com{color:var(--syn-com);font-style:italic}
+pre.code .fn{color:var(--syn-fn)}
+.hint-box{
+  display:none;border:1px dashed var(--warn);border-radius:8px;
+  background:color-mix(in srgb,var(--warn) 7%,var(--panel));
+  padding:13px 15px;margin-bottom:18px;font-size:16px;color:var(--text);
+}
+.hint-box.show{display:block;animation:screenIn .25s ease-out}
+.hint-box .hlabel{display:block;font-size:13px;letter-spacing:1px;color:var(--warn);margin-bottom:5px}
+.flag-zone{border-top:1px solid var(--line);padding-top:16px}
+.flag-zone label{display:block;font-size:14px;letter-spacing:1px;color:var(--phos-soft);text-transform:uppercase;margin-bottom:7px}
+.flag-row{display:flex;gap:10px;flex-wrap:wrap}
+.flag-row input{
+  flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line-bright);border-radius:5px;
+  color:var(--phos);font-family:var(--mono);font-size:18px;padding:11px 13px;letter-spacing:.5px;
+  transition:border-color .15s,box-shadow .15s;
+}
+.flag-row input::placeholder{color:var(--faint)}
+.flag-row input:focus{outline:none;border-color:var(--phos);box-shadow:0 0 14px var(--glow-soft)}
+.flag-help{font-size:13px;color:var(--faint);margin-top:7px}
+.feedback{margin-top:11px;font-size:16px;min-height:26px}
+.feedback.bad{color:var(--warn)}
+.feedback.nudge{color:var(--dim)}
+.shake{animation:shake .35s}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-4px)}}
+.captured{
+  border:1px solid var(--line-bright);border-radius:8px;background:var(--bg);
+  padding:13px 15px;font-size:16px;color:var(--phos);
+}
+.locked-art{text-align:center;padding:14px 0 6px;color:var(--warn)}
+.locked-art svg{color:var(--warn)}
+.locked-msg{text-align:center;font-size:17px;color:var(--text);max-width:46ch;margin:10px auto 6px}
+.locked-sub{text-align:center;font-size:14px;color:var(--dim);margin-bottom:8px}
+.success{
+  position:absolute;inset:0;z-index:10;display:none;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  background:color-mix(in srgb,var(--bg) 94%,transparent);
+  border-radius:10px;padding:24px;overflow:hidden;
+}
+.success.show{display:flex}
+.stamp{
+  font-family:var(--display);font-size:clamp(42px,8vw,74px);line-height:1;
+  color:var(--phos);border:3px double var(--phos);border-radius:6px;
+  padding:10px 26px;transform:rotate(-3deg);letter-spacing:3px;
+  box-shadow:0 0 30px var(--glow),inset 0 0 20px var(--glow-soft);
+  animation:stampIn .35s cubic-bezier(.2,1.6,.4,1);
+}
+@keyframes stampIn{from{transform:rotate(-3deg) scale(1.7);opacity:0}to{transform:rotate(-3deg) scale(1);opacity:1}}
+.success .lines{margin:22px 0;font-size:17px;color:var(--text);text-align:left;min-height:110px;white-space:pre-wrap}
+.success .lines .plus{color:var(--phos);font-weight:700}
+.success .lines .star{color:var(--warn);font-weight:700}
+.particle{position:absolute;left:50%;top:42%;font-size:18px;color:var(--phos);pointer-events:none;animation:pop .85s ease-out forwards}
+.particle.alt{color:var(--warn)}
+@keyframes pop{to{transform:translate(var(--dx),var(--dy)) rotate(50deg);opacity:0}}
+.toast{
+  position:fixed;left:50%;bottom:64px;transform:translateX(-50%) translateY(20px);
+  z-index:150;background:var(--panel2);border:1px solid var(--phos);border-radius:6px;
+  color:var(--text);font-size:15px;padding:10px 18px;max-width:min(560px,92vw);
+  box-shadow:0 0 24px var(--glow-soft);opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;text-align:center;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.statusbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:40;
+  display:flex;align-items:center;gap:16px;
+  padding:7px 18px;font-size:14px;color:var(--faint);
+  background:color-mix(in srgb,var(--panel) 94%,transparent);
+  border-top:1px solid var(--line);backdrop-filter:blur(3px);
+}
+.statusbar .mid{margin-left:auto}
+.statusbar .clock{color:var(--dim)}
+@media (max-width:900px){
+  .join-wrap{grid-template-columns:1fr}
+  .score-row{grid-template-columns:52px 1fr 96px;grid-template-areas:"rank name pts" "rank bar bar";row-gap:8px}
+  .score-row .rank{grid-area:rank}
+  .score-row .tcell{grid-area:name}
+  .score-row .solved-cell{grid-area:bar}
+  .score-row .pts{grid-area:pts}
+}
+@media (max-width:640px){
+  .topbar{padding:8px 12px;gap:8px}
+  .brand{font-size:22px}
+  .brand .ver{display:none}
+  .nav{order:3;width:100%}
+  .nav button{flex:1;padding:6px 6px;font-size:15px}
+  .controls{margin-left:auto}
+  main{padding:18px 12px 34px}
+  .hud{gap:12px;padding:12px 14px}
+  .hud .stat{padding-left:12px}
+  .event-chip{margin-left:0}
+  .grid{grid-template-columns:1fr}
+  .mission .m-desc{min-height:0}
+  .modal{padding:2vh 8px 8px}
+  .modal-body{padding:15px}
+  .statusbar .left{display:none}
+  .bootlog{min-height:120px;font-size:14px}
+  .mascot{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+  .crt::after{display:none}
+}
+</style>
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand glow">▚ ALGO://CTF <span class="ver">v2.6</span></div>
+  <nav class="nav" aria-label="Screens">
+    <button type="button" data-screen="join" aria-current="page">[1] LOGIN</button>
+    <button type="button" data-screen="board">[2] MISSIONS</button>
+    <button type="button" data-screen="scores">[3] RANKINGS</button>
+  </nav>
+  <div class="controls">
+    <button type="button" id="phosphorBtn" aria-pressed="false" title="Switch phosphor color">GREEN ▮</button>
+    <button type="button" id="crtBtn" aria-pressed="true" title="Toggle CRT scanlines and glow">CRT ON</button>
+    <button type="button" id="soundBtn" aria-pressed="false" title="Toggle terminal sounds">SND OFF</button>
+  </div>
+</header>
+
+<main>
+  <section id="screen-join" class="screen active" aria-label="Join the event">
+    <div class="join-wrap">
+      <div class="join-left">
+        <pre class="ascii-logo glow" aria-label="ALGO"> ╔═╗ ╦   ╔═╗ ╔═╗
+ ╠═╣ ║   ║ ╦ ║ ║
+ ╩ ╩ ╩═╝ ╚═╝ ╚═╝</pre>
+        <div class="bootlog" id="bootlog" aria-live="off"></div>
+        <p class="tagline glow"><span id="tagline"></span><span class="cursor" aria-hidden="true"></span></p>
+        <div class="mascot">
+          <svg width="92" height="82" viewBox="0 0 92 82" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" class="glow">
+            <line x1="46" y1="4" x2="46" y2="12"/>
+            <circle cx="46" cy="4" r="2.6" fill="currentColor" stroke="none"/>
+            <rect x="8" y="12" width="76" height="52" rx="8"/>
+            <rect x="16" y="20" width="60" height="36" rx="4" stroke-width="1.6"/>
+            <path d="M28 34 q4 -5 8 0" stroke-width="2.2"/>
+            <path d="M56 34 q4 -5 8 0" stroke-width="2.2"/>
+            <path d="M34 44 q12 9 24 0" stroke-width="2.2"/>
+            <line x1="34" y1="70" x2="58" y2="70"/>
+            <line x1="46" y1="64" x2="46" y2="70"/>
+            <line x1="28" y1="76" x2="64" y2="76"/>
+          </svg>
+          <span>This system is friendly.<br>It only bites bugs.</span>
+        </div>
+      </div>
+      <form class="panel join-form" id="joinForm" novalidate>
+        <div class="panel-head" style="margin:-20px -20px 18px;border-radius:8px 8px 0 0">
+          <span class="dot live"></span> guest@algo-ctf: ~/login
+        </div>
+        <h2 class="glow">IDENTIFY YOURSELF</h2>
+        <p class="sub">Type your code and your hacker name to enter.</p>
+        <div class="field" id="f-code">
+          <label for="code">Event code</label>
+          <input id="code" name="code" type="text" placeholder="S1-AGADIR" autocomplete="off" spellcheck="false">
+          <div class="help">Your teacher gives you this code.</div>
+          <div class="err">Type the event code first.</div>
+        </div>
+        <div class="field" id="f-name">
+          <label for="nick">Nickname</label>
+          <input id="nick" name="nick" type="text" placeholder="python_sara" maxlength="20" autocomplete="off" spellcheck="false">
+          <div class="help">This is your hacker name on the rankings.</div>
+          <div class="err">Pick a nickname — 2 letters or more.</div>
+        </div>
+        <div class="field" id="f-team">
+          <label for="team">Team <span class="opt">(optional)</span></label>
+          <input id="team" name="team" type="text" placeholder="Desert Coders" maxlength="24" autocomplete="off" spellcheck="false">
+          <div class="help">No team? Play solo. You can join a crew later.</div>
+        </div>
+        <button class="btn primary big glow" type="submit" id="startBtn">▶ ENTER THE SYSTEM</button>
+        <p class="join-meta">SENIOR 1 event · 8 missions · 1350 points up for grabs</p>
+      </form>
+    </div>
+  </section>
+
+  <section id="screen-board" class="screen" aria-label="Challenge board">
+    <div class="panel hud" id="hud">
+      <div class="who">
+        <div class="name" id="hudName">guest_hacker</div>
+        <div class="team" id="hudTeam">solo player</div>
+      </div>
+      <div class="stat"><div class="k">Score</div><div class="v glow"><span id="hudPts">250</span> <small>pts</small></div></div>
+      <div class="stat"><div class="k">Rank</div><div class="v glow" id="hudRank">#3 <small>/ 8</small></div></div>
+      <div class="stat"><div class="k">Missions</div><div class="v glow" id="hudDone">3 <small>/ 8</small></div></div>
+      <div class="event-chip" id="hudEvent">SENIOR 1 · S1-AGADIR</div>
+    </div>
+    <h2 class="sec-title glow">~/missions $ ls -la<span class="cursor" aria-hidden="true"></span></h2>
+    <p class="sec-sub">Pick a mission. Read the code. Capture the flag.</p>
+    <div class="legend" id="legend"></div>
+    <div class="grid" id="grid"></div>
+    <p class="board-note">Flags look like ALGO{some_text}. Hints cost 20 pts — use them when you are truly stuck.</p>
+  </section>
+
+  <section id="screen-scores" class="screen" aria-label="Scoreboard">
+    <div class="scores-head">
+      <h2 class="sec-title glow">~/rankings $ top --live<span class="cursor" aria-hidden="true"></span></h2>
+      <span class="live-tag"><span class="dot live"></span> LIVE</span>
+    </div>
+    <p class="sec-sub">Senior 1 event · Agadir · who is the top hacker?</p>
+    <div id="scoreList"></div>
+    <p class="scores-note">★ = first solve: the first crew to crack a mission. Bars show missions solved out of 8.</p>
+  </section>
+</main>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-back" id="modalBack"></div>
+  <div class="modal-panel" id="modalPanel">
+    <div class="modal-head">
+      <span class="dot live"></span>
+      <span>mission:</span> <span class="file" id="modalFile">trace_it.py</span>
+      <button type="button" class="x" id="modalClose" aria-label="Close mission">[ ESC ] ✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="success" id="success" aria-live="polite">
+      <div class="stamp glow" id="stamp">ACCESS GRANTED</div>
+      <div class="lines" id="successLines"></div>
+      <button type="button" class="btn primary" id="successBack">▸ BACK TO MISSIONS</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer class="statusbar">
+  <span class="left">ALGO-OS v2.6 · classroom build · friendly mode</span>
+  <span class="mid" id="statusEvent">event: not joined</span>
+  <span class="clock" id="clock">--:--:--</span>
+  <span class="cursor" aria-hidden="true"></span>
+</footer>
+
+<noscript><p style="padding:20px;color:#ffb000">This terminal needs JavaScript. Please turn it on.</p></noscript>
+
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var RM=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var CH=[
+ {id:"trace",file:"trace_it.py",name:"Trace It",cat:"Warm-up",pts:50,state:"solved",first:false,
+  desc:"Follow the code. Predict the print.",
+  story:"This program builds a flag piece by piece. Read it like a computer: one line at a time. What does it print at the end?",
+  hint:"Read top to bottom. Start with ALGO{ and glue each piece on. Do not forget the final }.",
+  code:'flag = "ALGO{"\nflag = flag + "hello"\nflag = flag + "_"\nflag = flag + "hacker"\nflag = flag + "}"\nprint(flag)'},
+ {id:"fix",file:"fix_me.py",name:"Fix Me",cat:"Debugging",pts:100,state:"solved",first:false,
+  desc:"Find and fix 3 bugs.",
+  story:"Three bugs broke this program: a missing colon, a = that should be ==, and a wrong index. Fix all three and it prints the flag.",
+  hint:"for and if lines need a colon at the end. To compare, use ==. The last letter is letters[4], not letters[5].",
+  code:'letters = ["h", "e", "l", "l", "o"]\nword = ""\nfor i in range(5)\n    word = word + letters[i]\nif word = "hello":\n    print("ALGO{" + word + "_hacker}")\nprint(letters[5])'},
+ {id:"list",file:"lost_list.py",name:"Lost in the List",cat:"Lists",pts:100,state:"solved",first:false,
+  desc:"Clues pick letters from a list.",
+  story:"The flag letters are hiding in a list. Each clue is a small math problem like 15 % 5. Solve the clues to put the letters in order.",
+  hint:"15 % 5 = 0, so the first letter is letters[0] = h. Work out every clue the same way.",
+  code:'letters = ["h", "a", "k", "e", "r"]\nclues = [15 % 5, 11 % 5, 12 % 5, 13 % 5, 14 % 5]\nflag = "ALGO{"\nfor c in clues:\n    flag = flag + letters[c]\nprint(flag + "}")'},
+ {id:"door",file:"locked_door.py",name:"The Locked Door",cat:"Logic",pts:150,state:"open",first:true,
+  desc:"Find the PIN that passes every test.",
+  story:"A locked door guards this flag. check(pin) says yes only for the right PIN. Read the three tests. What PIN opens the door?",
+  hint:"pin // 100 == 42 means the PIN is 42xx. Try 4200, 4201, 4202... Which one gives pin % 7 == 3?",
+  code:'def check(pin):\n    if pin % 7 != 3:\n        return False\n    if pin // 100 != 42:\n        return False\n    if pin > 4299:\n        return False\n    return True\n\npin = 4200\nwhile not check(pin):\n    pin = pin + 1\nprint("open:", pin)'},
+ {id:"brute",file:"brute_force.py",name:"Brute Force",cat:"Loops",pts:200,state:"open",first:false,
+  desc:"Loop through all 10000 PINs.",
+  story:"The lock wants a 4-digit PIN: 0000 to 9999. Trying them by hand takes forever. Write a while loop that tries them all for you.",
+  hint:"Start pin at 0. Each turn, add 1. When pin == secret, print and break. The loop tries all 10000 PINs.",
+  code:'secret = 1337\npin = 0\nwhile pin <= 9999:\n    if pin == secret:\n        print("ALGO{pin_" + str(pin) + "}")\n        break\n    pin = pin + 1'},
+ {id:"grid",file:"treasure_grid.py",name:"Treasure Grid",cat:"Nested loops",pts:200,state:"open",first:true,
+  desc:"Keep the cells where row + col is even.",
+  story:"A grid of letters hides the flag. Keep only the cells where row + col is even. Read them left to right, top to bottom.",
+  hint:"row + col must be even: 0, 2, 4... Cell (0,0) counts, (0,1) does not. Check every cell.",
+  code:'grid = [\n    "hze",\n    "qlp",\n    "lvo",\n]\nflag = ""\nfor row in range(3):\n    for col in range(3):\n        if (row + col) % 2 == 0:\n            flag = flag + grid[row][col]\nprint("ALGO{" + flag + "}")'},
+ {id:"roll",file:"roll_call.py",name:"Roll Call",cat:"Tuples",pts:250,state:"open",first:false,
+  desc:"Tuples + enumerate spell the flag.",
+  story:"The class roll is a list of (name, mark) tuples. Use enumerate to walk the list. The best marks spell the flag.",
+  hint:"enumerate gives i = 0, 1, 2. name[0] is the first letter. Only marks of 18 or more join the flag.",
+  code:'roll = [("Sara", 18), ("Omar", 15), ("Lina", 20)]\nflag = "ALGO{"\nfor i, (name, mark) in enumerate(roll):\n    if mark >= 18:\n        flag = flag + name[0] + str(i)\nprint(flag + "}")'},
+ {id:"shift",file:"secret_shift.py",name:"Secret Shift",cat:"Cipher",pts:300,state:"locked",first:false,
+  desc:"Undo a Caesar shift with % 26.",
+  story:"Someone shifted every letter 3 steps forward to hide the flag. Shift them 3 steps back. Use % 26 so z wraps around to a.",
+  hint:"Move each letter 3 steps back: k becomes h. (i - 3) % 26 wraps around the alphabet. _ stays as it is.",
+  code:'alphabet = list("abcdefghijklmnopqrstuvwxyz")\nsecret = "khoor_kdfnhu"\nflag = ""\nfor ch in secret:\n    if ch in alphabet:\n        i = alphabet.index(ch)\n        flag = flag + alphabet[(i - 3) % 26]\n    else:\n        flag = flag + ch\nprint("ALGO{" + flag + "}")'}
+];
+
+var TEAMS=[
+ {name:"Python Panthers",pts:450,solved:6,firsts:2},
+ {name:"Desert Coders",pts:350,solved:5,firsts:1},
+ {name:"Loop Legends",pts:200,solved:2,firsts:1},
+ {name:"Null Ninjas",pts:150,solved:2,firsts:0},
+ {name:"Syntax Sharks",pts:100,solved:1,firsts:0},
+ {name:"Camel Case Crew",pts:100,solved:1,firsts:0},
+ {name:"Indent Invaders",pts:50,solved:1,firsts:0}
+];
+
+var player={name:"guest_hacker",team:"",code:"",pts:250,firsts:0,joined:false};
+var settings={phosphor:"green",crt:true,sound:false};
+var attempts={};
+var lastFocus=null;
+var toastTimer=null;
+var actx=null;
+
+try{
+  var saved=JSON.parse(localStorage.getItem("algo-terminal-settings")||"null");
+  if(saved){settings.phosphor=saved.phosphor||"green";settings.crt=saved.crt!==false;settings.sound=!!saved.sound;}
+}catch(e){}
+
+function saveSettings(){
+  try{localStorage.setItem("algo-terminal-settings",JSON.stringify(settings));}catch(e){}
+}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function highlight(code){
+  var re=/(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(def|for|while|if|elif|else|return|in|not|and|or|break|continue|import|from|as|with|True|False|None)\b|\b(\d+)\b|\b(print|range|len|str|int|list|enumerate|input|type|index)\b/g;
+  return esc(code).replace(re,function(m,com,str,kw,num,fn){
+    if(com)return '<span class="com">'+m+"</span>";
+    if(str)return '<span class="str">'+m+"</span>";
+    if(kw)return '<span class="kw">'+m+"</span>";
+    if(num)return '<span class="num">'+m+"</span>";
+    if(fn)return '<span class="fn">'+m+"</span>";
+    return m;
+  });
+}
+function solvedCount(){return CH.filter(function(c){return c.state==="solved"}).length}
+function playerTeamName(){return player.team||(player.name+" (solo)")}
+function standings(){
+  var rows=TEAMS.map(function(t){return {name:t.name,pts:t.pts,solved:t.solved,firsts:t.firsts,you:false}});
+  rows.push({name:playerTeamName(),pts:player.pts,solved:solvedCount(),firsts:player.firsts,you:true});
+  rows.sort(function(a,b){return b.pts-a.pts||b.solved-a.solved||a.name.localeCompare(b.name)});
+  return rows;
+}
+function playerRank(){
+  var rows=standings();
+  for(var i=0;i<rows.length;i++){if(rows[i].you)return i+1}
+  return rows.length;
+}
+function beep(freq,dur,type,gain,when){
+  if(!settings.sound)return;
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended")actx.resume();
+    var o=actx.createOscillator(),g=actx.createGain();
+    o.type=type||"square";o.frequency.value=freq;
+    var t=actx.currentTime+(when||0);
+    g.gain.setValueAtTime(gain||0.04,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+(dur||0.06));
+    o.connect(g);g.connect(actx.destination);
+    o.start(t);o.stop(t+(dur||0.06)+0.03);
+  }catch(e){}
+}
+function sndClick(){beep(880,0.03,"square",0.02)}
+function sndGood(){beep(523,0.09,"triangle",0.05,0);beep(659,0.09,"triangle",0.05,0.09);beep(784,0.16,"triangle",0.05,0.18)}
+function sndBad(){beep(196,0.12,"sine",0.05,0);beep(160,0.16,"sine",0.04,0.1)}
+function sndHint(){beep(660,0.06,"square",0.03)}
+function toast(msg){
+  var t=$("#toast");
+  t.textContent=msg;t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.remove("show")},2800);
+}
+function typeText(el,text,speed){
+  return new Promise(function(res){
+    if(RM){el.textContent=text;res();return}
+    el.textContent="";
+    var i=0;
+    var t=setInterval(function(){
+      i++;el.textContent=text.slice(0,i);
+      if(i>=text.length){clearInterval(t);res()}
+    },speed||16);
+  });
+}
+function sleep(ms){return new Promise(function(r){setTimeout(r,RM?0:ms)})}
+
+function renderHUD(){
+  $("#hudName").textContent=player.name;
+  $("#hudTeam").textContent=player.team?("crew: "+player.team):"solo player";
+  $("#hudPts").textContent=player.pts;
+  $("#hudRank").innerHTML="#"+playerRank()+" <small>/ "+standings().length+"</small>";
+  $("#hudDone").innerHTML=solvedCount()+" <small>/ 8</small>";
+  $("#hudEvent").textContent="SENIOR 1 · "+(player.code||"S1-AGADIR");
+  $("#statusEvent").textContent=player.joined?("event: "+player.code+" · user: "+player.name):"event: not joined";
+}
+function renderBoard(){
+  var g=$("#grid");g.innerHTML="";
+  CH.forEach(function(c,i){
+    var b=document.createElement("button");
+    b.type="button";
+    b.className="mission "+c.state;
+    b.dataset.id=c.id;
+    var st=c.state==="solved"?"✓ SOLVED":c.state==="open"?"OPEN":"⚿ LOCKED";
+    var statusRight=c.state==="locked"?"unlocks later":'<span class="m-open-hint">open ▸</span>';
+    b.innerHTML=
+      '<span class="m-top"><span class="m-file">M-'+String(i+1).padStart(2,"0")+" · "+esc(c.file)+'</span><span class="m-pts">'+c.pts+' pts</span></span>'+
+      '<span class="m-name">'+esc(c.name)+"</span>"+
+      '<span class="m-cat">'+esc(c.cat)+"</span>"+
+      '<span class="m-desc">'+esc(c.desc)+"</span>"+
+      '<span class="m-status"><span class="st">'+st+"</span>"+statusRight+"</span>";
+    b.setAttribute("aria-label",c.name+", "+c.cat+", "+c.pts+" points, "+c.state);
+    g.appendChild(b);
+  });
+  var s=CH.filter(function(c){return c.state==="solved"}).length;
+  var o=CH.filter(function(c){return c.state==="open"}).length;
+  var l=CH.filter(function(c){return c.state==="locked"}).length;
+  $("#legend").innerHTML='<span class="l-solved"><b>✓ '+s+' solved</b></span><span class="l-open"><b>● '+o+' open</b></span><span class="l-locked"><b>⚿ '+l+' locked</b></span><span>total: 1350 pts</span>';
+}
+function renderScores(){
+  var list=$("#scoreList");list.innerHTML="";
+  standings().forEach(function(r,i){
+    var row=document.createElement("div");
+    var cls="score-row"+(i===0?" top1":i===1?" top2":i===2?" top3":"")+(r.you?" you":"");
+    row.className=cls;
+    var stars=r.firsts?'<span class="firsts" title="'+r.firsts+' first solve(s)">'+("★".repeat(r.firsts))+"</span>":"";
+    var crown=i===0?'<span class="crown" title="Top hacker">♛</span>':"";
+    var youTag=r.you?'<span class="you-tag">◄ YOU</span>':"";
+    var pct=Math.round(r.solved/8*100);
+    row.innerHTML=
+      '<div class="rank glow">'+String(i+1).padStart(2,"0")+"</div>"+
+      '<div class="tcell"><span class="tname">'+crown+esc(r.name)+youTag+stars+'</span><div class="tmeta">'+(r.you?"your crew · keep hacking!":"crew · senior 1")+"</div></div>"+
+      '<div class="solved-cell"><div class="n">'+r.solved+" / 8 solved</div>"+'<div class="bar"><i style="width:'+pct+'%"></i></div></div>'+
+      '<div class="pts glow">'+r.pts+" <small>pts</small></div>";
+    list.appendChild(row);
+  });
+}
+function renderAll(){renderHUD();renderBoard();renderScores()}
+
+function switchScreen(name){
+  ["join","board","scores"].forEach(function(s){
+    $("#screen-"+s).classList.toggle("active",s===name);
+  });
+  document.querySelectorAll(".nav button").forEach(function(b){
+    if(b.dataset.screen===name)b.setAttribute("aria-current","page");
+    else b.removeAttribute("aria-current");
+  });
+  window.scrollTo({top:0,behavior:RM?"auto":"smooth"});
+}
+document.querySelectorAll(".nav button").forEach(function(b){
+  b.addEventListener("click",function(){sndClick();switchScreen(b.dataset.screen)});
+});
+
+var BOOT=[
+ "ALGO-OS v2.6 — classroom edition",
+ "> checking keyboard ......... OK",
+ "> loading 8 missions ........ OK",
+ "> warming up the phosphor ... OK",
+ "> welcome, hacker. the system is friendly."
+];
+async function runBoot(){
+  var log=$("#bootlog");
+  for(var i=0;i<BOOT.length;i++){
+    var line=document.createElement("div");
+    line.className="line";
+    log.appendChild(line);
+    await typeText(line,BOOT[i],i===0?20:11);
+    if(i>0)line.innerHTML=esc(BOOT[i]).replace("OK",'<span class="ok">OK</span>');
+    await sleep(90);
+  }
+  await typeText($("#tagline"),"Eight missions. One scoreboard. The flags are waiting.",26);
+}
+
+$("#joinForm").addEventListener("submit",async function(e){
+  e.preventDefault();
+  var code=$("#code").value.trim();
+  var nick=$("#nick").value.trim();
+  var team=$("#team").value.trim();
+  var ok=true;
+  $("#f-code").classList.toggle("bad",!code);if(!code)ok=false;
+  $("#f-name").classList.toggle("bad",nick.length<2);if(nick.length<2)ok=false;
+  if(!ok){sndBad();toast("Fill the marked fields to log in.");return}
+  player.name=nick;player.team=team;player.code=code.toUpperCase();player.joined=true;
+  var btn=$("#startBtn");
+  btn.disabled=true;btn.textContent="CONNECTING ▌";
+  sndClick();
+  var log=$("#bootlog");
+  var lines=["> auth ok. welcome, "+nick+(team?" of "+team:"")+".","> link established. loading missions..."];
+  for(var i=0;i<lines.length;i++){
+    var d=document.createElement("div");d.className="line";log.appendChild(d);
+    await typeText(d,lines[i],10);
+  }
+  await sleep(420);
+  btn.disabled=false;btn.textContent="▶ ENTER THE SYSTEM";
+  renderAll();
+  switchScreen("board");
+  toast("Logged in. Good luck, hacker!");
+  sndGood();
+});
+["code","nick","team"].forEach(function(id){
+  $("#"+id).addEventListener("input",function(){
+    this.closest(".field").classList.remove("bad");
+  });
+});
+
+function modalLocked(c){
+  return '<div class="state-banner locked">⚿ LOCKED — UNLOCKS LATER</div>'+
+  '<div class="locked-art"><svg width="86" height="96" viewBox="0 0 86 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">'+
+  '<path d="M25 42 V30 a18 18 0 0 1 36 0 v12"/>'+
+  '<rect x="13" y="42" width="60" height="46" rx="8"/>'+
+  '<circle cx="43" cy="62" r="6"/><line x1="43" y1="68" x2="43" y2="78"/></svg></div>'+
+  '<p class="locked-msg">This mission is still locked. It opens later in the event.</p>'+
+  '<p class="locked-sub">You have solved '+solvedCount()+" of 8 missions. Keep going — the door will open!</p>"+
+  '<div style="text-align:center;margin-top:14px"><button type="button" class="btn" data-close>▸ BACK TO MISSIONS</button></div>';
+}
+function modalSolved(c){
+  return '<div class="state-banner solved">✓ MISSION COMPLETE — FLAG CAPTURED</div>'+
+  '<h3 class="m-title glow" id="modalTitle">'+esc(c.name)+"</h

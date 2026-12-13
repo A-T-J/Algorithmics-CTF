@@ -1,0 +1,1145 @@
+﻿Module,Lesson,Task,Exercise,Type,Statement,Correct answer
+1. Getting started,1.1 Introduction to Technology,1.1.1 What a computer is made of,1. What does the CPU do?,choice,Every computer has one. What is its job?,"[x] It runs the instructions a program is made of
+[ ] It stores your files when the computer is off
+[ ] It connects the computer to the internet
+[ ] It shows the picture on the screen"
+,,,2. Which part does which job?,connect,Connect each part of the computer to what it is for.,"CPU → Runs the instructions, one after another, very fast
+GPU → Does the same small calculation on thousands of values at once
+RAM → Holds what is open right now, and forgets it when the power goes
+SSD → Keeps your files after the computer is switched off"
+,,,3. Hardware or software?,categorize,Hardware is the part you could drop on your foot. Sort them.,"Hardware: The keyboard; The GPU; A stick of RAM
+Software: Windows; Chrome; Python"
+,,1.1.2 CPU and GPU,1. CPU next to GPU,choice,Pick every statement that is true.,"[x] A CPU has few cores; a GPU has thousands
+[x] A CPU is better at a long task with lots of decisions in it
+[x] A GPU is better when the same operation repeats over huge amounts of data
+[ ] A computer cannot work without a GPU
+[ ] A GPU replaces the CPU when one is fitted"
+,,,2. Fastest to slowest,sort,"The processor can reach some of these in a nanosecond and others in a hundred milliseconds. Put them in order, fastest first.","1. The CPU's own cache
+2. The RAM
+3. The SSD
+4. A spinning hard disk"
+,,1.1.3 Counting and reasoning,1. How big is that?,connect,Connect each unit to roughly what it holds.,"1 KB → A page of plain text
+1 MB → A photo from a phone
+1 GB → A film, or a long game install
+1 TB → A large hard disk — hundreds of films"
+,,,2. What comes next?,choice,"2, 4, 8, 16, 32, …
+
+What is the next number?","[ ] 48
+[x] 64
+[ ] 40
+[ ] 128"
+,1.2 Introduction to Python,1.2.1 Where Python is used,1. Who reaches for Python?,choice,Pick every field where Python is a common choice.,"[x] Data analysis and machine learning
+[x] The server behind a website
+[x] Automating boring jobs, like renaming a thousand files
+[x] Science — physics, biology, astronomy
+[ ] The code that runs inside a web browser"
+,,,2. What does it do there?,connect,Connect each field to the job Python actually does in it.,"Machine learning → Trains a model on examples until it can predict the next one
+Web backend → Answers the browser when someone opens a page
+Automation → Does a repetitive job on a schedule, with nobody watching
+Data analysis → Reads a spreadsheet of thousands of rows and draws the graph"
+,,,3. Why start with Python?,choice,Most schools teach Python before C++ or Java. What is the usual reason?,"[x] It reads close to plain English, and needs no type declarations, braces or semicolons
+[ ] It is the fastest language there is
+[ ] It is the only language that works on every computer
+[ ] It was the first programming language ever made"
+,,1.2.2 Variable types,1. What does each type hold?,connect,Python has four types you will meet first. Connect each to what it stores.,"int → A whole number, with no decimal point
+float → A number with a decimal point
+str → Text, written inside quotes
+bool → True or False, and nothing else"
+,,,2. Sort the values by type,categorize,Drop each value onto the type Python would give it.,"int: 7; -3
+float: 3.14; 2.0
+str: 'hi'; '7'
+bool: True; False"
+,,,3. Quotes change everything,choice,"x = '5'
+
+What type is x?","[x] str
+[ ] int
+[ ] float
+[ ] bool"
+,,,4. Turning text into a number,choice,"int('5') + 2
+
+What does this give?","[x] 7
+[ ] '52'
+[ ] 52
+[ ] It raises an error"
+,,1.2.3 Your first lines,1. Making a variable,choice,Which line correctly makes a variable called x holding the number 10?,"[x] x = 10
+[ ] x == 10
+[ ] int x = 10;
+[ ] let x = 10"
+,,,2. Leaving a note,choice,How do you write a comment — a note for a human that Python ignores?,"[x] # like this
+[ ] // like this
+[ ] /* like this */
+[ ] -- like this"
+,,,3. Put the program in order,sort,"These four lines print a sentence about Sara. Python runs them top to bottom, and a line cannot use something that does not exist yet. Put them in order.","1. name = 'Sara'
+2. age = 17
+3. message = name + ' is ' + str(age)
+4. print(message)"
+,,,4. Retype: greet someone by name,typing,,"name = 'Sara'
+print('Hello, ' + name)"
+2. Python Basics,2.1 Variables,2.1.1 What a variable is,1. What is a variable?,choice,"In a program, what is a variable?","[ ] A line that prints something on the screen
+[x] A data container that holds a value
+[ ] A file saved on the computer
+[ ] A mistake in the code"
+,,,2. Where does it live?,choice,"When Python runs your program, where are its variables kept?","[ ] The SSD
+[ ] The screen
+[x] The RAM
+[ ] The keyboard"
+,,,3. A new value replaces the old,choice,"What does this print?
+
+score = 5
+score = 8
+print(score)","[ ] 5
+[ ] 13
+[ ] 5 8
+[x] 8"
+,,,4. True about variables,choice,Pick every statement that is true.,"[x] A variable has a name and holds a value
+[ ] A variable keeps its value after the computer is switched off
+[x] The value inside a variable can be changed
+[x] Variables live in the RAM while the program runs
+[ ] A variable can only ever hold numbers"
+,,2.1.2 Data types,1. Match the value to its type,match,Drop each value onto the type Python gives it.,"int → 12
+float → 9.5
+str → 'Agadir'
+bool → False"
+,,,2. Watch the quotes,categorize,Anything inside quotes is text. Drop each value onto its type.,"int: 15; -2
+float: 15.0
+str: '15'; 'True'
+bool: True"
+,,,"3. A whole number, or not?",choice,"x = 3.0
+
+What type is x?","[ ] int
+[x] float
+[ ] str
+[ ] bool"
+,,,4. Which type fits?,connect,Connect each piece of information to the type a variable should use for it.,"How old you are → int
+Your height in metres, like 1.65 → float
+The city you live in → str
+Whether the door is locked → bool"
+,,2.1.3 What is wrong with this code?,1. Allowed name or not?,categorize,"A variable name can use letters, digits and _, but cannot start with a digit or contain a space or a dash. Sort them.","Allowed: age; first_name; score2
+Not allowed: 2score; first name; first-name"
+,,,2. Used before it exists,choice,"This raises NameError. What is wrong?
+
+print(total)
+total = 10","[ ] print cannot show numbers
+[x] total is used on the line before the one that creates it
+[ ] 10 should be written in quotes
+[ ] total is not an allowed name"
+,,,3. Capital letters count,choice,"This raises NameError: name 'Name' is not defined. What is wrong?
+
+name = 'Sara'
+print(Name)","[ ] 'Sara' has to use double quotes
+[ ] print needs two values
+[x] Python sees name and Name as two different names
+[ ] A variable cannot hold a name"
+,,,4. The missing quotes,choice,"This raises NameError: name 'Agadir' is not defined. What is the fix?
+
+city = Agadir
+print(city)","[ ] city == Agadir
+[ ] Agadir = city
+[x] city = 'Agadir'
+[ ] print('city')"
+,,,5. Text plus a number,choice,"This should print Age: 15 but raises TypeError. What is the fix?
+
+age = 15
+print('Age: ' + age)","[ ] print('Age: ' + 'age')
+[x] print('Age: ' + str(age))
+[ ] age = 15.0
+[ ] print(Age: + age)"
+,2.2 Functions,2.2.1 Algorithms,1. What is an algorithm?,choice,What is an algorithm?,"[ ] A kind of computer
+[ ] A single value stored in the RAM
+[x] Several steps, done in a set order, to get a task done
+[ ] A mistake that stops a program"
+,,,2. Send a message,sort,Sending a message on a phone is an algorithm too. Put the steps in order.,"1. Unlock the phone
+2. Open the chat app
+3. Choose the friend to write to
+4. Type the message
+5. Press send"
+,,,3. Order changes the result,choice,"Python runs the lines top to bottom. What does this print?
+
+x = 2
+x = x + 3
+x = x * 10
+print(x)","[ ] 23
+[x] 50
+[ ] 5
+[ ] 20"
+,,2.2.2 Functions,1. What is a function?,choice,What is a function?,"[ ] A variable that holds a number
+[ ] A type, like int or str
+[x] An algorithm written in a programming language, with a name to call it by
+[ ] The file a program is saved in"
+,,,2. Pre-defined or user-defined?,choice,What is the difference between a pre-defined function and a user-defined one?,"[ ] A pre-defined function is always faster
+[x] A pre-defined function comes with Python; a user-defined one is written by the programmer
+[ ] A user-defined function can only print text
+[ ] There is no difference"
+,,,"3. Comes with Python, or written by you?",categorize,This program starts with def greet(): and def add_tax(price):. Sort every function it uses.,"Pre-defined: print; len; input; int
+User-defined: greet; add_tax"
+,,,4. What does each one do?,connect,These functions come with Python. Connect each one to what it does.,"print() → Shows a value on the screen
+input() → Asks the user to type something, and gives it back as text
+len() → Counts the characters in a text, or the items in a list
+type() → Says which type a value is
+int() → Turns a value into a whole number"
+,,,5. What does len give?,choice,"What does this print?
+
+print(len('Python'))","[ ] 5
+[ ] Python
+[x] 6
+[ ] 7"
+,,2.2.3 Writing your own function,1. The keyword,choice,Which word starts the definition of your own function?,"[ ] function
+[ ] define
+[ ] func
+[x] def"
+,,,2. The first line,choice,Which line correctly starts a function called greet?,"[ ] def greet:
+[x] def greet():
+[ ] greet() def:
+[ ] function greet() {"
+,,,3. Build a function,sort,"Put the lines in order: define a function that prints Hello! and then Welcome to class, then call it.","1. def welcome():
+2.     print('Hello!')
+3.     print('Welcome to class')
+4. welcome()"
+,,,"4. Defined, but nothing happens",choice,"This program prints nothing at all. What is wrong?
+
+def greet():
+    print('Hello!')","[ ] print needs double quotes
+[ ] The body should not be indented
+[x] The function is defined but never called — greet() is missing at the end
+[ ] def should be function"
+,,,5. The missing colon,choice,"Python will not run this. What is wrong?
+
+def greet()
+    print('Hello!')
+
+greet()","[ ] greet() has to come before def
+[ ] print cannot go inside a function
+[ ] The function name needs quotes
+[x] The def line needs a colon at the end"
+,,,6. Retype: your first function,typing,,"def greet():
+    print('Hello!')
+greet()"
+,2.3 Lists,2.3.1 What a list is,1. What is a list?,choice,What is a list?,"[ ] A single number
+[x] Several values stored together, in order, under one name
+[ ] A function that shows text on the screen
+[ ] A mistake that stops a program"
+,,,2. Writing a list,choice,Which line makes a list of three fruits?,"[ ] fruits = 'apple, banana, orange'
+[ ] fruits = [apple banana orange]
+[x] fruits = ['apple', 'banana', 'orange']
+[ ] fruits = <'apple', 'banana', 'orange'>"
+,,,3. List or not?,categorize,Square brackets make a list. Sort each value.,"List: [1, 2, 3]; ['Sara', 'Omar']; [True, False]
+Not a list: 'hello'; 42; 3.5"
+,,,4. How many items?,choice,"len counts the items in a list. What does this print?
+
+scores = [12, 7, 15, 9]
+print(len(scores))","[ ] 9
+[x] 4
+[ ] 43
+[ ] 12"
+,,2.3.2 Positions in a list,1. Counting starts at 0,choice,"Python counts list positions from 0. What does this print?
+
+colors = ['red', 'green', 'blue']
+print(colors[1])","[ ] red
+[x] green
+[ ] blue
+[ ] 1"
+,,,2. Match each position,match,"Drop each item onto its position in this list.
+
+pets = ['cat', 'dog', 'fish', 'bird']","pets[0] → cat
+pets[1] → dog
+pets[2] → fish
+pets[3] → bird"
+,,,3. Changing an item,choice,"What does this print?
+
+names = ['Sara', 'Omar', 'Lina']
+names[1] = 'Adam'
+print(names)","[ ] ['Adam', 'Omar', 'Lina']
+[x] ['Sara', 'Adam', 'Lina']
+[ ] ['Sara', 'Omar', 'Adam']
+[ ] ['Sara', 'Omar', 'Lina', 'Adam']"
+,,,4. Adding to the end,choice,"append adds an item to the end of a list. What does this print?
+
+numbers = [1, 2, 3]
+numbers.append(4)
+print(numbers)","[ ] [1, 2, 3]
+[ ] [4, 1, 2, 3]
+[x] [1, 2, 3, 4]
+[ ] [1, 2, 4]"
+,,2.3.3 What is wrong with this list?,"1. Written right, or not?",categorize,Will Python accept each line as a list?,"Works: [1, 2, 3]; ['a', 'b', 'c']; [7]
+Broken: [1 2 3]; ['a', 'b', 'c'; [1, 2, 3)"
+,,,2. The missing comma,choice,"Python will not run this. What is wrong?
+
+ages = [12, 14 15]","[ ] A list cannot hold numbers
+[ ] The list needs round brackets
+[x] A comma is missing between 14 and 15
+[ ] ages is not an allowed name"
+,,,3. Text needs quotes,choice,"Python stops with a NameError. What is wrong?
+
+cities = [Agadir, Rabat, Fes]","[ ] A list can only hold numbers
+[x] Each city is text, so it needs quotes: 'Agadir', 'Rabat', 'Fes'
+[ ] The commas should go
+[ ] A list needs at least four items"
+,,,4. The first item,choice,"This should print the first name, but it prints Lina. Which line fixes it?
+
+names = ['Sara', 'Lina', 'Adam']
+print(names[1])","[x] print(names[0])
+[ ] print(names[2])
+[ ] print(names[3])
+[ ] print(names)"
+,,,5. There is no position 3,choice,"Python stops with an IndexError. Why?
+
+fruits = ['apple', 'banana', 'orange']
+print(fruits[3])","[ ] fruits needs quotes around it
+[ ] print cannot show one item of a list
+[x] The list has 3 items, at positions 0, 1 and 2 — there is no position 3
+[ ] A list cannot hold text"
+,2.4 Loops,2.4.1 What a loop is,1. What is a loop?,choice,What is a loop?,"[ ] A list of numbers
+[ ] A mistake that makes a program stop
+[x] A way to repeat the same steps several times
+[ ] A type, like int or str"
+,,,2. Why use a loop?,choice,Why use a loop instead of copying the same line many times?,"[ ] A loop makes the computer faster
+[x] You write the steps once, and the loop repeats them for you
+[ ] Python cannot print without a loop
+[ ] A loop prints in color"
+,,,3. How many times?,choice,"A for loop runs once for every item in the list. How many times does this print Hi?
+
+names = ['Sara', 'Omar', 'Lina', 'Adam']
+for name in names:
+    print('Hi')","[ ] 1
+[ ] 3
+[x] 4
+[ ] 5"
+,,2.4.2 for loops and lists,1. Reading a for loop,choice,"What does this print?
+
+colors = ['red', 'green', 'blue']
+for color in colors:
+    print(color)","[ ] ['red', 'green', 'blue']
+[x] red, then green, then blue, each on its own line
+[ ] Only red
+[ ] Only blue"
+,,,2. What is color?,choice,"In this loop, what does color hold?
+
+colors = ['red', 'green', 'blue']
+for color in colors:
+    print(color)","[ ] The whole list
+[ ] The number of items in the list
+[x] One item — red the first time round, then green, then blue
+[ ] Always blue"
+,,,3. Which part does what?,connect,"Connect each part of this loop to its job.
+
+for color in colors:
+    print(color)","for → Starts the loop
+color → Holds the item the loop is on
+colors → The list to go through
+: → Ends the for line
+print(color) → The indented line that runs for every item"
+,,,"4. Every item, or once?",categorize,"Which lines run once for every price, and which run only once?
+
+prices = [10, 20, 30]
+total = 0
+for price in prices:
+    print(price)
+    total = total + price
+print(total)","Runs once: prices = [10, 20, 30]; total = 0; print(total)
+Runs for every item: print(price); total = total + price"
+,,,5. Adding up a list,choice,"What does this print?
+
+prices = [10, 20, 30]
+total = 0
+for price in prices:
+    total = total + price
+print(total)","[ ] 30
+[x] 60
+[ ] 102030
+[ ] 0"
+,,2.4.3 Writing your own loop,1. The keyword,choice,Which word starts a loop that goes through a list?,"[ ] loop
+[ ] def
+[ ] repeat
+[x] for"
+,,,2. The first line,choice,Which line starts a loop over the list animals?,"[ ] for animals:
+[x] for animal in animals:
+[ ] for animal in animals
+[ ] loop animal in animals:"
+,,,3. Build a loop,sort,"Put the lines in order: make a list of three cities, print each one, then print Done once at the end.","1. cities = ['Agadir', 'Rabat', 'Fes']
+2. for city in cities:
+3.     print(city)
+4. print('Done')"
+,,,4. Only the last one,choice,"This should say Hi to each name, but it prints only Hi Lina. What is wrong?
+
+names = ['Sara', 'Omar', 'Lina']
+for name in names:
+    message = 'Hi ' + name
+print(message)","[ ] message should be a list
+[x] print(message) is not indented, so it runs once, after the loop has finished
+[ ] + cannot join two texts
+[ ] The list needs more names"
+,,,5. The missing colon,choice,"Python will not run this. What is wrong?
+
+friends = ['Sara', 'Omar']
+for friend in friends
+    print(friend)","[ ] print cannot go inside a loop
+[ ] friends should be friend
+[ ] The list needs round brackets
+[x] The for line needs a colon at the end"
+,,,6. Retype: your first loop,typing,,"fruits = ['apple', 'banana', 'orange']
+for fruit in fruits:
+    print(fruit)"
+,,2.4.4 while loops,1. What does while do?,choice,What does a while loop do?,"[ ] Runs its body exactly one time
+[x] Repeats its body as long as its condition is True
+[ ] Stops the program
+[ ] Makes a new list"
+,,,2. How many times?,choice,"How many times does this print Hi?
+
+count = 0
+while count < 3:
+    print('Hi')
+    count = count + 1","[ ] 2
+[x] 3
+[ ] 4
+[ ] It never stops"
+,,,3. Through a list with while,choice,"What does this print?
+
+names = ['Sara', 'Omar', 'Lina']
+i = 0
+while i < len(names):
+    print(names[i])
+    i = i + 1","[ ] Only Sara
+[ ] 0, then 1, then 2
+[x] Sara, then Omar, then Lina, each on its own line
+[ ] IndexError"
+,,,4. for or while?,categorize,for goes through the items of a list. while repeats until its condition turns False. Which one fits each job?,"for: Print every name in a list; Add up every price in a list; Say hello to each student in the class list
+while: Keep asking for the password until it is right; Keep rolling a dice until you get a 6; Keep playing until the player has no lives left"
+,,,5. It never stops,choice,"This loop never stops. What is wrong?
+
+count = 0
+while count < 3:
+    print('Hi')","[ ] The while line needs a colon
+[ ] print cannot go inside a while loop
+[x] count never changes, so count < 3 stays True forever — count = count + 1 is missing
+[ ] count should start at 1"
+,2.5 Operators,2.5.1 Arithmetic operators,1. What does each one do?,connect,+ and - work as they do in maths. Connect each of these to its job.,"* → Multiplies
+/ → Divides
+// → Divides and keeps only the whole number
+% → Gives what is left over after dividing
+** → Raises to a power"
+,,,2. Work it out,match,Drop each result onto the line that prints it.,"print(7 / 2) → 3.5
+print(7 // 2) → 3
+print(7 % 2) → 1
+print(7 ** 2) → 49"
+,,,3. Three tickets,choice,"What does this print?
+
+price = 20
+tickets = 3
+print(price * tickets)","[ ] 23
+[x] 60
+[ ] 8000
+[ ] 17"
+,,,4. Six divided by two,choice,"What does this print?
+
+print(6 / 2)","[ ] 3
+[ ] 12
+[x] 3.0
+[ ] 0"
+,,,5. Which comes first?,choice,"Python multiplies before it adds, as in maths. What does this print?
+
+print(2 + 3 * 4)","[ ] 20
+[ ] 9
+[ ] 24
+[x] 14"
+,,,6. Even or odd?,choice,An even number leaves nothing over when divided by 2. Which one gives 0 whenever n is even?,"[x] n % 2
+[ ] n / 2
+[ ] n // 2
+[ ] n ** 2"
+,,2.5.2 Assignment operators,1. What does = do?,choice,"What does = do in this line?
+
+age = 12","[ ] Checks whether age is 12
+[ ] Prints age
+[x] Puts 12 into age
+[ ] Adds 12 to age"
+,,,2. The long way and the short way,connect,"Each short line does the same as one longer line. Connect them.
+
+// and ** have the same shortcut: //= and **=.","x += 2 → x = x + 2
+x -= 2 → x = x - 2
+x *= 2 → x = x * 2
+x /= 2 → x = x / 2
+x %= 2 → x = x % 2"
+,,,3. Keeping score,choice,"What does this print?
+
+score = 10
+score += 5
+print(score)","[ ] 5
+[x] 15
+[ ] 10
+[ ] 105"
+,,,4. Make it print 30,sort,Put the lines in order so that this prints 30.,"1. price = 10
+2. price += 5
+3. price *= 2
+4. print(price)"
+,,,5. Nothing to add to,choice,"Python stops with a NameError. Why?
+
+score += 5
+print(score)","[ ] += only works on text
+[ ] print needs quotes around score
+[ ] 5 should be in quotes
+[x] score has no value yet, so there is nothing to add 5 to"
+,,,6. Retype: update a score,typing,,"score = 0
+score += 10
+score += 5
+print(score)"
+,,2.5.3 Comparison operators,1. What does each one ask?,connect,Each of these asks a question about two values. Connect it to its question.,"== → Are they the same?
+!= → Are they different?
+> → Is the left one bigger?
+< → Is the left one smaller?
+>= → Is the left one bigger, or the same?
+<= → Is the left one smaller, or the same?"
+,,,2. Older than 10?,choice,"A comparison answers with True or False. What does this print?
+
+age = 12
+print(age > 10)","[ ] 12
+[x] True
+[ ] False
+[ ] 10"
+,,,3. True or False?,categorize,"age = 15
+
+Drop each comparison onto what it gives.","True: age == 15; age < 20; age >= 15
+False: age != 15; age > 15; age <= 14"
+,,,4. One = or two?,choice,Which line asks whether age is 12?,"[ ] age = 12
+[ ] age != 12
+[x] age == 12
+[ ] age >= 12"
+,,,5. 13 or over,choice,This film is for anyone aged 13 or over. Which one gives True for exactly those people?,"[ ] age > 13
+[ ] age < 13
+[ ] age != 13
+[x] age >= 13"
+,,,6. Text or number?,choice,"Anything inside quotes is text. What does this print?
+
+print('12' == 12)","[ ] 12
+[ ] True
+[ ] 24
+[x] False"
+,,2.5.4 Logical operators,1. Which word does what?,connect,Connect each word to what it does.,"and → True only when both sides are True
+or → True when at least one side is True
+not → Turns True into False, and False into True"
+,,,2. True and False,categorize,Drop each line onto what it gives.,"True: True and True; False or True; not False
+False: True and False; False or False; not True"
+,,,3. One is enough,choice,"What does this print?
+
+day = 'Sunday'
+print(day == 'Saturday' or day == 'Sunday')","[x] True
+[ ] False
+[ ] Saturday
+[ ] Sunday"
+,,,4. The opposite,choice,"What does this print?
+
+raining = False
+print(not raining)","[ ] False
+[ ] raining
+[x] True
+[ ] not raining"
+,,,5. Ages 12 to 16,choice,"A club takes students aged 12 to 16, including 12 and 16. Which one gives True for exactly those students?","[x] age >= 12 and age <= 16
+[ ] age >= 12 or age <= 16
+[ ] age > 12 and age < 16
+[ ] not age >= 12"
+,,,6. It prints Sunday,choice,"This should print False on a Monday, but it prints Sunday. What is wrong?
+
+day = 'Monday'
+print(day == 'Saturday' or 'Sunday')","[ ] day should be a number
+[ ] 'Sunday' needs double quotes
+[x] Each side of or must be a full comparison: day == 'Saturday' or day == 'Sunday'
+[ ] print cannot show True or False"
+3. Conditional programming,3.1 Introduction to conditions,3.1.1 What a condition is,1. What is a condition?,choice,What is a condition in a program?,"[ ] A list of values
+[x] A question the program answers with True or False
+[ ] A function that prints text
+[ ] A note for the person reading the code"
+,,,2. Say it in Python,connect,Each sentence is a question a program might ask. Connect it to the condition that asks it.,"You are 18 or older → age >= 18
+The score is exactly 100 → score == 100
+No lives are left → lives == 0
+The battery is not full → battery < 100
+The name is not Sara → name != 'Sara'"
+,,,3. Condition or not?,categorize,"age = 15
+
+A condition gives True or False. Which of these are conditions?","Condition: age >= 13; age != 20; age == 15
+Not a condition: age = 13; print(age); age + 1"
+,,,4. Keeping the answer,choice,"What does this print?
+
+temperature = 30
+hot = temperature > 25
+print(hot)","[ ] 30
+[ ] hot
+[x] True
+[ ] 25"
+,,3.1.2 The if statement,1. What does if do?,choice,What does an if statement do?,"[ ] Repeats its body as long as its condition is True
+[ ] Runs its body every time
+[ ] Makes a new variable
+[x] Runs its body only when its condition is True"
+,,,2. Old enough,choice,"What does this print?
+
+age = 15
+if age >= 13:
+    print('Welcome')","[x] Welcome
+[ ] Nothing is printed
+[ ] True
+[ ] 15"
+,,,3. Not old enough,choice,"What does this print?
+
+age = 10
+if age >= 13:
+    print('Welcome')","[ ] Welcome
+[ ] False
+[x] Nothing is printed
+[ ] 10"
+,,,4. Inside or outside?,choice,"Only the indented lines belong to the if. What does this print?
+
+score = 3
+if score > 5:
+    print('Well done')
+print('Game over')","[ ] Well done
+[x] Game over
+[ ] Well done, then Game over
+[ ] Nothing is printed"
+,,,5. Build an if,sort,Put the lines in order so that this prints Pass and then Done.,"1. mark = 12
+2. if mark >= 10:
+3.     print('Pass')
+4. print('Done')"
+,,,6. Retype: your first if,typing,,"age = 15
+if age >= 13:
+    print('You can watch this film')"
+,,3.1.3 else and elif,1. What does else do?,choice,When does the body of else run?,"[ ] When the condition of the if is True
+[ ] Every time, after the if
+[x] When the condition of the if is False
+[ ] Never: it only ends the if"
+,,,2. Two paths,choice,"What does this print?
+
+age = 10
+if age >= 13:
+    print('Teen')
+else:
+    print('Child')","[ ] Teen
+[x] Child
+[ ] Teen, then Child
+[ ] Nothing is printed"
+,,,3. Which message?,match,"Drop each message onto the mark that prints it.
+
+if mark >= 16:
+    print('Very good')
+elif mark >= 10:
+    print('Pass')
+else:
+    print('Try again')","mark = 18 → Very good
+mark = 12 → Pass
+mark = 7 → Try again"
+,,,4. Which one runs?,choice,"Python takes the first condition that is True and skips the rest. What does this print?
+
+mark = 18
+if mark >= 10:
+    print('Pass')
+elif mark >= 16:
+    print('Very good')
+else:
+    print('Try again')","[ ] Very good
+[x] Pass
+[ ] Pass, then Very good
+[ ] Try again"
+,,,5. Make it print Cold,sort,Put the lines in order so that this prints Cold.,"1. temperature = 10
+2. if temperature > 25:
+3.     print('Hot')
+4. else:
+5.     print('Cold')"
+,,,6. Retype: if and else,typing,,"age = 15
+if age >= 18:
+    print('Adult')
+else:
+    print('Not yet')"
+,,3.1.4 What is wrong with this if?,1. The missing colon,choice,"Python stops with a SyntaxError. Why?
+
+age = 15
+if age >= 13
+    print('Welcome')","[ ] age must be in quotes
+[ ] print must not be indented
+[x] The if line must end with a colon
+[ ] 13 must be in quotes"
+,,,2. Asking with =,choice,"Python stops with a SyntaxError. Why?
+
+age = 15
+if age = 15:
+    print('Fifteen')","[x] = puts a value in a variable. Asking whether two values are the same needs ==
+[ ] if cannot use numbers
+[ ] Fifteen must not be in quotes
+[ ] age has no value yet"
+,,,3. The missing indent,choice,"Python stops with an IndentationError. Why?
+
+age = 15
+if age >= 13:
+print('Welcome')","[ ] The colon should not be there
+[x] The body of the if must be indented
+[ ] print needs a variable
+[ ] age must be bigger"
+,,,4. else asks nothing,choice,"Python stops with a SyntaxError. Why?
+
+age = 15
+if age >= 13:
+    print('Teen')
+else age < 13:
+    print('Child')","[ ] else cannot come after an if
+[ ] print('Child') must not be indented
+[ ] age < 13 should be age <= 13
+[x] else takes no condition: the line is just else:"
+,,,5. A number in quotes,choice,"Python stops with a TypeError. Why?
+
+age = '15'
+if age >= 13:
+    print('Teen')","[ ] if cannot use >=
+[ ] print cannot show text
+[x] '15' is text, and text cannot be compared with a number using >=
+[ ] age is too small"
+,3.2 Conditional logic,3.2.1 if with and,1. What has to be True?,choice,"What has to be True for this to print Go?
+
+if has_ticket and has_id:
+    print('Go')","[ ] Only has_ticket
+[ ] Only has_id
+[x] Both has_ticket and has_id
+[ ] Either one of them"
+,,,2. Both sides,categorize,"age = 15
+height = 150
+
+Drop each condition onto what it gives.","True: age > 10 and height > 140; age == 15 and height == 150
+False: age > 10 and height > 160; age > 20 and height > 140; age > 20 and height > 160"
+,,,3. The ride,choice,"To get on the ride you must be at least 10 years old and at least 140 cm tall. What does this print?
+
+age = 12
+height = 130
+if age >= 10 and height >= 140:
+    print('Get on')
+else:
+    print('Sorry')","[ ] Get on
+[x] Sorry
+[ ] True
+[ ] False"
+,,,4. Write the rule,choice,A bonus goes to a player with at least 100 points and at least 1 life left. Which one gives True for exactly those players?,"[ ] points >= 100 or lives >= 1
+[ ] points > 100 and lives > 1
+[x] points >= 100 and lives >= 1
+[ ] not points >= 100"
+,,3.2.2 if with or,1. How many sides?,choice,"How many sides have to be True for this to print Free?
+
+if age < 6 or age > 65:
+    print('Free')","[x] At least one
+[ ] Both of them
+[ ] None of them
+[ ] Only the first"
+,,,2. Free or paying?,categorize,"Drop each age onto what it prints.
+
+if age < 6 or age > 65:
+    print('Free')
+else:
+    print('Pay')","Free: age = 3; age = 66
+Pay: age = 6; age = 30; age = 65"
+,,,3. By the sea,choice,"What does this print?
+
+city = 'Agadir'
+if city == 'Rabat' or city == 'Agadir':
+    print('By the sea')
+else:
+    print('Inland')","[ ] Inland
+[ ] True
+[x] By the sea
+[ ] Agadir"
+,,,4. Closed on a Monday,choice,"The shop should be closed only on Saturday and Sunday, but this prints Closed on a Monday. What is wrong?
+
+day = 'Monday'
+if day == 'Saturday' or 'Sunday':
+    print('Closed')","[ ] day should be a number
+[x] Each side of or must be a full comparison: day == 'Saturday' or day == 'Sunday'
+[ ] if cannot compare text
+[ ] Closed needs double quotes"
+,,3.2.3 if with not,1. Go outside?,choice,"What does this print?
+
+raining = False
+if not raining:
+    print('Go outside')
+else:
+    print('Stay in')","[ ] Stay in
+[x] Go outside
+[ ] True
+[ ] False"
+,,,2. Turn it around,categorize,"logged_in = False
+lives = 3
+
+Drop each condition onto what it gives.","True: not logged_in; not lives == 0
+False: logged_in; not lives == 3; not lives > 0"
+,,,3. Saying it without not,connect,Each line with not asks the same as one line without it. Connect them.,"not age > 13 → age <= 13
+not age < 13 → age >= 13
+not age == 13 → age != 13
+not age != 13 → age == 13"
+,,,4. Banned or not?,choice,Only players who are not banned may join. banned holds True or False. Which line lets exactly those players in?,"[ ] if banned:
+[ ] if banned == True:
+[ ] if not banned == False:
+[x] if not banned:"
+,,"3.2.4 Choosing and, or, not",1. and or or?,categorize,Check one person or one day at a time. Which word does each rule need in its condition?,"and: You need a ticket and an ID to get in; The lamp turns on when it is dark and someone is home
+or: Pay by cash or by card; Closed on Saturday and on Sunday; The alarm rings if a door opens or a window breaks; Under 6 and over 65 go free"
+,,,2. Rule to condition,connect,Connect each rule to the condition that says it.,"Aged 13 to 17, including both → age >= 13 and age <= 17
+Younger than 13, or older than 17 → age < 13 or age > 17
+Exactly 13 or exactly 17 → age == 13 or age == 17
+Any age except 13 → not age == 13"
+,,,3. and before or,choice,"Python works out and before or, as it does * before +. What does this print?
+
+vip = True
+age = 20
+ticket = False
+if vip or age >= 18 and ticket:
+    print('In')
+else:
+    print('Out')","[ ] Out
+[x] In
+[ ] True
+[ ] False"
+,,,4. It lets everyone in,choice,"This should let in only ages 12 to 16, but it lets everyone in. What is wrong?
+
+age = 40
+if age >= 12 or age <= 16:
+    print('Come in')","[x] or should be and: every age is at least 12 or at most 16
+[ ] 12 and 16 should be in quotes
+[ ] print('Come in') should not be indented
+[ ] <= should be =="
+,,,5. Build a teen check,sort,Put the lines in order so that this prints Teen.,"1. age = 15
+2. if age >= 13 and age <= 17:
+3.     print('Teen')
+4. else:
+5.     print('Not a teen')"
+,,,6. Retype: the club door,typing,,"age = 15
+banned = False
+if age >= 12 and not banned:
+    print('Come in')
+else:
+    print('Sorry')"
+,3.3 Nested loops,3.3.1 A loop inside a loop,1. How many times?,choice,"The inner loop runs all the way through for every round of the outer loop. How many times does this print Hi?
+
+rows = ['A', 'B']
+seats = [1, 2, 3]
+for row in rows:
+    for seat in seats:
+        print('Hi')","[ ] 2
+[ ] 3
+[ ] 5
+[x] 6"
+,,,2. In what order?,choice,"What does this print?
+
+letters = ['a', 'b']
+numbers = ['1', '2']
+for letter in letters:
+    for number in numbers:
+        print(letter + number)","[ ] a1, b1, a2, b2, each on its own line
+[x] a1, a2, b1, b2, each on its own line
+[ ] a1, then b2
+[ ] ab12"
+,,,3. Which line runs how often?,connect,"Connect each line to how often it runs.
+
+rows = ['A', 'B']
+seats = ['1', '2']
+for row in rows:
+    for seat in seats:
+        print(row + seat)
+    print('Next row')","for row in rows: → The outer loop: goes through the rows once
+for seat in seats: → The inner loop: starts again for every row
+print(row + seat) → Once for every row and seat: 4 times
+print('Next row') → Once for each row, after its seats: 2 times"
+,,,4. Count the lines,choice,"How many lines does this print?
+
+rows = ['A', 'B', 'C']
+seats = ['1', '2']
+for row in rows:
+    print('Row ' + row)
+    for seat in seats:
+        print(row + seat)","[ ] 5
+[ ] 6
+[x] 9
+[ ] 3"
+,,"3.3.2 Loops, lists and if",1. Only the big ones,choice,"What does this print?
+
+scores = [12, 5, 18, 9]
+for score in scores:
+    if score > 10:
+        print(score)","[ ] 12, 5, 18 and 9, each on its own line
+[x] 12, then 18, each on its own line
+[ ] 5, then 9, each on its own line
+[ ] Only 18"
+,,,2. Counting with if,choice,"What does this print?
+
+ages = [8, 14, 16, 11, 15]
+count = 0
+for age in ages:
+    if age >= 13:
+        count = count + 1
+print(count)","[ ] 2
+[ ] 5
+[x] 3
+[ ] 45"
+,,,3. Keeping the ones that pass,choice,"big starts as an empty list, and append adds an item to its end. What does this print?
+
+numbers = [3, 8, 5, 10, 7]
+big = []
+for n in numbers:
+    if n > 5:
+        big.append(n)
+print(big)","[ ] [3, 5]
+[x] [8, 10, 7]
+[ ] [8, 10]
+[ ] [3, 8, 5, 10, 7]"
+,,,4. Who passed?,categorize,"Drop each name onto whether this prints it.
+
+names = ['Sara', 'Omar', 'Lina', 'Adam']
+marks = [15, 8, 12, 9]
+i = 0
+while i < len(names):
+    if marks[i] >= 10:
+        print(names[i])
+    i = i + 1","Printed: Sara; Lina
+Not printed: Omar; Adam"
+,,,"5. Hot, nice or cold",choice,"What does this print?
+
+temps = [30, 15, 22]
+for t in temps:
+    if t > 25:
+        print('Hot')
+    elif t > 18:
+        print('Nice')
+    else:
+        print('Cold')","[ ] Hot, then Nice, then Cold
+[x] Hot, then Cold, then Nice
+[ ] Hot, then Nice, then Nice
+[ ] Only Hot"
+,,,6. The biggest,choice,"What does this print?
+
+numbers = [4, 9, 2, 7]
+biggest = numbers[0]
+for n in numbers:
+    if n > biggest:
+        biggest = n
+print(biggest)","[ ] 4
+[ ] 7
+[x] 9
+[ ] 22"
+,,3.3.3 Nested loops with if,1. In both lists,choice,"What does this print?
+
+a = [1, 2, 3]
+b = [2, 3, 4]
+for x in a:
+    for y in b:
+        if x == y:
+            print(x)","[ ] 1, then 4, each on its own line
+[x] 2, then 3, each on its own line
+[ ] 1, 2, 3 and 4, each on its own line
+[ ] Nothing"
+,,,2. Pairs that make 4,choice,"What does this print?
+
+numbers = [1, 2, 3]
+count = 0
+for x in numbers:
+    for y in numbers:
+        if x + y == 4:
+            count = count + 1
+print(count)","[ ] 1
+[ ] 2
+[x] 3
+[ ] 9"
+,,,3. Every match,categorize,"Every team plays every other team. Drop each match onto whether this prints it.
+
+teams = ['Lions', 'Eagles', 'Sharks']
+for home in teams:
+    for away in teams:
+        if home != away:
+            print(home + ' vs ' + away)","Printed: Lions vs Eagles; Eagles vs Sharks; Sharks vs Lions
+Not printed: Lions vs Lions; Sharks vs Sharks"
+,,,4. Counting in a grid,choice,"A list can hold lists. Each item of grid is one row, and the inner loop goes through that row. What does this print?
+
+grid = [[1, 0, 1], [0, 1, 1]]
+ones = 0
+for row in grid:
+    for cell in row:
+        if cell == 1:
+            ones = ones + 1
+print(ones)","[ ] 2
+[ ] 3
+[x] 4
+[ ] 6"
+,,,5. Big products,choice,"What does this print?
+
+numbers = [1, 2, 3]
+for a in numbers:
+    for b in numbers:
+        if a * b > 3:
+            print(a * b)","[ ] 4, 6 and 9, each on its own line
+[x] 4, 6, 6 and 9, each on its own line
+[ ] 6 and 9, each on its own line
+[ ] 1, 2, 3, 4, 6 and 9, each on its own line"
+,,3.3.4 Writing your own nested loop,1. One loop or two?,categorize,Which jobs need a loop inside a loop?,"One loop: Print every name in a list; Count the scores above 10; Add up every price in a list
+A loop inside a loop: Print every seat in every row of a cinema; Find the numbers that are in both of two lists; Print every square of a chessboard, row by row"
+,,,2. Job to code,connect,Connect each job to the code that does it inside a loop.,"Count the items that pass a test → count = count + 1, inside an if
+Keep the items that pass a test → big.append(n), inside an if
+Add up every item → total = total + n
+Pair every item with every item of another list → Another for loop, inside this one"
+,,,3. Only the last row,choice,"This should print each row with its seats under it, but it prints Row A, Row B, then only B1, B2 and B3. What is wrong?
+
+rows = ['A', 'B']
+seats = ['1', '2', '3']
+for row in rows:
+    print('Row ' + row)
+for seat in seats:
+    print(row + seat)","[ ] A loop cannot go inside another loop
+[ ] seats should hold numbers, not text
+[x] The second for loop is not indented, so it runs once, after the first loop has finished
+[ ] print('Row ' + row) should come after the seats"
+,,,4. The count is always 1,choice,"This should count the scores above 10 and print 3, but it prints 1. What is wrong?
+
+scores = [12, 15, 8, 19]
+for score in scores:
+    count = 0
+    if score > 10:
+        count = count + 1
+print(count)","[ ] > should be >=
+[x] count = 0 is inside the loop, so count goes back to 0 for every score: it belongs before the for line
+[ ] print(count) should be indented
+[ ] count = count + 1 should be count + 1"
+,,,5. Build every pair,sort,"Put the lines in order so that this prints AB, then BA.","1. letters = ['A', 'B']
+2. for first in letters:
+3.     for second in letters:
+4.         if first != second:
+5.             print(first + second)"
+,,,6. Retype: counting the ones,typing,,"grid = [[1, 0, 1], [0, 1, 1]]
+ones = 0
+for row in grid:
+    for cell in row:
+        if cell == 1:
+            ones = ones + 1
+print(ones)"
+,3.4 Unpacking,3.4.1 What a tuple is,1. Writing a tuple,choice,"A tuple holds several values in order, like a list, but it is written with round brackets and cannot be changed once it is made. Which line makes a tuple?","[ ] point = [3, 5]
+[x] point = (3, 5)
+[ ] point = '3, 5'
+[ ] point = <3, 5>"
+,,,2. Tuple or list?,categorize,"Round brackets make a tuple, square brackets a list. Sort each value.","Tuple: (1, 2, 3); ('Sara', 14); (True, False)
+List: [1, 2, 3]; ['red', 'blue']; []"
+,,,3. Reading one item,choice,"A tuple counts its positions from 0, like a list. What does this print?
+
+day = ('Monday', 12, 'sunny')
+print(day[1])","[ ] Monday
+[x] 12
+[ ] sunny
+[ ] 1"
+,,,4. How many items?,choice,"len counts the items in a tuple too. What does this print?
+
+student = ('Sara', 14, 'Agadir')
+print(len(student))","[ ] 1
+[ ] 2
+[x] 3
+[ ] 14"
+,,,5. Changing a tuple,choice,"Python stops with a TypeError. Why?
+
+colors = ('red', 'green', 'blue')
+colors[0] = 'pink'","[ ] colors[0] does not exist
+[x] A tuple cannot be changed once it is made: a list is for values that change
+[ ] 'pink' needs double quotes
+[ ] A tuple can only hold numbers"
+,,3.4.2 Unpacking tuples,1. Unpacking,choice,"A tuple can be unpacked into several names at once: the first item goes to the first name, the second to the second. What does this print?
+
+point = (3, 5)
+x, y = point
+print(y)","[ ] 3
+[x] 5
+[ ] (3, 5)
+[ ] 8"
+,,,2. Which name gets what?,connect,"Connect each name to the value it holds after this line.
+
+name, age, city, member = ('Sara', 14, 'Agadir', True)","name → 'Sara'
+age → 14
+city → 'Agadir'
+member → True"
+,,,3. A list of tuples,choice,"Each item of this list is a tuple. scores[2] is the third tuple, and [0] reads its first item. What does this print?
+
+scores = [('Sara', 15), ('Omar', 8), ('Lina', 12)]
+print(scores[2][0])","[x] Lina
+[ ] 12
+[ ] ('Lina', 12)
+[ ] Sara"
+,,,4. Unpacking in a for loop,choice,"A for loop can unpack each tuple as it goes. What does this print?
+
+scores = [('Sara', 15), ('Omar', 8), ('Lina', 12)]
+for name, mark in scores:
+    if mark >= 10:
+        print(name)","[x] Sara, then Lina, each on its own line
+[ ] 15, then 12, each on its own line
+[ ] Only Omar
+[ ] ('Sara', 15), then ('Lina', 12), each on its own line"
+,,,5. Adding up the prices,choice,"What does this print?
+
+cart = [('pen', 3), ('book', 20), ('bag', 45)]
+total = 0
+for item, price in cart:
+    total = total + price
+print(total)","[ ] 3
+[ ] 23
+[ ] 45
+[x] 68"
+,,3.4.3 Numbering with enumerate,1. What enumerate gives,choice,"enumerate goes through a list and gives each item together with its position, as a pair. print(i, fruit) prints both, with a space between. What does this print?
+
+fruits = ['apple', 'banana', 'orange']
+for i, fruit in enumerate(fruits):
+    print(i, fruit)","[x] 0 apple, 1 banana, 2 orange, each on its own line
+[ ] 1 apple, 2 banana, 3 orange, each on its own line
+[ ] apple, banana, orange, each on its own line
+[ ] 0, 1, 2, each on its own line"
+,,,2. Starting at 1,choice,"enumerate can start counting from another number. What is the first line this prints?
+
+names = ['Sara', 'Omar', 'Lina']
+for n, name in enumerate(names, 1):
+    print(n, name)","[ ] 0 Sara
+[x] 1 Sara
+[ ] 1 Omar
+[ ] Sara 1"
+,,,3. Where is it?,choice,"What does this print?
+
+names = ['Sara', 'Omar', 'Lina', 'Adam']
+for i, name in enumerate(names):
+    if name == 'Lina':
+        print(i)","[x] 2
+[ ] 3
+[ ] Lina
+[ ] 4"
+,,,4. Which positions?,categorize,"Drop each position onto whether this prints it.
+
+marks = [15, 8, 12, 9, 18]
+for i, mark in enumerate(marks):
+    if mark < 10:
+        print(i)","Printed: 1; 3
+Not printed: 0; 2; 4"
+,,,5. The last line,choice,"enumerate works on a tuple too. What is the last line this prints?
+
+colors = ('red', 'green', 'blue')
+for i, color in enumerate(colors, 1):
+    print(i, color)","[ ] 2 blue
+[x] 3 blue
+[ ] 3 green
+[ ] blue 3"
+,,3.4.4 Writing your own tuples and enumerate,1. Tuple or list for the job?,categorize,"A tuple is for values that stay as they are, a list for values that change. Which one fits each job?","Tuple: The days of the week; A point on a map: x and y; A date: day, month and year
+List: The students in a class, as new ones join; A shopping cart you add items to; The scores of a game as they come in"
+,,,2. Code to what it does,connect,Connect each line to what it does.,"point = (3, 5) → Makes a tuple
+x, y = point → Unpacks a tuple into two names
+point[0] → Reads the first item of a tuple
+for i, name in enumerate(names): → Goes through a list, with each item's position"
+,,,3. Numbered from 0,choice,"This should print 1 Sara, 2 Omar, 3 Lina, but it prints 0 Sara, 1 Omar, 2 Lina. Which line fixes it?
+
+names = ['Sara', 'Omar', 'Lina']
+for n, name in enumerate(names):
+    print(n, name)","[x] for n, name in enumerate(names, 1):
+[ ] for n, name in enumerate(names + 1):
+[ ] for n + 1, name in enumerate(names):
+[ ] for name, n in enumerate(names):"
+,,,4. Too many values,choice,"Python stops with a ValueError. What is wrong?
+
+student = ('Sara', 14, 'Agadir')
+name, age = student","[ ] A tuple cannot hold text and numbers together
+[ ] student should use square brackets
+[x] The tuple has 3 items but there are only 2 names: name, age, city = student
+[ ] name and age need quotes"
+,,,5. Build a price check,sort,"Put the lines in order so that this prints 1, then 3: the positions of the prices over 10.","1. prices = (5, 12, 8, 20)
+2. for i, price in enumerate(prices):
+3.     if price > 10:
+4.         print(i)"
+,,,6. Retype: who passed,typing,,"students = [('Sara', 15), ('Omar', 8), ('Lina', 12)]
+for n, student in enumerate(students, 1):
+    name, mark = student
+    if mark >= 10:
+        print(n, name)"

@@ -1,0 +1,719 @@
+﻿Module,Lesson,Task,Exercise,Type,Statement,Correct answer
+1. Review,"1.1 Review 1 - Variables, Functions, Loops, Conditions",1.1.1 Variables and types,1. Division and types,choice,What is the type of the value that 7 / 2 produces in Python 3?,"[ ] int
+[x] float
+[ ] str
+[ ] It raises an error"
+,,,2. Which type is each value?,categorize,Drop every value into the type it has.,"int: 42; -7
+str: 'hi'; '42'
+list: [1, 2]; []"
+,,,3. Retype: swap two variables,typing,,"a = 5
+b = 9
+a, b = b, a
+print(a, b)"
+,,1.1.2 Conditions,1. Which branch runs?,choice,"What does this print?
+
+x = 7
+if x > 10:
+    print('large')
+elif x > 5:
+    print('medium')
+else:
+    print('small')","[ ] large
+[x] medium
+[ ] small
+[ ] Nothing at all"
+,,,2. Build the grade check,sort,"Put the lines in the order that prints A for 90 and above, B for 80 and above, and C for anything else.","1. score = 85
+2. if score >= 90:
+3.     print('A')
+4. elif score >= 80:
+5.     print('B')
+6. else:
+7.     print('C')"
+,,1.1.3 Loops,1. How many times?,choice,"How many times does the body of this loop run?
+
+for i in range(2, 10, 2):","[ ] 3
+[x] 4
+[ ] 5
+[ ] 8"
+,,,2. Retype: print the even numbers,typing,,"for n in range(2, 11, 2):
+    print(n)"
+,,1.1.4 Functions,1. True about functions,choice,Pick every statement that is true of Python functions.,"[x] A function that returns nothing gives back None
+[x] def is the keyword that defines one
+[x] A parameter can have a default value
+[ ] A function must take at least one argument
+[x] A function can return several values at once as a tuple"
+,,,2. Call and result,connect,Connect each call to the value it produces.,"len('python') → 6
+max(4, 9) → 9
+sorted([3, 1, 2]) → [1, 2, 3]
+str(12) + '3' → '123'"
+,"1.2 Review 2 - Libraries, Modules and Debugging",1.2.1 Libraries and modules,1. Importing sqrt,choice,Which import lets you write sqrt(16) with no prefix in front of it?,"[ ] import math
+[x] from math import sqrt
+[ ] import sqrt from math
+[ ] include math"
+,,,2. What is each module for?,connect,Connect each module to the job it does.,"math → Square roots, pi and rounding
+random → Shuffling a list and picking at random
+datetime → Dates, times and the gap between them
+json → Reading and writing JSON text"
+,,,"3. Ships with Python, or installed?",categorize,Some of these come with Python. The rest have to be installed with pip. Sort them.,"Standard library: os; random; json
+Installed with pip: numpy; requests; pandas"
+,,1.2.2 Debugging puzzles,1. Name the error,choice,"Which error does Python raise on this line?
+
+print('total: ' + 5)","[x] TypeError
+[ ] NameError
+[ ] SyntaxError
+[ ] IndexError"
+,,,2. Error and cause,match,Drop each mistake onto the error it raises.,"NameError → Using a variable that was never assigned
+IndexError → Asking for items[5] of a three-item list
+ZeroDivisionError → Dividing by a value that turned out to be 0
+SyntaxError → Leaving the colon off the end of an if line"
+,,,3. Debug in order,sort,Put the five steps in the order you would actually do them.,"1. Read the error message, last line first
+2. Find the line number the message points at
+3. Print the values going into that line
+4. Change the one thing that caused it
+5. Run it again to confirm the fix"
+,,,4. Fix the average,choice,"This should return the average but returns the total. What is the fix?
+
+def average(numbers):
+    total = sum(numbers)
+    return total","[x] return total / len(numbers)
+[ ] return sum(total)
+[ ] return total // numbers
+[ ] return average(total)"
+,,1.2.3 What is wrong with this loop?,1. One short of the target,choice,"This should print 1 to 5, but it stops at 4. What is wrong?
+
+for i in range(1, 5):
+    print(i)","[x] range stops before its second number, so it needs range(1, 6)
+[ ] print should be outside the loop
+[ ] range needs a third argument to reach 5
+[ ] i is never assigned a value"
+,,,2. The loop that never ends,choice,"This prints 0 forever. What is missing?
+
+n = 0
+while n < 5:
+    print(n)","[x] n is never increased, so n < 5 stays true
+[ ] while cannot take a comparison, it needs a range
+[ ] print resets n to 0 on every pass
+[ ] the condition should be n <= 5"
+,,,3. The total that forgets,choice,"This should print 16, the sum of the list, but it prints 8. What is wrong?
+
+numbers = [3, 5, 8]
+for n in numbers:
+    total = 0
+    total = total + n
+print(total)","[x] total = 0 is inside the loop, so it resets on every pass
+[ ] print is outside the loop and should be inside it
+[ ] the list has to be sorted before it can be added up
+[ ] total + n should be total + numbers"
+,,1.2.4 What is wrong with this condition?,1. Python refuses the line,choice,"Python will not even run this. What is wrong?
+
+if score = 100:
+    print('perfect')","[x] = assigns a value; a comparison needs ==
+[ ] score has to be declared with a type first
+[ ] the condition needs brackets around it
+[ ] 'perfect' has to use double quotes"
+,,,2. The branch nothing reaches,choice,"A score of 95 prints B instead of A. Why?
+
+if score >= 80:
+    print('B')
+elif score >= 90:
+    print('A')","[x] 95 already passes the first test, so the 90 test is never reached — check the highest band first
+[ ] elif should be a second if
+[ ] score >= 90 should be score > 90
+[ ] the two print lines are the wrong way round"
+,,,"3. True or False, with x = 5",categorize,x = 5. Sort each condition by what it evaluates to.,"True: x == 5; x >= 5; x < 10 and x > 0
+False: x != 5; x > 5; x < 0 or x > 10"
+,,1.2.5 Broken imports,"1. Imported, but not defined",choice,"This raises NameError: name 'sqrt' is not defined. The import worked, so what is wrong?
+
+import math
+print(sqrt(16))","[x] import math means the name lives on math, so it is math.sqrt(16)
+[ ] math does not have a sqrt function
+[ ] the import has to come after the code that uses it
+[ ] sqrt needs its argument as a string"
+,,,2. The file that imports itself,choice,"This works in one folder and crashes in another. The folder it crashes in has a file called random.py. Why?
+
+import random
+print(random.randint(1, 6))","[x] the local random.py shadows the real module, so the import finds the file instead
+[ ] random has to be installed with pip in that folder
+[ ] randint takes three arguments, not two
+[ ] the import should be from random import randint"
+,,,3. Which import gives which name?,match,Drop each call onto the import line that makes it work.,"import math → math.sqrt(16)
+from math import sqrt → sqrt(16)
+import math as m → m.sqrt(16)
+from math import * → sqrt(16) and pi, both unqualified"
+,,1.2.6 Python next to other languages,1. Python next to C++ and Java,choice,Pick every statement that is true of Python compared with C++ or Java.,"[x] A variable does not need a declared type
+[x] Indentation marks a block, instead of braces
+[ ] Every statement has to end with a semicolon
+[x] The same task usually runs slower than it would in C++
+[ ] The code is compiled to machine code before it runs"
+,,,2. Whose line is it?,categorize,Each line is valid in one of the two. Sort them.,"Python: print('hi'); x = 5; # a comment
+Java or C++: System.out.println(""hi"");; int x = 5;; // a comment"
+,,,3. Dynamically typed,choice,Python is described as dynamically typed. What does that mean?,"[x] A variable takes its type from the value it holds, and the type is checked while the program runs
+[ ] A compiler checks every type before the program is allowed to run
+[ ] Every variable is a string until you convert it
+[ ] Once a variable has a type it can never hold another one"
+2. Dev Environment,2.1 Setup and Errors - Virtual Environments and try/except,2.1.1 The development environment,1. What does each tool do?,connect,Connect each tool to the job it does.,"Python interpreter → Reads a .py file and runs it
+Code editor (VS Code) → Where you write and edit the code
+Terminal → Where you type commands like python main.py
+pip → Downloads and installs packages
+venv → Gives one project its own set of packages"
+,,,2. Running a file,choice,You saved your code as game.py and the terminal is open in that folder. Which command runs it?,"[ ] pip game.py
+[x] python game.py
+[ ] run game.py
+[ ] import game.py"
+,,,3. Terminal or .py file?,categorize,Some of these are commands you type in the terminal. The rest are Python code that goes in the file. Sort them.,"Typed in the terminal: pip install requests; python main.py; python -m venv .venv
+Written in the .py file: import requests; print('hello'); def greet(name):"
+,,2.1.2 Virtual environments,1. Why a virtual environment?,choice,Your old project needs version 1 of a package. Your new one needs version 2. What does a virtual environment give you?,"[ ] Python runs your program faster
+[x] Each project gets its own packages, so both versions can be installed
+[ ] You can run Python without installing it
+[ ] Your code is backed up automatically"
+,,,2. Start a new project,sort,"Put the steps in order, from an empty folder to a running program that uses requests.","1. Open a terminal in the project folder
+2. Create the environment: python -m venv .venv
+3. Activate it, and check (.venv) shows before the prompt
+4. Install a package: pip install requests
+5. Run the program: python main.py"
+,,,3. What does each command do?,connect,Connect each command to what it does.,"python -m venv .venv → Creates a new environment in a folder called .venv
+pip install requests → Installs one package into the active environment
+pip freeze > requirements.txt → Writes every installed package and its version into a file
+pip install -r requirements.txt → Installs every package a file lists
+deactivate → Leaves the environment"
+,,,"4. Installed, but not found",choice,"You ran pip install requests and it worked. Later you open a new terminal, run python main.py, and get:
+
+ModuleNotFoundError: No module named 'requests'
+
+What is the most likely cause?","[ ] A package has to be installed again before every run
+[ ] requests is part of the standard library, so it must not be installed
+[x] The virtual environment is not active in the new terminal
+[ ] The program has to be run with pip main.py instead"
+,,2.1.3 try and except,1. Caught,choice,"What does this print?
+
+try:
+    print(10 / 0)
+except ZeroDivisionError:
+    print('cannot divide by zero')","[ ] 0
+[ ] ZeroDivisionError, and the program stops
+[x] cannot divide by zero
+[ ] Nothing at all"
+,,,2. Build a safe input,sort,"Put the lines in order: ask for an age, and print a friendly message instead of crashing when the answer is not a number.","1. try:
+2.     age = int(input('Age: '))
+3.     print('Next year you will be', age + 1)
+4. except ValueError:
+5.     print('Please type a number')"
+,,,3. Retype: a price that falls back to 0,typing,,"try:
+    price = float(input('Price: '))
+except ValueError:
+    price = 0
+print('Price is', price)"
+,,2.1.4 try/except puzzles,1. Which lines print?,choice,"What does this print?
+
+try:
+    print('A')
+    x = int('hello')
+    print('B')
+except ValueError:
+    print('C')
+print('D')","[ ] A, B, C, D
+[x] A, C, D
+[ ] A, B, D
+[ ] C, D"
+,,,2. The wrong except,choice,"What happens when this runs?
+
+numbers = [4, 8, 15]
+try:
+    print(numbers[3])
+except ValueError:
+    print('bad value')","[ ] It prints bad value
+[ ] It prints 15
+[x] It crashes with IndexError, because only ValueError is caught
+[ ] Nothing, the error is ignored"
+,,,3. else and finally,choice,"else runs only when try raised nothing. finally runs every time. What does this print?
+
+try:
+    n = int('seven')
+except ValueError:
+    print('error')
+else:
+    print('ok')
+finally:
+    print('done')","[ ] error, ok, done
+[ ] ok, done
+[x] error, done
+[ ] error"
+,,,"4. Caught, crashed or fine?",categorize,"Each line runs inside try, followed by except ValueError. Sort them by what happens.","Caught by except ValueError: int('abc'); int('3.5')
+Crashes anyway: 10 / 0; [1, 2, 3][5]
+No error at all: float('3.5'); int('42')"
+,,2.1.5 Fix it with try/except,1. True about try/except,choice,Pick every statement that is true.,"[x] After an error, the rest of the try block is skipped
+[ ] except runs every time, after try finishes
+[x] except runs only when something in try raised an error
+[ ] Wrapping a bug in try fixes the bug
+[x] The program carries on after the except block"
+,,,2. Fill the gap,choice,"When the file is missing, this should print No such file instead of crashing. What goes on the empty line?
+
+name = input('File: ')
+try:
+    f = open(name)
+_____
+    print('No such file')","[ ] except ValueError:
+[ ] finally:
+[x] except FileNotFoundError:
+[ ] else:"
+,,,3. Ask until it is a number,sort,"Put the lines in order so the program keeps asking until a number is typed, then prints Thanks! once.","1. while True:
+2.     try:
+3.         age = int(input('Age: '))
+4.         break
+5.     except ValueError:
+6.         print('Numbers only, try again')
+7. print('Thanks!')"
+,2.2 Local repo vs GitHub repo,2.2.1 Two copies of one project,1. What is a repository?,choice,GitHub Desktop and github.com both talk about repositories. What is a repository?,"[ ] A website for sharing videos
+[x] A project folder that remembers every saved step of its files
+[ ] A program that runs your Python code
+[ ] A copy of your computer that GitHub makes every night"
+,,,"2. On my computer, or on GitHub?",categorize,Your project has two copies: the local repo on your computer and the GitHub repo on github.com. Where is each of these?,"Local repo (my computer): The project folder you open in VS Code; A change you saved but did not commit; A commit you made but did not push
+GitHub repo (github.com): The page at github.com/your-name/my-game; A fix you committed on github.com and did not pull; What your teacher sees when they open your project link"
+,,,"3. Saved, but where?",choice,You change main.py in VS Code and press Ctrl+S. Then you open your project on github.com. Which main.py does it show?,"[ ] The new one: saving sends it to GitHub
+[ ] Both, side by side
+[x] The old one: nothing has been sent to GitHub yet
+[ ] An error, because the two copies are different"
+,,2.2.2 Commit saves a step,1. Your first commit,sort,"Put the steps in order, from changing the code to having a commit in the history.","1. Change the code in VS Code
+2. Save the file with Ctrl+S
+3. Check the changed file in GitHub Desktop's Changes tab
+4. Write a summary, like: Add a score counter
+5. Click the Commit button"
+,,,2. No local changes?,choice,You edited game.py in VS Code but forgot to save it. GitHub Desktop says No local changes. Why?,"[ ] You have to push before changes appear
+[x] GitHub Desktop only sees saved files, and the edit is not saved yet
+[ ] Changes only appear after you pull
+[ ] GitHub Desktop only shows changes in new files"
+,,,3. What does a commit keep?,choice,A commit is one step in your project's history. Pick everything it keeps.,"[x] The changes in the files you ticked
+[x] The summary you wrote
+[ ] Edits you typed in VS Code but did not save
+[x] The date, and who made it
+[ ] A copy on github.com"
+,,,4. A useful summary,choice,Next week you will read the History tab to find when you added the restart button. Which summary helps you most?,"[ ] update
+[ ] changes
+[x] Add a restart button to the game over screen
+[ ] asdf"
+,,2.2.3 Push and pull,1. What does each one do?,connect,Connect each word to what it does.,"Clone → Copies a repository from GitHub onto your computer, once, at the start
+Commit → Saves your changes as one step in the history, on your computer
+Push → Sends your commits from your computer to GitHub
+Pull → Brings new commits from GitHub to your computer
+Fetch → Checks GitHub for new commits without changing your files"
+,,,2. Push without a commit,choice,You saved three files in VS Code but did not commit them. How many of those changes can you push to GitHub?,"[ ] All three
+[ ] Only the last file you saved
+[ ] Only the .py files
+[x] None: push only sends commits, so commit them first"
+,,,3. Push or pull?,categorize,Which button does each moment need?,"Push: You committed a new level and want it on GitHub; Your teacher will look at your project on github.com tonight; You made two commits and github.com still shows the old code
+Pull: You added a picture on github.com and want it in your project folder; Yesterday you pushed from the school computer, and today you are on your laptop; Your teammate pushed a fix and you want it on your computer"
+,,,"4. Committed, but not online",choice,You made a commit in GitHub Desktop and opened your project on github.com. Your new code is not there. Why?,"[x] You have not pushed the commit yet
+[ ] Commits take a day to reach GitHub
+[ ] You have to commit a second time
+[ ] github.com only shows the first commit"
+,,2.2.4 The three tools,1. Which tool?,categorize,Each job is done in one of the three tools. Sort them.,"VS Code: Run your Python file with the Run button; Save a file with Ctrl+S
+GitHub Desktop: Click Push origin; Click Pull origin
+github.com: Send your teacher the link to your project; Start a new repository with the green New button"
+,,,2. Find it in GitHub Desktop,match,Drag each part of GitHub Desktop to what it is for.,"Lists the files you changed since your last commit → Changes tab
+Lists every commit made so far → History tab
+Where you write what the commit does → Summary box
+Sends your commits to GitHub → Push origin
+Opens the project folder in your code editor → Open in Visual Studio Code"
+,,,3. Green and red lines,choice,"In GitHub Desktop you click a changed file. Some lines are green with a +, some are red with a -. What do they mean?","[ ] Green lines are correct, red lines have errors
+[ ] Green lines are pushed, red lines are not
+[x] Green lines were added, red lines were removed
+[ ] Green lines are new files, red lines are deleted files"
+,,,4. A new computer,choice,Your project is on github.com but not yet on this computer. What do you do first in GitHub Desktop?,"[ ] Pull origin
+[x] Clone repository
+[ ] Commit
+[ ] Push origin"
+,,2.2.5 Keeping the two copies in step,1. On GitHub yet?,categorize,Which of these can someone see on github.com right now?,"On GitHub: A commit you pushed; A fix you made and committed on github.com; A new file you created, committed and pushed
+Not on GitHub yet: An edit typed in VS Code but not saved; A change saved in VS Code but not committed; A commit you did not push"
+,,,2. Fixed on the website,choice,You fixed a typo in README.md on github.com and clicked Commit changes. The file in VS Code still has the typo. What do you do in GitHub Desktop?,"[ ] Commit, then push
+[x] Fetch origin, then Pull origin
+[ ] Nothing: VS Code updates itself
+[ ] Clone the repository again"
+,,,3. From school to home,sort,You worked on your game at school and want to keep going on your laptop at home. Put the steps in order.,"1. At school: save your files in VS Code
+2. At school: commit in GitHub Desktop
+3. At school: click Push origin
+4. At home: click Fetch origin, then Pull origin
+5. At home: open the project in VS Code and keep working"
+3. Data Structures,3.1 Persistent vs runtime data,3.1.1 Runtime data,1. Where does a variable live?,choice,"score = 0
+
+While the program runs, where is score kept?","[ ] In a file on the disk
+[x] In the computer's memory (RAM)
+[ ] On GitHub
+[ ] Inside the .py file"
+,,,2. Play it again,choice,A game starts with score = 0 and the player reaches 50. They close the game and open it again. What is score now?,"[ ] 50
+[ ] An error
+[x] 0: score was only in memory, and memory is cleared when the program stops
+[ ] The game asks the player"
+,,,3. What wipes runtime data?,choice,Pick everything that wipes the data a program holds in memory.,"[x] The program ends
+[ ] Printing a variable
+[x] The computer restarts
+[x] The program crashes
+[ ] Adding an item to a list"
+,,3.1.2 Persistent data,1. Runtime or persistent?,categorize,Runtime data disappears when the program stops. Persistent data stays. Sort them.,"Runtime (memory): A variable holding the player's lives; A list built while the program runs; What you typed into input() a moment ago
+Persistent (disk): A save file written to the disk; A table in a database; A photo stored on your phone"
+,,,2. Memory or disk?,categorize,Which one does each sentence describe?,"Memory: Very fast to read and change; Emptied when the program stops; Holds your variables and lists
+Disk: Still there after a restart; Holds files and databases; Slower to read and write"
+,,,3. Why use memory at all?,choice,The disk keeps data after the program stops. Why do programs still keep their data in memory while they run?,"[ ] Python cannot read data from the disk
+[ ] Memory keeps data forever
+[ ] The disk is only for photos and videos
+[x] Memory is much faster to read and change"
+,,,4. Remember the high score,sort,Put the steps in order so a game still knows the high score the next time it is opened.,"1. The game starts and reads the high score from the file
+2. The player plays, and the score changes in memory
+3. The game ends with a new best score
+4. The game writes the new high score to the file
+5. Next time the game opens, the file still has it"
+,,3.1.3 JSON and SQL,1. What is JSON?,choice,"{""volume"": 7, ""language"": ""fr""}
+
+This is JSON. What is JSON?","[ ] A language for asking a database for data
+[x] A text file that keeps data as names and values
+[ ] The memory a program uses while it runs
+[ ] A kind of image"
+,,,2. What is SQL?,choice,"SELECT name FROM students WHERE age > 12
+
+This is SQL. What is SQL?","[ ] A text file that keeps data as names and values
+[ ] A Python library for drawing
+[x] A language for asking a database for data, kept in tables of rows and columns
+[ ] The memory a program uses while it runs"
+,,,3. Which one is relational?,choice,"Relational means the data sits in tables that are linked to each other: each student points to their group, so the group is written only once. Which one is relational?","[x] SQL: its tables are linked to each other
+[ ] JSON: one file links to another by itself
+[ ] Both of them, just as easily
+[ ] Neither of them"
+,,,4. Rename the group,choice,"In an SQL database each student points to their group, and the group's name is written only once, in the groups table. The group G1 is renamed Python G1. How many places have to change?","[ ] One for every student in the group
+[ ] Every table in the database
+[ ] None: the database guesses the new name
+[x] One: the group's row, and every student sees the new name"
+,,3.1.4 Which one to use?,1. Unique or repetitive?,categorize,One-of-a-kind data fits a JSON file. Lots of data of the same kind fits an SQL database. Where would you keep each?,"JSON file: One game's settings: volume, language, difficulty; Your VS Code settings: font size, theme, auto save; A one-player save: level 4, 3 lives, 250 coins
+SQL database: Every student of the school, each with a name, age and group; Every sale a shop makes, each with a date, product and price; Every message sent in a class chat, each with a sender, time and text"
+,,,2. Where are your answers kept?,choice,"This website keeps every answer you give, even after you close the tab. Where does it keep them?","[ ] In variables in your browser's memory
+[ ] In a JSON file on your computer
+[ ] Nowhere: it forgets them when you close the tab
+[x] In an SQL database, so they are still there tomorrow"
+,3.2 Sql,"3.2.1 Tables, rows and columns",1. How many rows?,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+Each row is one student, each column one detail about them. How many rows does this table have?","[ ] 4
+[x] 5
+[ ] 20
+[ ] 1"
+,,,2. Name the parts,match,Drag each word to what it means in the students table.,"Everything about the students, kept together → Table
+One student: 2 | Sara | 15 | Marrakech → Row
+One detail for every student, like age → Column
+A number no two students ever share → id"
+,,,3. Two students called Sara,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+A new student, also called Sara, joins the school. Which column always tells the two Saras apart?","[ ] name
+[ ] age
+[x] id
+[ ] city"
+,,3.2.2 SELECT: get data out,1. Every name,choice,Which query gives the name of every student?,"[ ] SELECT students FROM name
+[x] SELECT name FROM students
+[ ] GET name FROM students
+[ ] FROM students SELECT name"
+,,,2. What does * mean?,choice,"SELECT * FROM students
+
+What does the * mean?","[ ] Multiply everything
+[ ] Only the first column
+[x] Every column
+[ ] It is a mistake"
+,,,3. Build the query,sort,Put the pieces in order to get every student's name and age.,"1. SELECT
+2. name, age
+3. FROM
+4. students"
+,,,4. Retype: every name and city,typing,,"SELECT name, city FROM students;"
+,,3.2.3 WHERE: find a certain row,1. Find student 3,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+SELECT name FROM students WHERE id = 3
+
+What comes back?","[ ] Amine
+[x] Youssef
+[ ] Sara
+[ ] Every name"
+,,,2. Who lives in Agadir?,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+SELECT name FROM students WHERE city = 'Agadir'
+
+Pick every name that comes back.","[x] Amine
+[ ] Sara
+[x] Youssef
+[ ] Lina
+[x] Omar"
+,,,3. Ask for the right rows,connect,Connect each question to the WHERE that answers it.,"The student whose id is 2 → WHERE id = 2
+Every student from Rabat → WHERE city = 'Rabat'
+Every student older than 13 → WHERE age > 13
+Every student who is exactly 15 → WHERE age = 15
+Every student younger than 14 → WHERE age < 14"
+,,,4. Text goes in quotes,choice,"In SQL, text goes between quotes and numbers do not. Which one finds the students from Agadir?","[ ] WHERE city = Agadir
+[ ] WHERE 'city' = Agadir
+[x] WHERE city = 'Agadir'
+[ ] WHERE Agadir = city"
+,,,5. Retype: one student by id,typing,,SELECT * FROM students WHERE id = 4;
+,,3.2.4 ORDER BY and LIMIT,1. Who comes first?,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+SELECT name FROM students ORDER BY age
+
+Which name comes first?","[ ] Amine
+[ ] Sara
+[x] Youssef
+[ ] Omar"
+,,,2. The oldest one,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+DESC means biggest first.
+
+SELECT name FROM students ORDER BY age DESC LIMIT 1
+
+What comes back?","[ ] Youssef
+[x] Omar
+[ ] Every name, oldest first
+[ ] Sara"
+,,,3. The youngest in Agadir,sort,Put the pieces in order to get the youngest student from Agadir.,"1. SELECT name
+2. FROM students
+3. WHERE city = 'Agadir'
+4. ORDER BY age
+5. LIMIT 1"
+,,,4. What each word does,connect,Connect each word to its job in a query.,"SELECT → Picks the columns
+FROM → Names the table
+WHERE → Keeps only the rows that match
+ORDER BY → Puts the rows in order
+LIMIT → Keeps only the first few rows"
+,,"3.2.5 INSERT, UPDATE and DELETE",1. Four commands,connect,Connect each command to what it does to the table.,"INSERT INTO → Adds a new row
+UPDATE → Changes values in rows that are already there
+DELETE FROM → Removes rows
+SELECT → Reads rows and changes nothing"
+,,,2. Add a student,choice,Nora is 13 and comes from Tiznit. Which query adds her? The database gives her the next id by itself.,"[ ] SELECT 'Nora' FROM students
+[x] INSERT INTO students (name, age, city) VALUES ('Nora', 13, 'Tiznit')
+[ ] UPDATE students SET name = 'Nora'
+[ ] INSERT students Nora 13 Tiznit"
+,,,3. The missing WHERE,choice,"Lina is moving to Agadir, and someone runs:
+
+UPDATE students SET city = 'Agadir'
+
+They forgot the WHERE. What happens?","[ ] Only the first student moves
+[ ] Nothing: UPDATE needs a WHERE
+[ ] The table is deleted
+[x] Every student now lives in Agadir"
+,,,4. Retype: Lina moves to Agadir,typing,,UPDATE students SET city = 'Agadir' WHERE id = 4;
+,,,5. Remove one student,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+Youssef leaves the school. Which query removes only him?","[ ] DELETE FROM students
+[x] DELETE FROM students WHERE id = 3
+[ ] DELETE Youssef
+[ ] UPDATE students SET name = ''"
+,,3.2.6 sqlite3: SQL inside Python,1. What is sqlite3?,choice,"import sqlite3
+
+What is sqlite3?","[ ] A website you send your data to
+[ ] A library you have to install with pip first
+[x] A library that comes with Python and keeps a whole SQL database in one file
+[ ] A kind of JSON file"
+,,,2. Where is the database?,choice,"conn = sqlite3.connect('school.db')
+
+The first time this line runs, school.db does not exist yet. What is in the project folder afterwards?","[ ] Nothing: the database lives on the internet
+[ ] A folder called sqlite3
+[x] A new file called school.db
+[ ] A JSON file called school.json"
+,,,3. What each line does,connect,Connect each line of Python to what it does.,"import sqlite3 → Loads the library
+conn = sqlite3.connect('school.db') → Opens the database file, and creates it if it is not there
+cur = conn.cursor() → Makes a cursor, the thing that runs queries
+cur.execute('SELECT name FROM students') → Runs one SQL query
+conn.close() → Closes the database when you are done"
+,,,4. SQL or Python?,categorize,"In a Python program, the SQL sits inside the quotes of execute(). Is each piece SQL or Python?","SQL: SELECT name FROM students; WHERE age > 13; ORDER BY age
+Python: import sqlite3; conn.commit(); for row in rows:"
+,,,5. Read from a database,sort,Put the lines in order to print every row of the students table.,"1. import sqlite3
+2. conn = sqlite3.connect('school.db')
+3. cur = conn.cursor()
+4. cur.execute('SELECT * FROM students')
+5. print(cur.fetchall())
+6. conn.close()"
+,,,6. Retype: open the database,typing,,"import sqlite3
+conn = sqlite3.connect('school.db')
+cur = conn.cursor()"
+,,3.2.7 Reading rows in Python,1. What does fetchall() give?,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+cur.execute(""SELECT name, age FROM students WHERE city = 'Agadir'"")
+print(cur.fetchall())
+
+Each row comes back as a tuple. What is printed?","[ ] ['Amine', 'Youssef', 'Omar']
+[x] [('Amine', 13), ('Youssef', 12), ('Omar', 16)]
+[ ] ('Amine', 13)
+[ ] Amine 13 Youssef 12 Omar 16"
+,,,2. Loop over the rows,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+cur.execute('SELECT name, city FROM students WHERE age > 13')
+for name, city in cur.fetchall():
+    print(name, 'lives in', city)
+
+How many lines does it print?","[ ] 5
+[x] 3
+[ ] 1
+[ ] 2"
+,,,3. Just one row,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+cur.execute('SELECT name FROM students WHERE id = 2')
+row = cur.fetchone()
+print(row[0])
+
+What is printed?","[ ] ('Sara',)
+[x] Sara
+[ ] 2
+[ ] An error"
+,,,4. No row found,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+cur.execute('SELECT name FROM students WHERE id = 9')
+row = cur.fetchone()
+print(row)
+
+There is no student with id 9. What is printed?","[ ] An error
+[x] None
+[ ] 0
+[ ] ('',)"
+,,,5. Count the rows,choice,"students
+id | name | age | city
+1 | Amine | 13 | Agadir
+2 | Sara | 15 | Marrakech
+3 | Youssef | 12 | Agadir
+4 | Lina | 14 | Rabat
+5 | Omar | 16 | Agadir
+
+COUNT(*) counts the rows instead of sending them back.
+
+cur.execute('SELECT COUNT(*) FROM students')
+print(cur.fetchone()[0])
+
+What is printed?","[ ] 4
+[ ] (5,)
+[x] 5
+[ ] students"
+,,,6. Retype: print every name,typing,,"cur.execute('SELECT name FROM students')
+for row in cur.fetchall():
+    print(row[0])"
+,,3.2.8 Saving rows from Python,1. The missing commit,choice,"cur.execute(""INSERT INTO students (name, age, city) VALUES ('Nora', 13, 'Tiznit')"")
+conn.close()
+
+The program runs without an error, but Nora is not in the database. Why?","[ ] Nora is too young for the table
+[ ] INSERT only works in the terminal
+[ ] close() deletes the new rows
+[x] conn.commit() was never called, so the change was never saved"
+,,,2. What does the ? do?,choice,"name = input('Name: ')
+cur.execute('SELECT * FROM students WHERE name = ?', (name,))
+
+What does the ? do?","[ ] It asks the user a question
+[x] It marks where sqlite3 puts the value of name, safely
+[ ] It matches any name
+[ ] It is a typo"
+,,,3. How many values?,choice,"cur.execute('INSERT INTO students (name, age, city) VALUES (?, ?, ?)', values)
+
+What must values be?","[ ] A list of the column names
+[x] A tuple of 3 values, in the same order as the columns
+[ ] One string with all three in it
+[ ] Nothing: the ? fill themselves in"
+,,,4. Change a row safely,choice,"city = input('New city: ')
+
+Which line moves student 4 to that city, safely?","[ ] cur.execute('UPDATE students SET city = ' + city + ' WHERE id = 4')
+[ ] cur.execute(f'UPDATE students SET city = {city} WHERE id = 4')
+[x] cur.execute('UPDATE students SET city = ? WHERE id = ?', (city, 4))
+[ ] cur.execute('UPDATE students SET city = ? WHERE id = ?')"
+,,,5. Save a new student,sort,Never glue a value into a query with + or an f-string: write a ? and pass the values. Put the lines in order to save Nora for good.,"1. conn = sqlite3.connect('school.db')
+2. cur = conn.cursor()
+3. cur.execute('INSERT INTO students (name, age, city) VALUES (?, ?, ?)', ('Nora', 13, 'Tiznit'))
+4. conn.commit()
+5. conn.close()"
+,,,6. Retype: add a student with ?,typing,,"cur.execute(
+    'INSERT INTO students (name, age, city) VALUES (?, ?, ?)',
+    ('Nora', 13, 'Tiznit'),
+)
+conn.commit()"
+,,3.2.9 Your own table: a high score saver,1. Make it once,choice,"cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')
+
+What does IF NOT EXISTS do?","[ ] Deletes the table if it is already there
+[x] Makes the table only if it is not there yet, so running the program twice is not an error
+[ ] Checks that the table is empty
+[ ] Makes a new copy of the table every time"
+,,,2. Pick the type,match,A table says what kind of value each column holds. Drag each type to a value it would hold.,"'Agadir' → TEXT
+42 → INTEGER
+9.5 → REAL"
+,,,3. Save a score,sort,"Put the lines in order: open game.db, make the table if it is not there yet, and save Amine's 120 points for good.","1. import sqlite3
+2. conn = sqlite3.connect('game.db')
+3. cur = conn.cursor()
+4. cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')
+5. cur.execute('INSERT INTO scores (name, points) VALUES (?, ?)', ('Amine', 120))
+6. conn.commit()
+7. conn.close()"
+,,,4. The best score,choice,"scores
+name | points
+Amine | 120
+Sara | 95
+Youssef | 150
+
+cur.execute('SELECT name, points FROM scores ORDER BY points DESC LIMIT 1')
+print(cur.fetchone())
+
+What is printed?","[ ] ('Amine', 120)
+[x] ('Youssef', 150)
+[ ] [('Youssef', 150)]
+[ ] 150"
+,,,5. Retype: make the table and save a score,typing,,"cur.execute('CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)')
+cur.execute('INSERT INTO scores (name, points) VALUES (?, ?)', ('Sara', 95))
+conn.commit()"
