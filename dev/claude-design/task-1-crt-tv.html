@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT · task 1 · CRT TV example</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:    #061008;
+    --ph:    #6dff8e;
+    --hi:    #d4ffdd;
+    --dim:   #2e8a47;
+    --faint: #164526;
+    --glow:  rgba(109, 255, 142, .28);
+    --fs: 22px;
+  }
+  .amber {
+    --bg:    #0f0a03;
+    --ph:    #ffb43c;
+    --hi:    #ffe7bd;
+    --dim:   #9a6a1f;
+    --faint: #4a3210;
+    --glow:  rgba(255, 180, 60, .28);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; }
+
+  body {
+    font-family: "VT323", ui-monospace, monospace;
+    font-size: var(--fs);
+    line-height: 1.2;
+    color: var(--ph);
+    padding: 10px;
+    overflow: hidden;
+  }
+
+  .screen {
+    position: relative;
+    height: 100%;
+    background: var(--bg);
+    border-radius: 18px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    padding: 12px 16px;
+    text-shadow: 0 0 1px var(--ph), 0 0 8px var(--glow);
+    overflow: hidden;
+  }
+  .screen::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom,
+      transparent 0 2px, rgba(0,0,0,.28) 2px 3px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .screen::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 45%,
+      transparent 62%, rgba(0,0,0,.55) 100%);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .bar { display: flex; justify-content: space-between; align-items: center; white-space: pre; }
+  .inv { background: var(--ph); color: var(--bg); text-shadow: none; box-shadow: 0 0 10px var(--glow); }
+  .title { padding: 0 1ch; }
+  .title b { font-weight: normal; letter-spacing: .2ch; }
+
+  .keys span { margin-right: 2ch; cursor: pointer; }
+  .keys kbd { font: inherit; background: var(--ph); color: var(--bg); text-shadow: none; padding: 0 .5ch; margin-right: .5ch; }
+  .keys span:hover kbd { background: var(--hi); }
+  .keys span:hover     { color: var(--hi); }
+
+  .steps span { padding: 0 1ch; }
+  .steps .now   { background: var(--ph); color: var(--bg); text-shadow: none; }
+  .steps .later { color: var(--dim); }
+
+  main { display: grid; grid-template-columns: 47fr 53fr; gap: 2ch; min-height: 0; }
+  .col { display: grid; gap: 18px; min-height: 0; }
+  .col.left { grid-template-rows: 1fr auto; }
+
+  .pane { position: relative; border: 2px solid var(--faint); padding: 18px 2ch 14px; min-height: 0; }
+  .pane.active { border-color: var(--dim); }
+  .pane > .name { position: absolute; top: -.65em; left: 1.5ch; padding: 0 1ch; background: var(--bg); color: var(--dim); }
+  .pane.active > .name { color: var(--ph); }
+
+  pre { font: inherit; white-space: pre; }
+  .code .ln { color: var(--faint); user-select: none; }
+  .code .cm { color: var(--dim); }
+  .code .kw { color: var(--hi); }
+  .code .st { color: var(--ph); }
+  .cursor { display: inline-block; width: 1ch; background: var(--ph); box-shadow: 0 0 8px var(--glow); animation: blink 1.06s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .out .prompt { color: var(--dim); }
+
+  /* right pane */
+  .door { display: flex; flex-direction: column; gap: 14px; }
+  .brief { color: var(--hi); }
+
+  .tv { flex: 1; min-height: 0; position: relative; }
+  .tv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .lock { align-self: center; display: grid; grid-template-columns: repeat(6, 76px); gap: 14px; }
+  .slot { display: grid; gap: 6px; justify-items: center; }
+  .slot .ch { width: 76px; height: 84px; display: grid; place-items: center; font-size: 64px; line-height: 1; border: 2px solid var(--dim); color: var(--dim); }
+  .slot.ok .ch { background: var(--ph); border-color: var(--ph); color: var(--bg); text-shadow: none; box-shadow: 0 0 14px var(--glow); }
+  .slot .tag { color: var(--dim); }
+  .slot.ok .tag { color: var(--ph); }
+
+  .tally { align-self: center; display: flex; gap: 6ch; }
+  .tally b { font-weight: normal; color: var(--hi); }
+
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="screen">
+
+  <header class="bar inv title">
+    <span><b>VAULT</b>   task 1 of 4: the front door</span>
+    <span>agent_sara   0 pts</span>
+  </header>
+
+  <main>
+    <div class="col left">
+      <section class="pane active">
+        <span class="name">task1.py</span>
+<pre class="code"><span class="ln"> 1 </span> <span class="cm"># Task 1 - The front door</span>
+<span class="ln"> 2 </span> <span class="cm"># The keypad shows which places are right.</span>
+<span class="ln"> 3 </span>
+<span class="ln"> 4 </span> guess = <span class="st">"A7#Q2!"</span>
+<span class="ln"> 5 </span> result = vault.check(guess)
+<span class="ln"> 6 </span> <span class="kw">print</span>(result)
+<span class="ln"> 7 </span>
+<span class="ln"> 8 </span> <span class="cm"># Your turn: use a loop to try</span>
+<span class="ln"> 9 </span> <span class="cm"># every character.</span>
+<span class="ln">10 </span> <span class="cursor">&nbsp;</span></pre>
+      </section>
+
+      <section class="pane">
+        <span class="name">output</span>
+<pre class="out"><span class="prompt">$</span> python task1.py
+[True, True, False, False, True, False]
+<span class="prompt">$</span> </pre>
+      </section>
+    </div>
+
+    <section class="pane door">
+      <span class="name">front door</span>
+      <p class="brief">The keypad tells you which places are right.<br>Find the 6-character code.</p>
+
+      <div class="tv" id="tv"></div>
+
+      <div class="lock">
+        <div class="slot ok"><span class="ch">A</span><span class="tag">right</span></div>
+        <div class="slot ok"><span class="ch">7</span><span class="tag">right</span></div>
+        <div class="slot"><span class="ch">#</span><span class="tag">wrong</span></div>
+        <div class="slot"><span class="ch">Q</span><span class="tag">wrong</span></div>
+        <div class="slot ok"><span class="ch">2</span><span class="tag">right</span></div>
+        <div class="slot"><span class="ch">!</span><span class="tag">wrong</span></div>
+      </div>
+
+      <p class="tally"><span><b>3</b> of 6 right</span><span>tries: <b>1</b></span></p>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <span class="keys"><span><kbd>F5</kbd>Run</span><span><kbd>F6</kbd>Reset</span><span><kbd>F1</kbd>Hint</span></span>
+    <span class="steps"><span class="now">1 front door</span><span class="later">2 laser panel</span><span class="later">3 elevator</span><span class="later">4 safe</span></span>
+  </footer>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+const host = document.getElementById("tv");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.appendChild(renderer.domElement);
+
+// phosphor colour comes from the page so green/amber stay in sync
+const cssVar = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+const hexToVec = h => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+
+/* =====================================================================
+   1. The camera feed: a small 3D room rendered into a texture
+   ===================================================================== */
+const RT_W = 320, RT_H = 240;
+const feed = new THREE.WebGLRenderTarget(RT_W, RT_H, { samples: 4 });
+
+const room = new THREE.Scene();
+room.background = new THREE.Color(0x0a0a0a);
+room.fog = new THREE.Fog(0x0a0a0a, 4.5, 9);
+
+const roomCam = new THREE.PerspectiveCamera(42, RT_W / RT_H, 0.1, 30);
+roomCam.position.set(1.5, 2.15, 1.5);
+roomCam.lookAt(-0.22, 1.0, -0.68);
+
+const mat = (color, roughness = 0.8, metalness = 0) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+function box(w, h, d, m, x = 0, y = 0, z = 0, parent = room) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// floor, walls
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mat(0x3b3b3b, 0.95));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+room.add(floor);
+const tiles = new THREE.GridHelper(14, 28, 0x4c4c4c, 0x4c4c4c);
+tiles.position.y = 0.003;
+room.add(tiles);
+
+const wallMat = mat(0x5e5e5e, 0.95);
+const back = new THREE.Mesh(new THREE.PlaneGeometry(14, 5), wallMat);
+back.position.set(0, 2.5, -1);
+back.receiveShadow = true;
+room.add(back);
+const side = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), wallMat);
+side.rotation.y = Math.PI / 2;
+side.position.set(-2.1, 2.5, 2);
+side.receiveShadow = true;
+room.add(side);
+box(14, 0.12, 0.04, mat(0x2a2a2a), 0, 0.06, -0.98);           // skirting
+
+// the door
+box(1.22, 2.32, 0.08, mat(0x1e1e1e, 0.6), -0.8, 1.16, -0.96);   // frame
+const steel = mat(0xa4a4a4, 0.35, 0.25);
+box(1.0, 2.18, 0.06, steel, -0.8, 1.09, -0.9);                  // slab
+box(0.82, 0.03, 0.02, mat(0x6f6f6f, 0.4), -0.8, 1.6, -0.865);   // panel lines
+box(0.82, 0.03, 0.02, mat(0x6f6f6f, 0.4), -0.8, 0.6, -0.865);
+box(0.05, 0.3, 0.06, mat(0xe0e0e0, 0.25, 0.6), -0.4, 1.05, -0.84); // handle
+box(0.36, 0.1, 0.02, mat(0x111111, 0.3), -0.8, 1.95, -0.865);   // sign plate
+
+// the keypad
+const keypad = new THREE.Group();
+keypad.position.set(0.32, 1.32, -0.95);
+room.add(keypad);
+box(0.27, 0.4, 0.06, mat(0x161616, 0.5), 0, 0, 0, keypad);
+const kScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.07), new THREE.MeshBasicMaterial({ color: 0xbbbbbb }));
+kScreen.position.set(0, 0.125, 0.031);
+keypad.add(kScreen);
+const keyMat = mat(0x8a8a8a, 0.5);
+for (let r = 0; r < 4; r++)
+  for (let c = 0; c < 3; c++)
+    box(0.05, 0.045, 0.02, keyMat, (c - 1) * 0.07, 0.035 - r * 0.065, 0.035, keypad);
+const kLight = new THREE.PointLight(0xffffff, 1.8, 1.4, 2);
+kLight.position.set(0, 0.1, 0.15);
+keypad.add(kLight);
+
+// the agent (faces the wall, back-right to the camera)
+const suit = mat(0x444444, 0.7), pants = mat(0x2e2e2e, 0.8), skin = mat(0xc9a07c, 0.7);
+const agent = new THREE.Group();
+agent.position.set(0.12, 0, -0.32);
+room.add(agent);
+
+for (const s of [-1, 1]) {
+  box(0.13, 0.82, 0.15, pants, s * 0.085, 0.41, 0, agent);          // legs
+  box(0.14, 0.07, 0.25, mat(0x0c0c0c, 0.4), s * 0.085, 0.035, -0.05, agent); // shoes
+}
+
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.36, 6, 16), suit);
+torso.scale.set(1, 1, 0.62);
+torso.position.y = 1.12;
+torso.castShadow = true;
+agent.add(torso);
+
+const head = new THREE.Group();
+head.position.y = 1.56;
+agent.add(head);
+const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 16), skin);
+skull.castShadow = true;
+head.add(skull);
+const glasses = box(0.21, 0.045, 0.03, mat(0x050505, 0.2), 0, 0.01, -0.115, head);
+const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 32), mat(0x141414, 0.6));
+brim.position.y = 0.085;
+brim.castShadow = true;
+head.add(brim);
+const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.135, 0.13, 32), mat(0x141414, 0.6));
+crown.position.y = 0.155;
+crown.castShadow = true;
+head.add(crown);
+box(0.272, 0.03, 0.272, mat(0x3a3a3a, 0.5), 0, 0.105, 0, head).scale.set(1, 1, 1); // hat band
+const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+ear.position.set(0.122, 0, 0.01);
+head.add(ear);
+
+function arm(side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(side * 0.245, 1.38, 0);
+  agent.add(pivot);
+  const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.46, 4, 10), suit);
+  limb.position.y = -0.28;
+  limb.castShadow = true;
+  pivot.add(limb);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), skin);
+  hand.position.y = -0.56;
+  pivot.add(hand);
+  return pivot;
+}
+const armL = arm(-1);
+const armR = arm(1);
+armL.rotation.z = -0.06;
+armR.rotation.set(1.38, 0, 0.05);   // reaching the keypad
+
+// lights
+room.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.6));
+const fill = new THREE.DirectionalLight(0xffffff, 0.9);
+fill.position.set(2.5, 2.6, 1.6);
+room.add(fill);
+const spot = new THREE.SpotLight(0xffffff, 75, 0, Math.PI / 4.6, 0.55, 2);
+spot.position.set(-0.35, 3.7, 0.35);
+spot.target.position.set(-0.25, 0, -0.55);
+spot.castShadow = true;
+spot.shadow.mapSize.set(1024, 1024);
+spot.shadow.bias = -0.0004;
+room.add(spot, spot.target);
+
+/* =====================================================================
+   2. The TV
+   ===================================================================== */
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
+
+const tv = new THREE.Group();
+scene.add(tv);
+
+const W = 1.72, H = 1.3;
+const SCR = { x: -0.22, y: 0.02, w: 1.1, h: 0.88 };
+const plastic = new THREE.MeshStandardMaterial({ color: 0x23272a, roughness: 0.5 });
+const plasticDark = new THREE.MeshStandardMaterial({ color: 0x15181a, roughness: 0.6 });
+
+// front shell
+const shell = new THREE.Mesh(new RoundedBoxGeometry(W, H, 0.56, 6, 0.1), plastic);
+shell.position.z = -0.28;
+tv.add(shell);
+
+// tapered tube housing at the back
+const tubeGeo = new THREE.BoxGeometry(W * 0.84, H * 0.82, 0.62, 1, 1, 1);
+const p = tubeGeo.attributes.position;
+for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) { p.setX(i, p.getX(i) * 0.62); p.setY(i, p.getY(i) * 0.66); }
+tubeGeo.computeVertexNormals();
+const tube = new THREE.Mesh(tubeGeo, plasticDark);
+tube.position.z = -0.86;
+tv.add(tube);
+
+// bezel with a rounded screen opening
+function roundRect(path, cx, cy, w, h, r) {
+  const l = cx - w / 2, b = cy - h / 2;
+  path.moveTo(l + r, b);
+  path.lineTo(l + w - r, b);
+  path.quadraticCurveTo(l + w, b, l + w, b + r);
+  path.lineTo(l + w, b + h - r);
+  path.quadraticCurveTo(l + w, b + h, l + w - r, b + h);
+  path.lineTo(l + r, b + h);
+  path.quadraticCurveTo(l, b + h, l, b + h - r);
+  path.lineTo(l, b + r);
+  path.quadraticCurveTo(l, b, l + r, b);
+}
+const face = new THREE.Shape();
+roundRect(face, 0, 0, W - 0.06, H - 0.06, 0.08);
+const opening = new THREE.Path();
+roundRect(opening, SCR.x, SCR.y, SCR.w + 0.02, SCR.h + 0.02, 0.1);
+face.holes.push(opening);
+const bezel = new THREE.Mesh(
+  new THREE.ExtrudeGeometry(face, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.014, bevelSegments: 4, curveSegments: 16 }),
+  plasticDark
+);
+tv.add(bezel);
+
+// controls column
+const knobMat = new THREE.MeshStandardMaterial({ color: 0x2f3438, roughness: 0.35, metalness: 0.2 });
+for (const [y, turn] of [[0.3, 0.6], [0.04, -0.9]]) {
+  const knob = new THREE.Group();
+  knob.position.set(0.6, y, 0.07);
+  knob.rotation.z = turn;
+  const k = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.07, 40), knobMat);
+  k.rotation.x = Math.PI / 2;
+  knob.add(k);
+  const tick = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.01), new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.4 }));
+  tick.position.set(0, 0.045, 0.037);
+  knob.add(tick);
+  tv.add(knob);
+}
+for (let i = 0; i < 6; i++) {
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.016, 0.01), new THREE.MeshStandardMaterial({ color: 0x070808, roughness: 0.9 }));
+  slot.position.set(0.6, -0.2 - i * 0.04, 0.054);
+  tv.add(slot);
+}
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+led.position.set(0.6, -0.5, 0.06);
+tv.add(led);
+
+// feet
+for (const x of [-0.6, 0.6]) {
+  const foot = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.06, 0.4, 3, 0.02), plasticDark);
+  foot.position.set(x, -H / 2 - 0.02, -0.3);
+  tv.add(foot);
+}
+
+// curved glass showing the feed through a CRT shader
+const glassGeo = new THREE.PlaneGeometry(SCR.w, SCR.h, 48, 40);
+const g = glassGeo.attributes.position;
+for (let i = 0; i < g.count; i++) {
+  const nx = g.getX(i) / (SCR.w / 2), ny = g.getY(i) / (SCR.h / 2);
+  g.setZ(i, 0.045 * (1 - 0.5 * (nx * nx + ny * ny)));
+}
+glassGeo.computeVertexNormals();
+
+const crt = new THREE.ShaderMaterial({
+  uniforms: {
+    tFeed:  { value: feed.texture },
+    uTime:  { value: 0 },
+    uPower: { value: reduce ? 1 : 0 },
+    uTint:  { value: hexToVec(cssVar("--ph") || "#6dff8e") },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */`
+    varying vec2 vUv;
+    uniform sampler2D tFeed;
+    uniform float uTime, uPower;
+    uniform vec3 uTint;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+
+    void main() {
+      // tube curvature
+      vec2 cc = vUv - 0.5;
+      vec2 uv = vUv + cc * dot(cc, cc) * 0.22;
+
+      // switch-on: a bright line that opens up
+      float sy = mix(0.006, 1.0, smoothstep(0.25, 0.85, uPower));
+      float sx = smoothstep(0.0, 0.25, uPower);
+      vec2 puv = (uv - 0.5) / vec2(max(sx, 0.001), sy) + 0.5;
+
+      float mask = 1.0 - smoothstep(-0.004, 0.004, rbox(uv - 0.5, vec2(0.5), 0.07));
+      if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0) mask = 0.0;
+
+      // tiny horizontal wobble
+      puv.x += sin(puv.y * 90.0 + uTime * 6.0) * 0.0007;
+
+      vec3 col;
+      col.r = texture2D(tFeed, puv + vec2(0.0016, 0.0)).r;
+      col.g = texture2D(tFeed, puv).g;
+      col.b = texture2D(tFeed, puv - vec2(0.0016, 0.0)).b;
+      float l = pow(dot(col, vec3(0.299, 0.587, 0.114)), 0.45);
+
+      vec3 c = uTint * (0.07 + l * 1.25);
+      c *= 0.78 + 0.22 * sin(puv.y * 130.0 * 6.28318);                // scanlines
+      float roll = fract(puv.y * 0.6 - uTime * 0.09);
+      c *= 1.0 + 0.07 * exp(-pow((roll - 0.5) * 9.0, 2.0));            // rolling band
+      c *= 0.97 + 0.03 * sin(uTime * 55.0);                            // flicker
+      c += (hash(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * 0.05; // noise
+      c *= mix(0.45, 1.0, smoothstep(0.75, 0.2, length(cc)));         // tube vignette
+      c *= 1.0 + (1.0 - smoothstep(0.6, 1.0, uPower)) * 2.5;          // switch-on flash
+
+      // faint reflection on the glass
+      float streak = smoothstep(0.08, 0.0, abs((vUv.x - vUv.y * 0.55) - 0.12));
+      c += vec3(0.05) * streak;
+
+      gl_FragColor = vec4(c * mask, 1.0);
+    }
+  `,
+});
+const glass = new THREE.Mesh(glassGeo, crt);
+glass.position.set(SCR.x, SCR.y, 0.004);
+tv.add(glass);
+
+// lighting for the TV itself
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+keyLight.position.set(-2.5, 3, 3);
+scene.add(keyLight);
+const screenLight = new THREE.PointLight(0xffffff, 1.6, 3, 2);
+screenLight.position.set(SCR.x, SCR.y, 0.7);
+scene.add(screenLight);
+const rim = new THREE.DirectionalLight(0xffffff, 0.9);
+rim.position.set(3, 1.5, -2.5);
+scene.add(rim);
+
+function syncTint() {
+  const hex = cssVar("--ph") || "#6dff8e";
+  crt.uniforms.uTint.value.copy(hexToVec(hex));
+  screenLight.color.set(hex);
+  rim.color.set(hex);
+  led.material.color.set(hex);
+}
+syncTint();
+addEventListener("keydown", e => {
+  if (e.key === "a" || e.key === "A") { document.body.classList.toggle("amber"); syncTint(); }
+});
+
+/* =====================================================================
+   3. Framing, mouse tilt, animation
+   ===================================================================== */
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h;
+  const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  const d = Math.max(1.48 / 2 / t, 1.95 / 2 / (t * cam.aspect));
+  cam.position.set(0, 0.1, d + 0.2);
+  cam.lookAt(0, -0.02, 0);
+  cam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host);
+resize();
+
+const mouse = { x: 0, y: 0 };
+addEventListener("pointermove", e => {
+  mouse.x = e.clientX / innerWidth * 2 - 1;
+  mouse.y = e.clientY / innerHeight * 2 - 1;
+});
+
+const ease = x => x * x * (3 - 2 * x);
+let start = null;
+
+renderer.setAnimationLoop(ms => {
+  const t = ms / 1000;
+  if (start === null) start = t;
+  const since = t - start;
+
+  if (!reduce) {
+    crt.uniforms.uPower.value = Math.min(1, since / 1.1);
+    crt.uniforms.uTime.value = t;
+
+    // TV follows the mouse a little
+    tv.rotation.y += ((-0.22 + mouse.x * 0.22) - tv.rotation.y) * 0.05;
+    tv.rotation.x += ((0.03 + mouse.y * 0.08) - tv.rotation.x) * 0.05;
+
+    // agent: breathing, typing, and a glance at the camera every 7 s
+    torso.scale.y = 1 + Math.sin(t * 2.2) * 0.012;
+    const loop = t % 7;
+    const typing = loop < 5;
+    const press = typing ? Math.max(0, Math.sin(t * 13)) ** 6 : 0;
+    armR.rotation.x = 1.38 + press * 0.06;
+    kScreen.material.color.setScalar(press > 0.5 ? 1 : 0.62);
+
+    const glance = loop < 5 ? 0 : loop < 5.4 ? ease((loop - 5) / 0.4) : loop < 6.3 ? 1 : loop < 6.7 ? 1 - ease((loop - 6.3) / 0.4) : 0;
+    head.rotation.y = -1.45 * glance;
+    head.rotation.x = 0.18 * (1 - glance) - 0.05 * glance;   // looks down at keypad, up at camera
+  } else {
+    tv.rotation.set(0.03, -0.22, 0);
+  }
+
+  renderer.setRenderTarget(feed);
+  renderer.render(room, roomCam);
+  renderer.setRenderTarget(null);
+  renderer.render(scene, cam);
+});
+</script>
+</body>
+</html>

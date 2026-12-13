@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT · CRT cameras example</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:    #061008;
+    --ph:    #6dff8e;
+    --hi:    #d4ffdd;
+    --dim:   #2e8a47;
+    --faint: #164526;
+    --glow:  rgba(109, 255, 142, .28);
+    --fs: 22px;
+  }
+  .amber {
+    --bg:    #0f0a03;
+    --ph:    #ffb43c;
+    --hi:    #ffe7bd;
+    --dim:   #9a6a1f;
+    --faint: #4a3210;
+    --glow:  rgba(255, 180, 60, .28);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; }
+
+  body {
+    font-family: "VT323", ui-monospace, monospace;
+    font-size: var(--fs);
+    line-height: 1.2;
+    color: var(--ph);
+    padding: 10px;
+    overflow: hidden;
+  }
+
+  .screen {
+    position: relative;
+    height: 100%;
+    background: var(--bg);
+    border-radius: 18px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    padding: 12px 16px;
+    text-shadow: 0 0 1px var(--ph), 0 0 8px var(--glow);
+    overflow: hidden;
+  }
+  .screen::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.28) 2px 3px);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .screen::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(0,0,0,.55) 100%);
+    pointer-events: none;
+    z-index: 6;
+  }
+
+  .bar { display: flex; justify-content: space-between; align-items: center; white-space: pre; }
+  .inv { background: var(--ph); color: var(--bg); text-shadow: none; box-shadow: 0 0 10px var(--glow); }
+  .title { padding: 0 1ch; }
+  .title b { font-weight: normal; letter-spacing: .2ch; }
+
+  .keys span { margin-right: 2ch; cursor: pointer; }
+  .keys kbd { font: inherit; background: var(--ph); color: var(--bg); text-shadow: none; padding: 0 .5ch; margin-right: .5ch; }
+  .keys span:hover kbd { background: var(--hi); }
+  .keys span:hover     { color: var(--hi); }
+
+  .steps span { padding: 0 1ch; cursor: pointer; }
+  .steps .done  { color: var(--ph); }
+  .steps .now   { background: var(--ph); color: var(--bg); text-shadow: none; }
+  .steps .later { color: var(--dim); }
+
+  main { display: grid; grid-template-columns: 47fr 53fr; gap: 2ch; min-height: 0; }
+  .col { display: grid; gap: 18px; min-height: 0; }
+  .col.left { grid-template-rows: 1fr auto; }
+
+  .pane { position: relative; border: 2px solid var(--faint); padding: 18px 2ch 14px; min-height: 0; }
+  .pane.active { border-color: var(--dim); }
+  .pane > .name { position: absolute; top: -.65em; left: 1.5ch; padding: 0 1ch; background: var(--bg); color: var(--dim); z-index: 4; }
+  .pane.active > .name { color: var(--ph); }
+
+  pre { font: inherit; white-space: pre; }
+  .code .ln { color: var(--faint); user-select: none; }
+  .code .cm { color: var(--dim); }
+  .code .kw { color: var(--hi); }
+  .code .st { color: var(--ph); }
+  .cursor { display: inline-block; width: 1ch; background: var(--ph); box-shadow: 0 0 8px var(--glow); animation: blink 1.06s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .out .prompt { color: var(--dim); }
+
+  /* ---------- right side: the CRT itself ---------- */
+  .view { padding: 14px 2ch 12px; border-color: var(--dim); }
+  .view > .name { color: var(--ph); }
+  .feed { position: absolute; inset: 0; z-index: 0; background: #000; overflow: hidden; }
+  .feed canvas { display: block; width: 100%; height: 100%; }
+
+  .cams { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .cams span {
+    position: absolute;
+    padding: 0 .8ch;
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    color: var(--dim);
+  }
+  .cams span.live { background: var(--ph); color: var(--bg); text-shadow: none; }
+  .cams .c0 { right: calc(50% + 10px); bottom: calc(50% + 8px); }
+  .cams .c1 { left:  calc(50% + 10px); bottom: calc(50% + 8px); }
+  .cams .c2 { right: calc(50% + 10px); top:    calc(50% + 8px); }
+  .cams .c3 { left:  calc(50% + 10px); top:    calc(50% + 8px); }
+
+  .hud { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .brief {
+    align-self: flex-start;
+    color: var(--hi);
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    padding: 2px 1ch;
+  }
+  .grow { flex: 1; }
+
+  .lock {
+    align-self: center;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), var(--cell));
+    gap: var(--gap);
+  }
+  .slot { display: grid; gap: 4px; justify-items: center; }
+  .slot .ch {
+    width: var(--cell);
+    height: calc(var(--cell) * 1.1);
+    display: grid;
+    place-items: center;
+    font-size: var(--font);
+    line-height: 1;
+    border: 2px solid var(--dim);
+    color: var(--dim);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+  }
+  .slot.ok .ch { background: var(--ph); border-color: var(--ph); color: var(--bg); text-shadow: none; box-shadow: 0 0 14px var(--glow); }
+  .slot .tag {
+    color: var(--dim);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    padding: 0 .5ch;
+  }
+  .slot.ok .tag { color: var(--ph); }
+
+  .tally {
+    align-self: center;
+    display: flex;
+    gap: 5ch;
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    padding: 2px 1.5ch;
+  }
+  .tally b { font-weight: normal; color: var(--hi); }
+
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="screen">
+
+  <header class="bar inv title">
+    <span><b>VAULT</b>   <span id="title"></span></span>
+    <span>agent_sara   0 pts</span>
+  </header>
+
+  <main>
+    <div class="col left">
+      <section class="pane active">
+        <span class="name" id="file"></span>
+        <pre class="code" id="code"></pre>
+      </section>
+      <section class="pane">
+        <span class="name">output</span>
+        <pre class="out" id="out"></pre>
+      </section>
+    </div>
+
+    <section class="pane view" id="view">
+      <span class="name" id="room"></span>
+      <div class="feed" id="feed"></div>
+      <div class="cams" id="cams">
+        <span class="c0">1 front door</span>
+        <span class="c1">2 laser hall</span>
+        <span class="c2">3 elevator</span>
+        <span class="c3">4 safe</span>
+      </div>
+      <div class="hud">
+        <p class="brief" id="brief"></p>
+        <div class="grow"></div>
+        <div class="lock" id="lock"></div>
+        <p class="tally" id="tally"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <span class="keys"><span><kbd>F5</kbd>Run</span><span><kbd>F6</kbd>Reset</span><span><kbd>F1</kbd>Hint</span></span>
+    <span class="steps" id="steps"></span>
+  </footer>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+
+/* =====================================================================
+   Stage data: what the overlay shows in each room
+   ===================================================================== */
+const STAGES = [
+  {
+    room: "front door", file: "task1.py",
+    brief: ["The keypad tells you which places are right.", "Find the 6-character code."],
+    code: [
+      "# Task 1 - The front door",
+      "# The keypad shows which places are right.",
+      "",
+      'guess = "A7#Q2!"',
+      "result = vault.check(guess)",
+      "print(result)",
+      "",
+      "# Your turn: use a loop to try",
+      "# every character.",
+    ],
+    out: ["$ python task1.py", "[True, True, False, False, True, False]", "$ "],
+    guess: "A7#Q2!", ok: "110010",
+    tally: [["3", " of 6 right"], ["tries: ", "1"]],
+  },
+  {
+    room: "laser hall", file: "task2.py",
+    brief: ["Lasers block the hall. The panel has 16 places.", "The alarm goes off after 120 tries."],
+    code: [
+      "# Task 2 - The laser panel",
+      "# 16 places. The alarm goes off after 120 tries.",
+      "",
+      'code = ["?"] * vault.LENGTH',
+      "",
+      "# Your code here",
+      "",
+      'print("".join(code))',
+    ],
+    out: ["$ "],
+    guess: "k3$Pq9!Lw2#Rz8&m", ok: "1010011001010010",
+    tally: [["7", " of 16 right"], ["tries: ", "87 / 120"]],
+  },
+  {
+    room: "elevator", file: "task3.py",
+    brief: ["10 floors. Each floor has its own lock.", "You have 60 seconds."],
+    code: [
+      "# Task 3 - The elevator",
+      "# 10 floors. Each floor has its own lock.",
+      "# You have 60 seconds.",
+      "",
+      "def crack(lock):",
+      "    # find the code for one lock",
+      "    return code",
+      "",
+      "for lock in vault.LOCKS:",
+      "    lock.open(crack(lock))",
+    ],
+    out: ["$ "],
+    guess: "4Fx!9q", ok: "110100",
+    tally: [["floor ", "4 of 10"], ["time: ", "0:41"]],
+  },
+  {
+    room: "safe", file: "task4.py",
+    brief: ["The safe code is an English sentence.", "The alarm goes off after 30 tries."],
+    code: [
+      "# Task 4 - The safe",
+      "# The code is an English sentence. 40 places.",
+      "# The alarm goes off after 30 tries.",
+      "",
+      'code = ["?"] * vault.LENGTH',
+      "",
+      "# Your code here",
+    ],
+    out: ["$ "],
+    guess: "THE AGE?T WHO?READS TH? CODE WI?S IT ??L",
+    ok: null,   // derived: every non-? is right
+    tally: [["33", " of 40 right"], ["tries: ", "13 / 30"]],
+  },
+];
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const KW = /\b(def|for|in|return|print|if|else|while)\b/g;
+function hl(line) {
+  if (line.trimStart().startsWith("#")) return `<span class="cm">${esc(line)}</span>`;
+  return esc(line).replace(/("[^"]*")/g, '<span class="st">$1</span>').replace(KW, '<span class="kw">$1</span>');
+}
+
+let stage = 0;
+
+function renderOverlay() {
+  const s = STAGES[stage];
+  $("title").textContent = `task ${stage + 1} of 4: the ${s.room}`;
+  $("file").textContent = s.file;
+  $("room").textContent = s.room;
+  $("brief").innerHTML = s.brief.map(esc).join("<br>");
+
+  const pad = n => String(n).padStart(2, " ");
+  $("code").innerHTML =
+    s.code.map((l, i) => `<span class="ln">${pad(i + 1)} </span> ${hl(l)}`).join("\n") +
+    `\n<span class="ln">${pad(s.code.length + 1)} </span> <span class="cursor">&nbsp;</span>`;
+  $("out").innerHTML = s.out.map(l => l.startsWith("$") ? `<span class="prompt">$</span>${esc(l.slice(1))}` : esc(l)).join("\n");
+
+  // lock: cell size depends on how many places
+  const n = s.guess.length;
+  const lock = $("lock");
+  const size = n <= 8 ? [n, 76, 64, 14] : n <= 16 ? [8, 46, 38, 8] : [20, 27, 24, 4];
+  lock.style.setProperty("--cols", size[0]);
+  lock.style.setProperty("--cell", size[1] + "px");
+  lock.style.setProperty("--font", size[2] + "px");
+  lock.style.setProperty("--gap", size[3] + "px");
+  lock.innerHTML = [...s.guess].map((ch, i) => {
+    const right = s.ok ? s.ok[i] === "1" : ch !== "?";
+    const shown = ch === " " ? "·" : ch;
+    const tag = n <= 8 ? `<span class="tag">${right ? "right" : "wrong"}</span>` : "";
+    return `<div class="slot${right ? " ok" : ""}"><span class="ch">${esc(shown)}</span>${tag}</div>`;
+  }).join("");
+
+  $("tally").innerHTML = s.tally.map(([a, b]) =>
+    /^\d/.test(a) ? `<span><b>${a}</b>${esc(b)}</span>` : `<span>${esc(a)}<b>${esc(b)}</b></span>`).join("");
+
+  $("steps").innerHTML = STAGES.map((st, i) =>
+    `<span data-i="${i}" class="${i < stage ? "done" : i === stage ? "now" : "later"}">${i + 1} ${st.room}</span>`).join("");
+
+  document.querySelectorAll("#cams span").forEach((el, i) => el.classList.toggle("live", i === stage));
+}
+
+/* =====================================================================
+   The building: four rooms, one camera each
+   ===================================================================== */
+const host = $("feed");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.appendChild(renderer.domElement);
+
+const world = new THREE.Scene();
+world.background = new THREE.Color(0x0a0a0a);
+world.fog = new THREE.Fog(0x0a0a0a, 4.5, 9);
+world.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.6));
+const fill = new THREE.DirectionalLight(0xffffff, 0.9);
+fill.position.set(2.5, 2.6, 1.6);
+world.add(fill);
+
+const mat = (color, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const glowMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff });
+const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+
+function box(parent, w, h, d, m, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function room(index) {
+  const g = new THREE.Group();
+  g.position.x = index * 12;
+  world.add(g);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), mat(0x3b3b3b, 0.95));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  g.add(floor);
+  const tiles = new THREE.GridHelper(9, 18, 0x4c4c4c, 0x4c4c4c);
+  tiles.position.y = 0.003;
+  g.add(tiles);
+
+  const wallMat = mat(0x5e5e5e, 0.95);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), wallMat);
+  back.position.set(0, 2.5, -1);
+  back.receiveShadow = true;
+  g.add(back);
+  const side = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), wallMat);
+  side.rotation.y = Math.PI / 2;
+  side.position.set(-2.1, 2.5, 2);
+  side.receiveShadow = true;
+  g.add(side);
+  box(g, 9, 0.12, 0.04, mat(0x2a2a2a), 0, 0.06, -0.98);
+
+  const spot = new THREE.SpotLight(0xffffff, 75, 7, Math.PI / 4.6, 0.55, 2);
+  spot.position.set(-0.35, 3.7, 0.35);
+  spot.target.position.set(-0.25, 0, -0.55);
+  spot.castShadow = true;
+  spot.shadow.mapSize.set(512, 512);
+  spot.shadow.bias = -0.0004;
+  g.add(spot, spot.target);
+
+  const cam = new THREE.PerspectiveCamera(46, 4 / 3, 0.1, 30);
+  cam.position.set(g.position.x + 1.5, 2.15, 1.5);
+  cam.lookAt(g.position.x + [-0.3, -0.3, -0.65, -0.5][index], 1.0, -0.68);
+  return { g, cam };
+}
+
+function panel(parent, x) {
+  const p = new THREE.Group();
+  p.position.set(x, 1.32, -0.95);
+  parent.add(p);
+  box(p, 0.27, 0.4, 0.06, mat(0x161616, 0.5));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.07), new THREE.MeshBasicMaterial({ color: 0x9a9a9a }));
+  screen.position.set(0, 0.125, 0.031);
+  p.add(screen);
+  const keyMat = mat(0x8a8a8a, 0.5);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) box(p, 0.05, 0.045, 0.02, keyMat, (c - 1) * 0.07, 0.035 - r * 0.065, 0.035);
+  const light = new THREE.PointLight(0xffffff, 1.8, 1.4, 2);
+  light.position.set(0, 0.1, 0.15);
+  p.add(light);
+  return screen.material;
+}
+
+const rooms = [0, 1, 2, 3].map(room);
+const panels = [];
+
+// 1 · front door
+{
+  const g = rooms[0].g;
+  box(g, 1.22, 2.32, 0.08, mat(0x1e1e1e, 0.6), -0.8, 1.16, -0.96);
+  const voidPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.18), black);
+  voidPlane.position.set(-0.8, 1.09, -0.918);
+  g.add(voidPlane);
+  const hinge = new THREE.Group();
+  hinge.position.set(-1.3, 0, -0.9);
+  g.add(hinge);
+  box(hinge, 1.0, 2.18, 0.06, mat(0xa4a4a4, 0.35, 0.25), 0.5, 1.09, 0);
+  box(hinge, 0.82, 0.03, 0.02, mat(0x6f6f6f, 0.4), 0.5, 1.6, 0.035);
+  box(hinge, 0.82, 0.03, 0.02, mat(0x6f6f6f, 0.4), 0.5, 0.6, 0.035);
+  box(hinge, 0.05, 0.3, 0.06, mat(0xe0e0e0, 0.25, 0.6), 0.9, 1.05, 0.06);
+  rooms[0].open = t => { hinge.rotation.y = -1.25 * t; };
+  panels[0] = { x: 0.32, mat: panel(g, 0.32) };
+}
+
+// 2 · laser hall
+{
+  const g = rooms[1].g;
+  box(g, 1.0, 2.1, 0.06, mat(0x7a7a7a, 0.5), -0.9, 1.05, -0.95);       // far door
+  box(g, 0.1, 2.0, 0.1, mat(0x1a1a1a, 0.5), 0.45, 1.0, -0.5);           // emitter post
+  const beams = new THREE.Group();
+  g.add(beams);
+  const beamMat = glowMat();
+  const beam = (y1, y2, z) => {
+    const a = new THREE.Vector3(-2.08, y1, z), b = new THREE.Vector3(0.42, y2, z);
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, len, 6), beamMat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    beams.add(m);
+    box(beams, 0.05, 0.05, 0.05, beamMat, 0.42, y2, z);
+  };
+  beam(0.35, 0.35, -0.5); beam(0.75, 0.75, -0.5); beam(1.15, 1.15, -0.5);
+  beam(1.55, 1.55, -0.5); beam(0.3, 1.7, -0.55); beam(1.7, 0.3, -0.45);
+  rooms[1].open = t => { beams.visible = t < 0.5; };
+  panels[1] = { x: 0.95, mat: panel(g, 0.95) };
+}
+
+// 3 · elevator
+{
+  const g = rooms[2].g;
+  box(g, 1.6, 2.4, 0.08, mat(0x1e1e1e, 0.6), -0.75, 1.2, -0.96);
+  const voidPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.2), black);
+  voidPlane.position.set(-0.75, 1.1, -0.918);
+  g.add(voidPlane);
+  const steel = mat(0xa8a8a8, 0.3, 0.3);
+  const left = box(g, 0.69, 2.2, 0.04, steel, -1.1, 1.1, -0.9);
+  const right = box(g, 0.69, 2.2, 0.04, steel, -0.4, 1.1, -0.9);
+  const ind = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), glowMat());
+  ind.position.set(-0.75, 2.52, -0.95);
+  g.add(ind);
+  rooms[2].open = t => { left.position.x = -1.1 - 0.62 * t; right.position.x = -0.4 + 0.62 * t; };
+  panels[2] = { x: 0.45, mat: panel(g, 0.45) };
+}
+
+// 4 · safe
+{
+  const g = rooms[3].g;
+  const vault = new THREE.Group();
+  vault.position.set(-0.75, 1.15, -0.9);
+  g.add(vault);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.2, 56), mat(0x8e8e8e, 0.35, 0.35));
+  disc.rotation.x = Math.PI / 2;
+  disc.castShadow = disc.receiveShadow = true;
+  vault.add(disc);
+  const ring = (r, t, z) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 12, 64), mat(0x5a5a5a, 0.4, 0.4)); m.position.z = z; vault.add(m); };
+  ring(1.02, 0.05, 0.02); ring(0.72, 0.025, 0.11);
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 12), mat(0xcfcfcf, 0.3, 0.5));
+    bolt.rotation.x = Math.PI / 2;
+    bolt.position.set(Math.cos(a) * 0.87, Math.sin(a) * 0.87, 0.11);
+    vault.add(bolt);
+  }
+  const wheel = new THREE.Group();
+  wheel.position.z = 0.18;
+  vault.add(wheel);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 24), mat(0xd8d8d8, 0.25, 0.6));
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.9, 10), mat(0xd8d8d8, 0.25, 0.6));
+    spoke.rotation.z = i * Math.PI / 3;
+    wheel.add(spoke);
+  }
+  rooms[3].wheel = wheel;
+  rooms[3].open = () => {};
+  panels[3] = { x: 0.78, mat: panel(g, 0.78) };
+}
+
+// the agent, built once and moved from room to room
+const suit = mat(0x444444, 0.7), pants = mat(0x2e2e2e, 0.8), skin = mat(0xc9a07c, 0.7);
+const agent = new THREE.Group();
+for (const s of [-1, 1]) {
+  box(agent, 0.13, 0.82, 0.15, pants, s * 0.085, 0.41, 0);
+  box(agent, 0.14, 0.07, 0.25, mat(0x0c0c0c, 0.4), s * 0.085, 0.035, -0.05);
+}
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.36, 6, 16), suit);
+torso.scale.set(1, 1, 0.62);
+torso.position.y = 1.12;
+torso.castShadow = true;
+agent.add(torso);
+const head = new THREE.Group();
+head.position.y = 1.56;
+agent.add(head);
+const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 16), skin);
+skull.castShadow = true;
+head.add(skull);
+box(head, 0.21, 0.045, 0.03, mat(0x050505, 0.2), 0, 0.01, -0.115);
+const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 32), mat(0x141414, 0.6));
+brim.position.y = 0.085; brim.castShadow = true; head.add(brim);
+const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.135, 0.13, 32), mat(0x141414, 0.6));
+crown.position.y = 0.155; crown.castShadow = true; head.add(crown);
+box(head, 0.272, 0.03, 0.272, mat(0x3a3a3a, 0.5), 0, 0.105, 0);
+const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), glowMat());
+ear.position.set(0.122, 0, 0.01);
+head.add(ear);
+function arm(side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(side * 0.245, 1.38, 0);
+  agent.add(pivot);
+  const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.46, 4, 10), suit);
+  limb.position.y = -0.28; limb.castShadow = true; pivot.add(limb);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), skin);
+  hand.position.y = -0.56; pivot.add(hand);
+  return pivot;
+}
+const armL = arm(-1), armR = arm(1);
+armL.rotation.z = -0.06;
+armR.rotation.set(1.38, 0, 0.05);
+
+function placeAgent() {
+  rooms[stage].g.add(agent);
+  agent.position.set(panels[stage].x - 0.2, 0, -0.32);
+  rooms.forEach((r, i) => r.open(i < stage ? 1 : 0));
+}
+
+/* =====================================================================
+   The CRT: 4 camera views in one texture, then one tube shader
+   ===================================================================== */
+const feed = new THREE.WebGLRenderTarget(512, 384, { samples: 4 });
+
+const crt = new THREE.ShaderMaterial({
+  uniforms: {
+    tFeed:   { value: feed.texture },
+    uTime:   { value: 0 },
+    uTint:   { value: new THREE.Vector3(0.43, 1, 0.56) },
+    uLive:   { value: 0 },
+    uStatic: { value: 0 },
+    uPower:  { value: reduce ? 1 : 0 },
+    uGapY:   { value: 0.004 },
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    varying vec2 vUv;
+    uniform sampler2D tFeed;
+    uniform float uTime, uLive, uStatic, uPower, uGapY;
+    uniform vec3 uTint;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+
+    void main() {
+      vec2 cc = vUv - 0.5;
+      vec2 uv = vUv + cc * dot(cc, cc) * 0.12;                      // glass curvature
+      float mask = 1.0 - smoothstep(-0.003, 0.003, rbox(uv - 0.5, vec2(0.5), 0.025));
+
+      // switch-on line
+      float sy = mix(0.006, 1.0, smoothstep(0.25, 0.85, uPower));
+      float sx = smoothstep(0.0, 0.25, uPower);
+      vec2 p = (uv - 0.5) / vec2(max(sx, 0.001), sy) + 0.5;
+      if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) mask = 0.0;
+
+      p.x += sin(p.y * 90.0 + uTime * 6.0) * 0.0006;
+      vec3 col;
+      col.r = texture2D(tFeed, p + vec2(0.0012, 0.0)).r;
+      col.g = texture2D(tFeed, p).g;
+      col.b = texture2D(tFeed, p - vec2(0.0012, 0.0)).b;
+      float l = pow(dot(col, vec3(0.299, 0.587, 0.114)), 0.45);
+
+      // which camera this pixel belongs to (0 1 / 2 3)
+      float q = (p.y > 0.5 ? 0.0 : 2.0) + (p.x > 0.5 ? 1.0 : 0.0);
+      float live = abs(q - uLive) < 0.5 ? 1.0 : 0.5;
+
+      vec3 c = uTint * (0.05 + l * 1.05) * live;
+      float roll = fract(p.y * 0.6 - uTime * 0.09);
+      c *= 1.0 + 0.07 * exp(-pow((roll - 0.5) * 9.0, 2.0));
+      c *= 0.97 + 0.03 * sin(uTime * 55.0);
+      float n = hash(gl_FragCoord.xy + fract(uTime) * 91.0);
+      c += (n - 0.5) * 0.05;
+      c = mix(c, uTint * n * 0.9, uStatic);                          // switching cameras
+      c *= mix(0.5, 1.0, smoothstep(0.78, 0.25, length(cc)));
+      c *= 1.0 + (1.0 - smoothstep(0.6, 1.0, uPower)) * 2.5;
+
+      // black cross between the four cameras
+      vec2 d = abs(p - 0.5);
+      float gap = max(step(d.x, 0.004), step(d.y, uGapY));
+      gl_FragColor = vec4(c * mask * (1.0 - gap), 1.0);
+    }
+  `,
+});
+const tube = new THREE.Scene();
+tube.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), crt));
+const tubeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  const fw = 512, fh = Math.round(512 * h / w);
+  feed.setSize(fw, fh);
+  rooms.forEach(r => { r.cam.aspect = w / h; r.cam.updateProjectionMatrix(); });
+  crt.uniforms.uGapY.value = 0.004 * w / h;
+}
+new ResizeObserver(resize).observe(host);
+
+const cssVar = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+function syncTint() {
+  const h = cssVar("--ph") || "#6dff8e";
+  crt.uniforms.uTint.value.set(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+}
+
+/* =====================================================================
+   Switching rooms
+   ===================================================================== */
+let staticUntil = 0;
+function goTo(i) {
+  if (i < 0 || i > 3 || i === stage) return;
+  stage = i;
+  renderOverlay();
+  placeAgent();
+  crt.uniforms.uLive.value = stage;
+  staticUntil = performance.now() / 1000 + 0.45;
+}
+addEventListener("keydown", e => {
+  if (e.key === "a" || e.key === "A") { document.body.classList.toggle("amber"); syncTint(); }
+  if (e.key === "n" || e.key === "N") goTo((stage + 1) % 4);
+  if ("1234".includes(e.key)) goTo(Number(e.key) - 1);
+});
+$("steps").addEventListener("click", e => {
+  const i = e.target.dataset.i;
+  if (i !== undefined) goTo(Number(i));
+});
+
+renderOverlay();
+placeAgent();
+syncTint();
+resize();
+
+const ease = x => x * x * (3 - 2 * x);
+let start = null;
+
+renderer.setAnimationLoop(ms => {
+  const t = ms / 1000;
+  if (start === null) start = t;
+
+  if (!reduce) {
+    crt.uniforms.uTime.value = t;
+    crt.uniforms.uPower.value = Math.min(1, (t - start) / 1.1);
+    crt.uniforms.uStatic.value = Math.max(0, Math.min(1, (staticUntil - t) / 0.45));
+
+    torso.scale.y = 1 + Math.sin(t * 2.2) * 0.012;
+    const loop = t % 7;
+    const press = loop < 5 ? Math.max(0, Math.sin(t * 13)) ** 6 : 0;
+    armR.rotation.x = 1.38 + press * 0.06;
+    panels.forEach((p, i) => p.mat.color.setScalar(i === stage && press > 0.5 ? 1 : 0.6));
+    const glance = loop < 5 ? 0 : loop < 5.4 ? ease((loop - 5) / 0.4) : loop < 6.3 ? 1 : loop < 6.7 ? 1 - ease((loop - 6.3) / 0.4) : 0;
+    head.rotation.y = -1.45 * glance;
+    head.rotation.x = 0.18 * (1 - glance) - 0.05 * glance;
+    rooms[3].wheel.rotation.z = Math.sin(t * 0.7) * 0.05;
+  }
+
+  // draw the four cameras into the quad texture
+  const fw = feed.width, fh = feed.height, hw = Math.floor(fw / 2), hh = Math.floor(fh / 2);
+  feed.scissorTest = true;
+  rooms.forEach((r, i) => {
+    const x = (i % 2) * hw, y = i < 2 ? hh : 0;
+    feed.viewport.set(x, y, hw, hh);
+    feed.scissor.set(x, y, hw, hh);
+    renderer.setRenderTarget(feed);
+    renderer.render(world, r.cam);
+  });
+  renderer.setRenderTarget(null);
+  renderer.render(tube, tubeCam);
+});
+</script>
+</body>
+</html>

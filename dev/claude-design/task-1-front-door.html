@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT · task 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:    #061008;
+    --ph:    #6dff8e;   /* phosphor */
+    --hi:    #d4ffdd;   /* bright */
+    --dim:   #2e8a47;
+    --faint: #164526;
+    --glow:  rgba(109, 255, 142, .28);
+    --fs: 22px;
+  }
+  .amber {
+    --bg:    #0f0a03;
+    --ph:    #ffb43c;
+    --hi:    #ffe7bd;
+    --dim:   #9a6a1f;
+    --faint: #4a3210;
+    --glow:  rgba(255, 180, 60, .28);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; background: #000; }
+
+  body {
+    font-family: "VT323", ui-monospace, monospace;
+    font-size: var(--fs);
+    line-height: 1.2;
+    color: var(--ph);
+    padding: 10px;
+    overflow: hidden;
+  }
+
+  /* ---------- the glass ---------- */
+  .screen {
+    position: relative;
+    height: 100%;
+    background: var(--bg);
+    border-radius: 18px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    padding: 12px 16px;
+    text-shadow: 0 0 1px var(--ph), 0 0 8px var(--glow);
+    overflow: hidden;
+  }
+  .screen::before {               /* scanlines */
+    content: "";
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom,
+      transparent 0 2px, rgba(0,0,0,.28) 2px 3px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .screen::after {                /* tube vignette */
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 45%,
+      transparent 62%, rgba(0,0,0,.55) 100%);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  /* ---------- bars ---------- */
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    white-space: pre;
+  }
+  .inv {
+    background: var(--ph);
+    color: var(--bg);
+    text-shadow: none;
+    box-shadow: 0 0 10px var(--glow);
+  }
+  .title { padding: 0 1ch; }
+  .title b { font-weight: normal; letter-spacing: .2ch; }
+
+  .keys span { margin-right: 2ch; cursor: pointer; }
+  .keys kbd {
+    font: inherit;
+    background: var(--ph);
+    color: var(--bg);
+    text-shadow: none;
+    padding: 0 .5ch;
+    margin-right: .5ch;
+  }
+  .keys span:hover kbd { background: var(--hi); }
+  .keys span:hover     { color: var(--hi); }
+
+  .steps span { padding: 0 1ch; }
+  .steps .now  { background: var(--ph); color: var(--bg); text-shadow: none; }
+  .steps .later { color: var(--dim); }
+
+  /* ---------- panes ---------- */
+  main {
+    display: grid;
+    grid-template-columns: 47fr 53fr;
+    gap: 2ch;
+    min-height: 0;
+  }
+  .col { display: grid; gap: 18px; min-height: 0; }
+  .col.left { grid-template-rows: 1fr auto; }
+
+  .pane {
+    position: relative;
+    border: 2px solid var(--faint);
+    padding: 18px 2ch 14px;
+    min-height: 0;
+  }
+  .pane.active { border-color: var(--dim); }
+  .pane > .name {
+    position: absolute;
+    top: -.65em;
+    left: 1.5ch;
+    padding: 0 1ch;
+    background: var(--bg);
+    color: var(--dim);
+  }
+  .pane.active > .name { color: var(--ph); }
+
+  pre { font: inherit; white-space: pre; }
+
+  /* editor */
+  .code .ln  { color: var(--faint); user-select: none; }
+  .code .cm  { color: var(--dim); }
+  .code .kw  { color: var(--hi); }
+  .code .st  { color: var(--ph); }
+  .cursor {
+    display: inline-block;
+    width: 1ch;
+    background: var(--ph);
+    box-shadow: 0 0 8px var(--glow);
+    animation: blink 1.06s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* output */
+  .out .prompt { color: var(--dim); }
+
+  /* ---------- right: the door ---------- */
+  .door {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .brief { color: var(--hi); }
+  .scene {
+    align-self: center;
+    color: var(--ph);
+  }
+  .scene .agent { color: var(--hi); }
+  .scene .dim   { color: var(--dim); }
+
+  .lock {
+    align-self: center;
+    display: grid;
+    grid-template-columns: repeat(6, 76px);
+    gap: 14px;
+    margin-top: 4px;
+  }
+  .slot { display: grid; gap: 6px; justify-items: center; }
+  .slot .ch {
+    width: 76px;
+    height: 84px;
+    display: grid;
+    place-items: center;
+    font-size: 64px;
+    line-height: 1;
+    border: 2px solid var(--dim);
+    color: var(--dim);
+  }
+  .slot.ok .ch {
+    background: var(--ph);
+    border-color: var(--ph);
+    color: var(--bg);
+    text-shadow: none;
+    box-shadow: 0 0 14px var(--glow);
+  }
+  .slot .tag { color: var(--dim); }
+  .slot.ok .tag { color: var(--ph); }
+
+  .tally {
+    align-self: center;
+    display: flex;
+    gap: 6ch;
+  }
+  .tally b { font-weight: normal; color: var(--hi); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cursor { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+
+  <header class="bar inv title">
+    <span><b>VAULT</b>   task 1 of 4: the front door</span>
+    <span>agent_sara   0 pts</span>
+  </header>
+
+  <main>
+    <div class="col left">
+
+      <section class="pane active">
+        <span class="name">task1.py</span>
+<pre class="code"><span class="ln"> 1 </span> <span class="cm"># Task 1 - The front door</span>
+<span class="ln"> 2 </span> <span class="cm"># The keypad shows which places are right.</span>
+<span class="ln"> 3 </span>
+<span class="ln"> 4 </span> guess = <span class="st">"A7#Q2!"</span>
+<span class="ln"> 5 </span> result = vault.check(guess)
+<span class="ln"> 6 </span> <span class="kw">print</span>(result)
+<span class="ln"> 7 </span>
+<span class="ln"> 8 </span> <span class="cm"># Your turn: use a loop to try</span>
+<span class="ln"> 9 </span> <span class="cm"># every character.</span>
+<span class="ln">10 </span> <span class="cursor">&nbsp;</span></pre>
+      </section>
+
+      <section class="pane">
+        <span class="name">output</span>
+<pre class="out"><span class="prompt">$</span> python task1.py
+[True, True, False, False, True, False]
+<span class="prompt">$</span> </pre>
+      </section>
+
+    </div>
+
+    <section class="pane door">
+      <span class="name">front door</span>
+
+      <p class="brief">The keypad tells you which places are right.<br>Find the 6-character code.</p>
+
+<pre class="scene">       +--------------------+
+       |  +--------------+  |
+       |  |              |  |
+       |  |              |  |          +---------+
+       |  |              |  |<span class="agent">    __    </span>|  A7#Q2! |
+       |  |              |  |<span class="agent">  _|__|_  </span>|         |
+       |  |            o |  |<span class="agent">   (o_o)  </span>|  1 2 3  |
+       |  |              |  |<span class="agent">   /| |\__</span>|  4 5 6  |
+       |  |              |  |<span class="agent">    | |   </span>|  7 8 9  |
+       |  |              |  |<span class="agent">   _| |_  </span>|  * 0 #  |
+       |  |              |  |          +---------+
+<span class="dim">_______</span>|__|______________|__|<span class="dim">_____________________</span></pre>
+
+      <div class="lock">
+        <div class="slot ok"><span class="ch">A</span><span class="tag">right</span></div>
+        <div class="slot ok"><span class="ch">7</span><span class="tag">right</span></div>
+        <div class="slot"><span class="ch">#</span><span class="tag">wrong</span></div>
+        <div class="slot"><span class="ch">Q</span><span class="tag">wrong</span></div>
+        <div class="slot ok"><span class="ch">2</span><span class="tag">right</span></div>
+        <div class="slot"><span class="ch">!</span><span class="tag">wrong</span></div>
+      </div>
+
+      <p class="tally"><span><b>3</b> of 6 right</span><span>tries: <b>1</b></span></p>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <span class="keys"><span><kbd>F5</kbd>Run</span><span><kbd>F6</kbd>Reset</span><span><kbd>F1</kbd>Hint</span></span>
+    <span class="steps"><span class="now">1 front door</span><span class="later">2 laser panel</span><span class="later">3 elevator</span><span class="later">4 safe</span></span>
+  </footer>
+
+</div>
+<script>
+  // Press A to compare green and amber phosphor.
+  document.addEventListener("keydown", e => {
+    if (e.key === "a" || e.key === "A") document.body.classList.toggle("amber");
+  });
+</script>
+</body>
+</html>
