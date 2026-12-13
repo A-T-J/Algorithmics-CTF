@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT — Join your class</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050a07;
+    --panel:#08110b;
+    --panel-2:#0a1610;
+    --line:#1c3a29;
+    --line-soft:#13271b;
+    --green:#33ff99;
+    --green-mid:#63d99b;
+    --green-dim:#3f7a5c;
+    --green-faint:#2a5540;
+    --text:#c9f5dd;
+    --red:#d05252;
+    --red-dim:#8f3a3a;
+    --glow:0 0 10px rgba(51,255,153,.40);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;
+    font-size:16px;
+    overflow:hidden;
+  }
+  .crt{
+    position:fixed;inset:0;z-index:60;pointer-events:none;
+    background:
+      radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(0,0,0,.34) 100%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.20) 0 1px, transparent 1px 3px);
+    opacity:.6;
+  }
+
+  /* ── centered join layout ────────────────────────────── */
+  .join{
+    height:100vh;display:grid;place-items:center;
+    background:
+      repeating-linear-gradient(0deg, rgba(51,255,153,.022) 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(90deg, rgba(51,255,153,.022) 0 1px, transparent 1px 26px),
+      radial-gradient(ellipse at 50% 38%, #0a1610 0%, #050a07 72%);
+  }
+  .joinbox{width:520px;display:flex;flex-direction:column;align-items:center}
+
+  /* big logo, same mark as the top bar */
+  .biglogo{display:flex;align-items:center;gap:16px;color:var(--green);text-shadow:var(--glow)}
+  .biglogo svg{display:block}
+  .biglogo b{font-size:38px;font-weight:800;letter-spacing:.34em;margin-right:-.34em}
+  .tagline{margin-top:9px;font-size:16px;color:var(--green-mid);letter-spacing:.02em}
+
+  /* boot text */
+  .boot{align-self:stretch;margin-top:20px;font-size:16px;line-height:24px}
+  .boot .p{color:var(--green-dim)}
+  .boot .ok{color:var(--green-mid)}
+  .boot .wait{color:var(--green)}
+  .cursor{
+    display:inline-block;width:9px;height:17px;margin-left:3px;
+    background:var(--green);vertical-align:text-bottom;
+    box-shadow:0 0 8px rgba(51,255,153,.5);
+    animation:blink 1.15s steps(1) infinite;
+  }
+  @keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+
+  /* ── form panel ──────────────────────────────────────── */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    min-height:0;
+  }
+  .joinform{position:relative;align-self:stretch;margin-top:18px}
+  .phead{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:8px 26px;
+    border-bottom:1px solid var(--line-soft);
+    font-size:12px;letter-spacing:.18em;color:var(--green-dim);
+    text-transform:uppercase;
+  }
+  .phead .r{letter-spacing:.08em;text-transform:none}
+  .fbody{padding:14px 26px 24px;display:flex;flex-direction:column;gap:12px}
+
+  .field{display:flex;flex-direction:column;gap:4px}
+  .flabel{
+    display:flex;align-items:baseline;gap:8px;
+    font-size:13px;letter-spacing:.18em;color:var(--green-dim);text-transform:uppercase;
+  }
+  .flabel .opt{font-size:11px;letter-spacing:.1em;color:var(--green-faint)}
+  .finput{
+    display:flex;align-items:center;gap:10px;
+    height:42px;padding:0 13px;border-radius:4px;
+    border:1px solid var(--line);background:#060d08;
+    font-size:20px;font-weight:700;color:var(--text);letter-spacing:.06em;
+  }
+  .finput svg{display:block;flex:0 0 auto}
+  .finput .ph{color:var(--green-faint);font-weight:400}
+  .finput.focus{
+    border-color:var(--green);
+    box-shadow:0 0 14px rgba(51,255,153,.22), inset 0 0 16px rgba(51,255,153,.05);
+  }
+  .finput.focus .val{color:var(--green)}
+  .helper{display:flex;align-items:center;gap:7px;font-size:16px;line-height:1.25;color:var(--green-dim)}
+  .helper svg{display:block;flex:0 0 auto;opacity:.85}
+
+  .corner{position:absolute;width:14px;height:14px;pointer-events:none}
+  .corner.tl{top:8px;left:8px;border-top:2px solid var(--green-dim);border-left:2px solid var(--green-dim)}
+  .corner.tr{top:8px;right:8px;border-top:2px solid var(--green-dim);border-right:2px solid var(--green-dim)}
+  .corner.bl{bottom:8px;left:8px;border-bottom:2px solid var(--green-dim);border-left:2px solid var(--green-dim)}
+  .corner.br{bottom:8px;right:8px;border-bottom:2px solid var(--green-dim);border-right:2px solid var(--green-dim)}
+
+  /* ── enter button (same as reference run button) ─────── */
+  .btn{
+    font-family:inherit;font-size:16px;font-weight:700;
+    padding:9px 20px;border-radius:4px;cursor:pointer;
+    border:1px solid var(--line);background:var(--panel);color:var(--green-mid);
+    transition:border-color .15s, color .15s, box-shadow .15s, background .15s;
+  }
+  .btn:hover{border-color:var(--green-dim);color:var(--green)}
+  .btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  .btn.run{
+    background:var(--green);border-color:var(--green);color:#04120a;
+    padding:9px 26px;box-shadow:0 0 18px rgba(51,255,153,.30);
+  }
+  .btn.run:hover{background:#5cffb0;box-shadow:0 0 26px rgba(51,255,153,.5)}
+  .btn.enter{width:100%;margin-top:4px;padding:12px 26px;font-size:18px;letter-spacing:.14em}
+
+  .foot{margin-top:14px;font-size:16px;color:var(--green-dim);text-align:center}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+    .cursor{opacity:1}
+  }
+</style>
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+
+<main class="join">
+  <div class="joinbox">
+
+    <!-- big VAULT logo -->
+    <div class="biglogo" aria-label="VAULT">
+      <svg width="46" height="46" viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2.5" y="7" width="11" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="8" cy="10.7" r="1.3" fill="currentColor"/>
+      </svg>
+      <b>VAULT</b>
+    </div>
+    <div class="tagline">A Python spy game for your class.</div>
+
+    <!-- boot text -->
+    <div class="boot" aria-label="Terminal boot messages">
+      <div><span class="p">&gt; </span><span class="ok">secure line open</span></div>
+      <div><span class="p">&gt; </span><span class="ok">class event ready</span></div>
+      <div><span class="p">&gt; </span><span class="wait">waiting for agent...</span><span class="cursor" aria-hidden="true"></span></div>
+    </div>
+
+    <!-- join form -->
+    <section class="panel joinform" aria-label="Join your class event">
+      <div class="phead"><span>Join your class</span><span class="r">no password needed</span></div>
+      <div class="fbody">
+
+        <div class="field">
+          <span class="flabel" id="lbl-code">Event code</span>
+          <div class="finput" role="textbox" aria-labelledby="lbl-code" aria-readonly="true">S1-4821</div>
+          <span class="helper">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 6.4 V10.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="4.1" r=".9" fill="currentColor"/></svg>
+            Ask your teacher for the code.
+          </span>
+        </div>
+
+        <div class="field">
+          <span class="flabel" id="lbl-nick">Nickname</span>
+          <div class="finput focus" role="textbox" aria-labelledby="lbl-nick" aria-readonly="true">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/>
+              <circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/>
+              <path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/>
+            </svg>
+            <span class="val">agent_sara</span><span class="cursor" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="flabel" id="lbl-team">Team <span class="opt">(optional)</span></span>
+          <div class="finput" role="textbox" aria-labelledby="lbl-team" aria-readonly="true"><span class="ph">____</span></div>
+          <span class="helper">Leave empty to play alone.</span>
+        </div>
+
+        <button class="btn run enter" type="button">ENTER ▶</button>
+      </div>
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    </section>
+
+    <div class="foot">No account. Your class sees only your nickname.</div>
+
+  </div>
+</main>
+</body>
+</html>

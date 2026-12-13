@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT — Scoreboard · Senior 1 · December</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050a07;
+    --panel:#08110b;
+    --panel-2:#0a1610;
+    --line:#1c3a29;
+    --line-soft:#13271b;
+    --green:#33ff99;
+    --green-mid:#63d99b;
+    --green-dim:#3f7a5c;
+    --green-faint:#2a5540;
+    --text:#c9f5dd;
+    --red:#d05252;
+    --red-dim:#8f3a3a;
+    --amber:#e8a33d;
+    --amber-bright:#ffc46b;
+    --amber-dim:#7a5a28;
+    --glow:0 0 10px rgba(51,255,153,.40);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;
+    font-size:16px;
+    overflow:hidden;
+  }
+  .crt{
+    position:fixed;inset:0;z-index:60;pointer-events:none;
+    background:
+      radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(0,0,0,.34) 100%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.20) 0 1px, transparent 1px 3px);
+    opacity:.6;
+  }
+  .app{height:100vh;display:grid;grid-template-rows:54px minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+
+  /* ── top bar ─────────────────────────────────────────── */
+  .topbar{
+    display:flex;align-items:center;gap:18px;
+    padding:0 18px;min-width:0;
+    background:linear-gradient(180deg,#0a1610,#071009);
+    border-bottom:1px solid var(--line);
+    box-shadow:0 1px 0 rgba(51,255,153,.05);
+  }
+  .logo{display:flex;align-items:center;gap:9px;color:var(--green);text-shadow:var(--glow)}
+  .logo svg{display:block}
+  .logo b{font-size:19px;font-weight:800;letter-spacing:.34em;margin-right:-.34em}
+  .task{font-size:16px;color:var(--green-mid);white-space:nowrap}
+  .task b{color:var(--text);font-weight:700}
+
+  .steps{display:flex;align-items:center;gap:10px;margin:0 auto}
+  .step{
+    display:flex;align-items:center;gap:7px;
+    font-size:13px;letter-spacing:.06em;white-space:nowrap;
+    color:var(--green-dim);
+  }
+  .step b{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:19px;height:19px;font-size:12px;font-weight:700;
+    border:1px solid var(--green-faint);border-radius:3px;
+    color:var(--green-dim);
+  }
+  .step .cnt{color:var(--green-faint);font-size:12px}
+  .step.active{color:var(--green);text-shadow:0 0 8px rgba(51,255,153,.35)}
+  .step.active b{background:var(--green);border-color:var(--green);color:#04120a;text-shadow:none;box-shadow:0 0 10px rgba(51,255,153,.45)}
+  .step.active .cnt{color:var(--green-mid)}
+  .step.done{color:var(--green-mid)}
+  .step.done b{border-color:var(--green-dim);color:var(--green)}
+  .step.done .cnt{color:var(--green-dim)}
+  .step.locked{cursor:not-allowed}
+  .step.locked svg{opacity:.75}
+  .sep{width:14px;height:1px;background:var(--line)}
+
+  .player{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--green-mid);white-space:nowrap}
+  .player svg{display:block}
+  .score{
+    font-size:16px;font-weight:700;color:var(--green);
+    border:1px solid var(--line);border-radius:4px;
+    padding:4px 12px;background:var(--panel);white-space:nowrap;
+  }
+  .score span{color:var(--green-dim);font-weight:400}
+  .score.time{font-size:20px;letter-spacing:.06em;padding:3px 12px;text-shadow:0 0 8px rgba(51,255,153,.35)}
+  .score.time span{font-size:12px;letter-spacing:.18em;margin-right:8px}
+  .live{display:flex;align-items:center;gap:8px;color:var(--green-mid);letter-spacing:.14em;font-size:14px;font-weight:700}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(51,255,153,.7);animation:pulse 2.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .clock{color:var(--green-dim);letter-spacing:.1em;font-size:12px}
+  .btn{
+    font-family:inherit;font-size:16px;font-weight:700;
+    padding:9px 20px;border-radius:4px;cursor:pointer;
+    border:1px solid var(--line);background:var(--panel);color:var(--green-mid);
+    transition:border-color .15s, color .15s, box-shadow .15s, background .15s;
+  }
+  .btn:hover{border-color:var(--green-dim);color:var(--green)}
+  .btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  .btn.icon{padding:4px 10px;font-size:15px;line-height:1.2}
+
+  /* ── stage ───────────────────────────────────────────── */
+  .stage{
+    display:grid;grid-template-columns:minmax(0,1fr) 424px;gap:14px;
+    padding:14px;min-height:0;
+  }
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    min-height:0;
+  }
+  .phead{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:8px 14px;
+    border-bottom:1px solid var(--line-soft);
+    font-size:12px;letter-spacing:.18em;color:var(--green-dim);
+    text-transform:uppercase;
+  }
+  .phead .r{letter-spacing:.08em;text-transform:none}
+  .corner{position:absolute;width:14px;height:14px;pointer-events:none}
+  .corner.tl{top:8px;left:8px;border-top:2px solid var(--green-dim);border-left:2px solid var(--green-dim)}
+  .corner.tr{top:8px;right:8px;border-top:2px solid var(--green-dim);border-right:2px solid var(--green-dim)}
+  .corner.bl{bottom:8px;left:8px;border-bottom:2px solid var(--green-dim);border-left:2px solid var(--green-dim)}
+  .corner.br{bottom:8px;right:8px;border-bottom:2px solid var(--green-dim);border-right:2px solid var(--green-dim)}
+
+  /* ── ranking board ───────────────────────────────────── */
+  .board{flex:1;display:flex;flex-direction:column;min-height:0;position:relative;overflow:hidden}
+  .board .phead{background:var(--panel-2)}
+  .legend{display:flex;align-items:center;gap:14px;font-size:12px;letter-spacing:.08em;color:var(--green-dim);text-transform:none}
+  .legend i{font-style:normal;font-weight:700}
+  .legend .d{color:var(--green)}
+  .legend .a{color:var(--green-mid)}
+  .legend .l{color:var(--green-faint)}
+
+  .trow{
+    display:grid;
+    grid-template-columns:70px minmax(0,1fr) 252px 92px 86px 110px;
+    align-items:center;gap:0;
+    padding:0 18px;
+  }
+  .thead{
+    flex:0 0 auto;
+    padding-top:9px;padding-bottom:9px;
+    border-bottom:1px solid var(--line);
+    font-size:12px;letter-spacing:.18em;color:var(--green-dim);text-transform:uppercase;
+  }
+  .thead .num{text-align:right}
+  .striphead{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:11px;letter-spacing:.1em}
+  .striphead span b{color:var(--green-faint);font-weight:700;margin-right:3px}
+
+  .rows{flex:1;display:flex;flex-direction:column;min-height:0}
+  .row{
+    flex:1;min-height:48px;
+    border-bottom:1px solid var(--line-soft);
+    transition:background .15s;
+  }
+  .row:last-child{border-bottom:none}
+  .row:hover{background:rgba(51,255,153,.03)}
+  .row.lead{background:linear-gradient(90deg, rgba(51,255,153,.075), rgba(51,255,153,.02) 70%)}
+  .row.lead:hover{background:linear-gradient(90deg, rgba(51,255,153,.10), rgba(51,255,153,.03) 70%)}
+  .row.r1{box-shadow:inset 3px 0 0 var(--green)}
+  .row.r2,.row.r3{box-shadow:inset 3px 0 0 var(--green-dim)}
+
+  .rank{display:flex;align-items:center}
+  .rank b{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:44px;padding:3px 6px;
+    font-size:15px;font-weight:800;letter-spacing:.02em;
+    border:1px solid var(--green-faint);border-radius:3px;
+    color:var(--green-dim);
+  }
+  .lead .rank b{background:var(--green);border-color:var(--green);color:#04120a;box-shadow:0 0 12px rgba(51,255,153,.45)}
+  .r2 .rank b,.r3 .rank b{background:rgba(51,255,153,.16);border-color:var(--green-dim);color:var(--green);box-shadow:none}
+
+  .who{display:flex;align-items:center;gap:10px;min-width:0}
+  .who svg{display:block;flex:0 0 auto}
+  .who .nm{font-size:17px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lead .who .nm{color:#eafff4;text-shadow:0 0 10px rgba(51,255,153,.25)}
+  .chip{
+    flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:.14em;
+    padding:2px 7px;border-radius:3px;white-space:nowrap;
+  }
+  .chip.first{color:#04120a;background:var(--green);box-shadow:0 0 10px rgba(51,255,153,.4)}
+  .chip.alarm{color:var(--amber-bright);border:1px solid rgba(232,163,61,.55);background:rgba(232,163,61,.10);animation:alarmPulse 1.4s ease-in-out infinite}
+  @keyframes alarmPulse{0%,100%{opacity:1}50%{opacity:.6}}
+
+  /* task progress strip: 4 cells, one per task */
+  .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .cell{
+    display:flex;align-items:center;justify-content:center;
+    height:38px;border-radius:4px;
+    font-size:19px;font-weight:800;line-height:1;
+    border:1px solid var(--line-soft);
+    color:var(--green-faint);background:rgba(5,10,7,.5);
+  }
+  .cell.done{
+    border-color:var(--green-dim);color:var(--green);
+    background:rgba(51,255,153,.08);
+  }
+  .cell.act{
+    border-color:var(--green);color:var(--green);
+    background:rgba(51,255,153,.12);
+    box-shadow:0 0 10px rgba(51,255,153,.25), inset 0 0 10px rgba(51,255,153,.06);
+    animation:cellPulse 2.4s ease-in-out infinite;
+  }
+  @keyframes cellPulse{0%,100%{box-shadow:0 0 10px rgba(51,255,153,.25), inset 0 0 10px rgba(51,255,153,.06)}50%{box-shadow:0 0 16px rgba(51,255,153,.45), inset 0 0 12px rgba(51,255,153,.10)}}
+  .cell.hot{
+    border-color:var(--amber);color:var(--amber-bright);
+    background:rgba(232,163,61,.10);
+    box-shadow:0 0 10px rgba(232,163,61,.3);
+    animation:alarmPulse 1.4s ease-in-out infinite;
+  }
+
+  .stars{font-size:17px;font-weight:700;color:var(--green-mid);text-align:right;white-space:nowrap}
+  .stars i{font-style:normal;color:var(--green);margin-left:4px}
+  .lead .stars{color:var(--text)}
+  .tries{font-size:17px;color:var(--green-mid);text-align:right}
+  .tries.hot{color:var(--amber-bright);font-weight:700}
+  .pts{font-size:22px;font-weight:800;color:var(--green-mid);text-align:right;letter-spacing:.02em}
+  .lead .pts{color:var(--green);text-shadow:0 0 12px rgba(51,255,153,.45)}
+  .r1 .pts{font-size:24px}
+
+  .mfoot{
+    flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:9px 16px;border-top:1px solid var(--line-soft);
+    background:var(--panel-2);
+    font-size:12.5px;letter-spacing:.12em;color:var(--green-dim);
+  }
+
+  /* ── live feed ───────────────────────────────────────── */
+  .feed{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .feed .phead{background:var(--panel-2)}
+  .feed .body{flex:1;display:flex;flex-direction:column;min-height:0;padding:4px 0 0;overflow:hidden}
+  .ev{
+    display:grid;grid-template-columns:50px minmax(0,1fr);gap:10px;
+    padding:7px 14px;
+    border-bottom:1px solid var(--line-soft);
+    font-size:16px;line-height:1.4;
+  }
+  .ev .tm{color:var(--green-faint);font-size:15px;padding-top:1px}
+  .ev .tx{color:var(--text);min-width:0}
+  .ev .nm{color:var(--green-mid);font-weight:700}
+  .ev .tk{color:var(--green);font-weight:700}
+  .ev .st{color:var(--green);letter-spacing:.06em}
+  .ev .bad{color:var(--red);font-weight:700}
+  .ev .fst{color:var(--green);font-weight:800}
+  .ev.new{background:linear-gradient(90deg, rgba(51,255,153,.07), rgba(51,255,153,0) 80%);box-shadow:inset 2px 0 0 var(--green)}
+  .ev.warn{background:linear-gradient(90deg, rgba(232,163,61,.07), rgba(232,163,61,0) 80%);box-shadow:inset 2px 0 0 var(--amber-dim)}
+  .feed .tail{
+    margin-top:auto;display:flex;align-items:center;gap:8px;
+    padding:8px 14px;border-top:1px solid var(--line-soft);
+    background:var(--panel-2);
+    font-size:13px;letter-spacing:.1em;color:var(--green-dim);
+  }
+  .cursor{
+    display:inline-block;width:8px;height:14px;
+    background:var(--green);vertical-align:text-bottom;
+    box-shadow:0 0 8px rgba(51,255,153,.5);
+    animation:blink 1.15s steps(1) infinite;
+  }
+  @keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+
+  /* ── task records ────────────────────────────────────── */
+  .records{flex:0 0 auto}
+  .rec{
+    display:grid;grid-template-columns:118px minmax(0,1fr) auto;gap:10px;align-items:baseline;
+    padding:9px 14px;border-bottom:1px solid var(--line-soft);
+  }
+  .rec:last-child{border-bottom:none}
+  .rec .tk{font-size:12px;letter-spacing:.12em;color:var(--green-dim)}
+  .rec .tk b{display:block;font-size:10px;letter-spacing:.08em;color:var(--green-faint);font-weight:400;margin-top:2px}
+  .rec .nm{font-size:16px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rec .val{font-size:16px;font-weight:800;color:var(--green);white-space:nowrap;text-shadow:0 0 8px rgba(51,255,153,.3)}
+  .rec.none .nm,.rec.none .val{color:var(--green-faint);font-weight:400;text-shadow:none}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+    .cursor{opacity:1}
+  }
+</style>
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+<div class="app">
+
+  <!-- ══ TOP BAR ══ -->
+  <header class="topbar">
+    <div class="logo" aria-label="VAULT">
+      <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2.5" y="7" width="11" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <circle cx="8" cy="10.7" r="1.3" fill="currentColor"/>
+      </svg>
+      <b>VAULT</b>
+    </div>
+    <div class="task"><b>SENIOR 1</b> · DECEMBER</div>
+
+    <nav class="steps" aria-label="Task progress across the class">
+      <span class="step done"><b>✓</b> Door <span class="cnt">11/14</span></span>
+      <span class="sep"></span>
+      <span class="step active"><b>2</b> Laser <span class="cnt">6/14</span></span>
+      <span class="sep"></span>
+      <span class="step"><b>3</b> Lift <span class="cnt">3/14</span></span>
+      <span class="sep"></span>
+      <span class="step locked"><b>4</b>
+        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        Safe <span class="cnt">0/14</span></span>
+    </nav>
+
+    <div class="live"><span class="dot"></span> LIVE</div>
+    <div class="score time"><span>LEFT</span>01:12:40</div>
+    <div class="player">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/>
+        <circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/>
+        <path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/>
+      </svg>
+      14 agents
+    </div>
+    <button class="btn icon" type="button" aria-label="Fullscreen">⛶</button>
+  </header>
+
+  <!-- ══ STAGE ══ -->
+  <main class="stage">
+
+    <!-- ── LEFT: ranking ── -->
+    <section class="panel board" aria-label="Ranking">
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+
+      <div class="phead">
+        <span>RANKING · CLASS EVENT</span>
+        <span class="legend"><span><i class="d">✓</i> done</span><span><i class="a">▸</i> active</span><span><i class="l">·</i> locked</span></span>
+      </div>
+
+      <div class="trow thead" aria-hidden="true">
+        <span>Rank</span>
+        <span>Agent / Team</span>
+        <span class="striphead">
+          <span><b>1</b>DOOR</span>
+          <span><b>2</b>LASER</span>
+          <span><b>3</b>LIFT</span>
+          <span><b>4</b>SAFE</span>
+        </span>
+        <span class="num">Stars</span>
+        <span class="num">Tries</span>
+        <span class="num">Points</span>
+      </div>
+
+      <div class="rows">
+
+        <div class="trow row lead r1">
+          <span class="rank"><b>[1]</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">omar_x</span><span class="chip first">FIRST</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel done, elevator done, safe active">
+            <span class="cell done">✓</span><span class="cell done">✓</span><span class="cell done">✓</span><span class="cell act">▸</span>
+          </span>
+          <span class="stars">9<i>★</i></span>
+          <span class="tries">27</span>
+          <span class="pts">550</span>
+        </div>
+
+        <div class="trow row lead r2">
+          <span class="rank"><b>[2]</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="6.4" cy="7" r="2.2" fill="#63d99b"/><circle cx="11.6" cy="7" r="2.2" fill="#63d99b"/><path d="M2.8 14.2a3.8 3.8 0 0 1 7.2 0 M8.6 14.2a3.8 3.8 0 0 1 6.6-2.2" fill="#63d99b"/></svg>
+            <span class="nm">Team Atlas</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel done, elevator done, safe active">
+            <span class="cell done">✓</span><span class="cell done">✓</span><span class="cell done">✓</span><span class="cell act">▸</span>
+          </span>
+          <span class="stars">8<i>★</i></span>
+          <span class="tries">34</span>
+          <span class="pts">450</span>
+        </div>
+
+        <div class="trow row lead r3">
+          <span class="rank"><b>[3]</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">agent_sara</span><span class="chip first">FIRST</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel done, elevator active, safe locked">
+            <span class="cell done">✓</span><span class="cell done">✓</span><span class="cell act">▸</span><span class="cell">·</span>
+          </span>
+          <span class="stars">6<i>★</i></span>
+          <span class="tries">12</span>
+          <span class="pts">350</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>4</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">nova_9</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel done, elevator active, safe locked">
+            <span class="cell done">✓</span><span class="cell done">✓</span><span class="cell act">▸</span><span class="cell">·</span>
+          </span>
+          <span class="stars">5<i>★</i></span>
+          <span class="tries">26</span>
+          <span class="pts">255</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>5</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">pixel_yassine</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel active, elevator locked, safe locked">
+            <span class="cell done">✓</span><span class="cell act">▸</span><span class="cell">·</span><span class="cell">·</span>
+          </span>
+          <span class="stars">3<i>★</i></span>
+          <span class="tries">9</span>
+          <span class="pts">120</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>6</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="6.4" cy="7" r="2.2" fill="#63d99b"/><circle cx="11.6" cy="7" r="2.2" fill="#63d99b"/><path d="M2.8 14.2a3.8 3.8 0 0 1 7.2 0 M8.6 14.2a3.8 3.8 0 0 1 6.6-2.2" fill="#63d99b"/></svg>
+            <span class="nm">Byte Club</span><span class="chip alarm">ALARM</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel active with alarm, elevator locked, safe locked">
+            <span class="cell done">✓</span><span class="cell hot">▸</span><span class="cell">·</span><span class="cell">·</span>
+          </span>
+          <span class="stars">2<i>★</i></span>
+          <span class="tries hot">130</span>
+          <span class="pts">90</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>7</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="6.4" cy="7" r="2.2" fill="#63d99b"/><circle cx="11.6" cy="7" r="2.2" fill="#63d99b"/><path d="M2.8 14.2a3.8 3.8 0 0 1 7.2 0 M8.6 14.2a3.8 3.8 0 0 1 6.6-2.2" fill="#63d99b"/></svg>
+            <span class="nm">Team Null</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door done, laser panel active, elevator locked, safe locked">
+            <span class="cell done">✓</span><span class="cell act">▸</span><span class="cell">·</span><span class="cell">·</span>
+          </span>
+          <span class="stars">1<i>★</i></span>
+          <span class="tries">21</span>
+          <span class="pts">60</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>8</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">ghost_amine</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door active, laser panel locked, elevator locked, safe locked">
+            <span class="cell act">▸</span><span class="cell">·</span><span class="cell">·</span><span class="cell">·</span>
+          </span>
+          <span class="stars">0<i>★</i></span>
+          <span class="tries">4</span>
+          <span class="pts">0</span>
+        </div>
+
+        <div class="trow row">
+          <span class="rank"><b>9</b></span>
+          <span class="who">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#3f7a5c" stroke-width="1.4"/><circle cx="9" cy="6.8" r="2.6" fill="#63d99b"/><path d="M4.2 14.4a5.2 5.2 0 0 1 9.6 0" fill="#63d99b"/></svg>
+            <span class="nm">zineb.py</span>
+          </span>
+          <span class="strip" role="img" aria-label="Front door active, laser panel locked, elevator locked, safe locked">
+            <span class="cell act">▸</span><span class="cell">·</span><span class="cell">·</span><span class="cell">·</span>
+          </span>
+          <span class="stars">0<i>★</i></span>
+          <span class="tries">12</span>
+          <span class="pts">0</span>
+        </div>
+
+      </div>
+
+      <div class="mfoot">
+        <span>SORTED BY POINTS · STARS BREAK TIES</span>
+        <span>TOP 9 OF 14 AGENTS · UPDATES LIVE</span>
+      </div>
+    </section>
+
+    <!-- ── RIGHT: feed + records ── -->
+    <section class="col" aria-label="Live feed and records">
+
+      <div class="panel feed">
+        <div class="phead">
+          <span class="live"><span class="dot"></span> LIVE FEED</span>
+          <span class="clock">14:32:07</span>
+        </div>
+        <div class="body">
+          <div class="ev new">
+            <span class="tm">14:32</span>
+            <span class="tx"><span class="nm">agent_sara</span> opened <span class="tk">LASER PANEL</span> <span class="st">★★★</span></span>
+          </div>
+          <div class="ev warn">
+            <span class="tm">14:31</span>
+            <span class="tx"><span class="nm">Byte Club</span> set off the <span class="bad">ALARM</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:30</span>
+            <span class="tx"><span class="nm">Team Atlas</span> opened <span class="tk">ELEVATOR</span> <span class="st">★★</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:29</span>
+            <span class="tx"><span class="nm">omar_x</span> <span class="fst">FIRST</span> to open <span class="tk">ELEVATOR</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:24</span>
+            <span class="tx"><span class="nm">nova_9</span> opened <span class="tk">LASER PANEL</span> <span class="st">★★</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:21</span>
+            <span class="tx"><span class="nm">Team Atlas</span> opened <span class="tk">LASER PANEL</span> <span class="st">★★★</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:18</span>
+            <span class="tx"><span class="nm">agent_sara</span> <span class="fst">FIRST</span> to open <span class="tk">FRONT DOOR</span></span>
+          </div>
+          <div class="ev">
+            <span class="tm">14:15</span>
+            <span class="tx"><span class="nm">ghost_amine</span> started <span class="tk">FRONT DOOR</span></span>
+          </div>
+          <div class="tail">▸ listening for events<span class="cursor" aria-hidden="true"></span></div>
+        </div>
+      </div>
+
+      <div class="panel records">
+        <div class="phead"><span>TASK RECORDS</span><span class="r">best so far</span></div>
+        <div class="rec">
+          <span class="tk">FRONT DOOR<b>FEWEST TRIES</b></span>
+          <span class="nm">agent_sara</span>
+          <span class="val">4 tries</span>
+        </div>
+        <div class="rec">
+          <span class="tk">LASER PANEL<b>FASTEST CRACK</b></span>
+          <span class="nm">Team Atlas</span>
+          <span class="val">02:41</span>
+        </div>
+        <div class="rec">
+          <span class="tk">ELEVATOR<b>FEWEST TRIES</b></span>
+          <span class="nm">omar_x</span>
+          <span class="val">18 tries</span>
+        </div>
+        <div class="rec none">
+          <span class="tk">SAFE<b>FASTEST CRACK</b></span>
+          <span class="nm">no crack yet</span>
+          <span class="val">—</span>
+        </div>
+      </div>
+
+    </section>
+  </main>
+</div>
+</body>
+</html>
