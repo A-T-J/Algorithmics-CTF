@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VAULT · Task 1 — The front door</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#131318;
+    --panel:#1e1e24;
+    --panel-2:#23232b;
+    --panel-3:#191920;
+    --line:#2e2e38;
+    --text:#e8e8ef;
+    --muted:#9a9aa8;
+    --faint:#6b6b78;
+    --accent:#58a6ff;
+    --accent-soft:rgba(88,166,255,.14);
+    --ok:#3fb950;
+    --bad:#f85149;
+    --c-comment:#8b949e;
+    --c-str:#a5d6ff;
+    --c-fn:#d2a8ff;
+    --sans:'Inter',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    font-size:16px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{height:100vh;display:grid;grid-template-rows:56px 1fr}
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display:flex;align-items:center;gap:20px;
+    padding:0 20px;
+    background:var(--panel-3);
+    border-bottom:1px solid var(--line);
+  }
+  .logo{display:flex;align-items:center;gap:9px;flex:none}
+  .logo svg{display:block}
+  .logo-name{font-weight:800;font-size:18px;letter-spacing:3.5px;color:var(--text)}
+  .logo-name b{color:var(--accent);font-weight:800}
+  .top-divider{width:1px;height:24px;background:var(--line);flex:none}
+  .task-label{font-size:14px;color:var(--muted);flex:none}
+  .task-label strong{color:var(--text);font-weight:600}
+
+  .tracker{display:flex;align-items:center;gap:8px;margin-left:6px}
+  .step{display:flex;align-items:center;gap:7px}
+  .step-dot{
+    width:22px;height:22px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;flex:none;
+    border:1px solid var(--line);color:var(--faint);background:var(--panel);
+  }
+  .step.active .step-dot{background:var(--accent);border-color:var(--accent);color:#0b1220}
+  .step-name{font-size:13px;font-weight:500;color:var(--faint);white-space:nowrap}
+  .step.active .step-name{color:var(--text);font-weight:600}
+  .step-bar{width:22px;height:2px;background:var(--line);border-radius:1px;flex:none}
+  .step-bar.done{background:var(--accent);opacity:.55}
+
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+  .player{display:flex;align-items:center;gap:8px}
+  .avatar{
+    width:26px;height:26px;border-radius:50%;
+    background:var(--accent-soft);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;border:1px solid rgba(88,166,255,.35);
+  }
+  .player-name{font-family:var(--mono);font-size:14px;color:var(--text)}
+  .score{
+    font-family:var(--mono);font-size:14px;font-weight:700;
+    color:var(--accent);background:var(--accent-soft);
+    border:1px solid rgba(88,166,255,.35);
+    padding:4px 12px;border-radius:999px;white-space:nowrap;
+  }
+
+  /* ---------- Main split ---------- */
+  main{
+    display:grid;grid-template-columns:45fr 55fr;
+    gap:16px;padding:16px;min-height:0;
+  }
+  .left{display:flex;flex-direction:column;gap:12px;min-height:0}
+
+  .brief{flex:none}
+  .brief-tag{
+    font-size:11px;font-weight:700;letter-spacing:2px;
+    color:var(--accent);margin-bottom:5px;
+  }
+  .brief p{font-size:16px;line-height:1.45;color:var(--text)}
+
+  /* ---------- Editor ---------- */
+  .editor{
+    flex:1;min-height:0;display:flex;flex-direction:column;
+    background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;
+    overflow:hidden;
+    box-shadow:0 8px 24px rgba(0,0,0,.28);
+  }
+  .tabbar{
+    height:38px;flex:none;display:flex;align-items:stretch;
+    background:var(--panel-3);border-bottom:1px solid var(--line);
+  }
+  .tab{
+    display:flex;align-items:center;gap:8px;
+    padding:0 16px;font-family:var(--mono);font-size:13px;
+    color:var(--text);background:var(--panel);
+    border-top:2px solid var(--accent);
+    border-right:1px solid var(--line);
+  }
+  .tab .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .tabbar-meta{
+    margin-left:auto;display:flex;align-items:center;
+    padding:0 14px;font-size:11px;letter-spacing:1.5px;
+    color:var(--faint);font-weight:600;
+  }
+  .code{
+    flex:1;min-height:0;overflow:hidden;
+    padding:14px 0;font-family:var(--mono);
+    font-size:15px;line-height:26px;
+  }
+  .ln{display:flex;white-space:pre}
+  .ln .no{
+    width:48px;flex:none;text-align:right;padding-right:16px;
+    color:#4d4d5c;user-select:none;
+  }
+  .ln .tx{color:var(--text)}
+  .ln.current{background:rgba(88,166,255,.06)}
+  .cm{color:var(--c-comment)}
+  .st{color:var(--c-str)}
+  .fn{color:var(--c-fn)}
+  .op{color:#9a9aa8}
+
+  /* ---------- Buttons ---------- */
+  .actions{display:flex;gap:10px;flex:none}
+  .btn{
+    font-family:var(--sans);font-size:15px;font-weight:600;
+    padding:10px 20px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);
+    transition:border-color .15s,background .15s,transform .1s;
+  }
+  .btn:hover{border-color:#44445a;background:#282832}
+  .btn:active{transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn.primary{
+    background:var(--accent);border-color:var(--accent);color:#0b1220;
+    box-shadow:0 4px 16px rgba(88,166,255,.28);
+  }
+  .btn.primary:hover{background:#6db4ff;border-color:#6db4ff}
+
+  /* ---------- Console ---------- */
+  .console{
+    flex:none;background:#16161c;
+    border:1px solid var(--line);border-radius:12px;
+    padding:12px 16px 14px;
+  }
+  .console-head{
+    font-size:11px;font-weight:700;letter-spacing:2px;
+    color:var(--faint);margin-bottom:8px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .console-head::before{
+    content:"";width:7px;height:7px;border-radius:50%;
+    background:var(--ok);box-shadow:0 0 8px rgba(63,185,80,.6);
+  }
+  .console-line{font-family:var(--mono);font-size:15px;line-height:25px;color:var(--text)}
+  .console-line .prompt{color:var(--accent)}
+  .t-true{color:var(--ok)}
+  .t-false{color:#8b949e}
+  .console-summary{color:var(--accent);font-weight:700}
+
+  /* ---------- Scene ---------- */
+  .scene{
+    position:relative;min-height:0;
+    background:#191921;
+    border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 8px 24px rgba(0,0,0,.28);
+  }
+  .scene > svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  .lock-display{
+    position:absolute;top:22px;left:57%;
+    transform:translateX(-50%);
+    background:rgba(24,24,31,.94);
+    border:1px solid rgba(88,166,255,.45);
+    border-radius:16px;
+    padding:14px 18px 12px;
+    box-shadow:0 12px 40px rgba(0,0,0,.5),0 0 44px rgba(88,166,255,.14);
+    animation:float 6s ease-in-out infinite;
+  }
+  @keyframes float{
+    0%,100%{transform:translate(-50%,0)}
+    50%{transform:translate(-50%,-6px)}
+  }
+  .lock-display::after{
+    content:"";position:absolute;left:50%;bottom:-7px;
+    width:12px;height:12px;transform:translateX(-50%) rotate(45deg);
+    background:rgba(24,24,31,.94);
+    border-right:1px solid rgba(88,166,255,.45);
+    border-bottom:1px solid rgba(88,166,255,.45);
+  }
+  .ld-head{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:10px;gap:24px;
+  }
+  .ld-title{font-size:11px;font-weight:700;letter-spacing:2.5px;color:var(--muted)}
+  .ld-live{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:1px;color:var(--accent)}
+  .ld-live::before{
+    content:"";width:6px;height:6px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 8px var(--accent);
+    animation:pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .slots{display:flex;gap:10px}
+  .slot{
+    width:60px;padding:7px 0 8px;text-align:center;
+    background:#14141a;border-radius:10px;
+    border:1px solid var(--line);
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+  }
+  .slot .pos{font-size:10px;font-weight:600;color:var(--faint);letter-spacing:1px}
+  .slot .ch{font-family:var(--mono);font-size:30px;font-weight:700;line-height:1.1;color:var(--text)}
+  .slot .mark{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .slot.ok{border-color:rgba(63,185,80,.55);background:rgba(63,185,80,.07)}
+  .slot.ok .mark{background:rgba(63,185,80,.18)}
+  .slot.bad{border-color:rgba(248,81,73,.45);background:rgba(248,81,73,.05)}
+  .slot.bad .mark{background:rgba(248,81,73,.16)}
+  .ld-foot{margin-top:10px;text-align:center;font-size:14px;font-weight:600;color:var(--accent)}
+
+  .chip{
+    position:absolute;display:flex;align-items:center;gap:8px;
+    background:rgba(24,24,31,.9);border:1px solid var(--line);
+    border-radius:999px;padding:7px 14px;
+    font-family:var(--mono);font-size:13px;color:var(--muted);
+  }
+  .tries{left:16px;bottom:16px}
+  .tries b{color:var(--text);font-weight:700}
+  .next-hint{right:16px;bottom:16px;color:var(--faint)}
+  .next-hint svg{opacity:.7}
+
+  @media (prefers-reduced-motion: reduce){
+    .lock-display{animation:none}
+    .ld-live::before{animation:none}
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ======= TOP BAR ======= -->
+  <header class="topbar">
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" stroke="#58a6ff" stroke-width="2"/>
+        <circle cx="12" cy="12" r="4" stroke="#58a6ff" stroke-width="2"/>
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#58a6ff" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="logo-name">VA<b>U</b>LT</span>
+    </div>
+    <div class="top-divider"></div>
+    <div class="task-label"><strong>Task 1 of 4</strong> · The front door</div>
+
+    <nav class="tracker" aria-label="Progress">
+      <div class="step active">
+        <span class="step-dot">1</span><span class="step-name">Front door</span>
+      </div>
+      <div class="step-bar done"></div>
+      <div class="step">
+        <span class="step-dot">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" stroke-width="1.4"/></svg>
+        </span><span class="step-name">Laser panel</span>
+      </div>
+      <div class="step-bar"></div>
+      <div class="step">
+        <span class="step-dot">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" stroke-width="1.4"/></svg>
+        </span><span class="step-name">Elevator</span>
+      </div>
+      <div class="step-bar"></div>
+      <div class="step">
+        <span class="step-dot">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" stroke-width="1.4"/></svg>
+        </span><span class="step-name">Safe</span>
+      </div>
+    </nav>
+
+    <div class="top-right">
+      <div class="player">
+        <span class="avatar">S</span>
+        <span class="player-name">agent_sara</span>
+      </div>
+      <span class="score">0 pts</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======= LEFT: CODE ======= -->
+    <section class="left">
+      <div class="brief">
+        <div class="brief-tag">TASK 1 · THE FRONT DOOR</div>
+        <p>The agent is at the front door. The keypad tells you which places are right. Find the 6-character code.</p>
+      </div>
+
+      <div class="editor">
+        <div class="tabbar">
+          <div class="tab"><span class="dot"></span>task1.py</div>
+          <div class="tabbar-meta">PYTHON</div>
+        </div>
+        <div class="code" aria-label="Code editor">
+          <div class="ln"><span class="no">1</span><span class="tx cm"># Task 1 - The front door</span></div>
+          <div class="ln"><span class="no">2</span><span class="tx cm"># Try a code. The keypad shows which places are right.</span></div>
+          <div class="ln"><span class="no">3</span><span class="tx"> </span></div>
+          <div class="ln current"><span class="no">4</span><span class="tx">guess <span class="op">=</span> <span class="st">"A7#Q2!"</span></span></div>
+          <div class="ln"><span class="no">5</span><span class="tx">result <span class="op">=</span> vault.<span class="fn">check</span>(guess)</span></div>
+          <div class="ln"><span class="no">6</span><span class="tx"><span class="fn">print</span>(result)</span></div>
+          <div class="ln"><span class="no">7</span><span class="tx"> </span></div>
+          <div class="ln"><span class="no">8</span><span class="tx cm"># Your turn: use a loop to try every character.</span></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary">▶ Run</button>
+        <button class="btn">Reset</button>
+        <button class="btn">Hint</button>
+      </div>
+
+      <div class="console">
+        <div class="console-head">OUTPUT</div>
+        <div class="console-line"><span class="prompt">&gt;&gt;&gt;</span> [<span class="t-true">True</span>, <span class="t-true">True</span>, <span class="t-false">False</span>, <span class="t-false">False</span>, <span class="t-true">True</span>, <span class="t-false">False</span>]</div>
+        <div class="console-line"><span class="prompt">&gt;&gt;&gt;</span> <span class="console-summary">3 of 6 right</span></div>
+      </div>
+    </section>
+
+    <!-- ======= RIGHT: SCENE ======= -->
+    <section class="scene" aria-label="Game preview">
+      <svg viewBox="0 0 760 620" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <radialGradient id="vig" cx="50%" cy="42%" r="75%">
+            <stop offset="55%" stop-color="#000" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#000" stop-opacity=".42"/>
+          </radialGradient>
+          <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#20202a"/>
+            <stop offset="1" stop-color="#15151c"/>
+          </linearGradient>
+        </defs>
+
+        <!-- ceiling -->
+        <polygon points="0,0 760,0 560,140 250,140" fill="#1c1c25"/>
+        <!-- walls -->
+        <polygon points="0,0 250,140 250,430 0,620" fill="#23232e"/>
+        <polygon points="760,0 560,140 560,430 760,620" fill="#20202b"/>
+        <rect x="250" y="140" width="310" height="290" fill="#272734"/>
+        <!-- floor -->
+        <polygon points="0,620 250,430 560,430 760,620" fill="url(#floorG)"/>
+        <!-- floor seams -->
+        <path d="M120,620 L305,430 M380,620 L405,430 M640,620 L505,430" stroke="#2a2a36" stroke-width="2" fill="none"/>
+        <path d="M62,540 L698,540 M155,478 L605,478" stroke="#262632" stroke-width="2" fill="none"/>
+
+        <!-- ceiling light strips -->
+        <polygon points="298,0 336,0 388,140 376,140" fill="#34344a"/>
+        <polygon points="424,0 462,0 384,140 372,140" fill="#34344a" opacity=".0"/>
+        <polygon points="430,0 468,0 396,140 384,140" fill="#34344a"/>
+        <ellipse cx="382" cy="146" rx="70" ry="12" fill="#58a6ff" opacity=".08"/>
+        <polygon points="376,140 388,140 470,430 300,430" fill="#58a6ff" opacity=".03"/>
+
+        <!-- wall panel lines -->
+        <path d="M250,240 L560,240 M250,360 L560,360" stroke="#2e2e3c" stroke-width="2"/>
+        <path d="M40,120 L210,205 M40,300 L210,330" stroke="#2b2b37" stroke-width="2"/>
+        <path d="M720,120 L590,205 M720,300 L590,330" stroke="#292935" stroke-width="2"/>
+
+        <!-- faint laser corridor (left wall opening) -->
+        <polygon points="70,215 215,262 215,398 70,455" fill="#101017"/>
+        <polygon points="70,215 215,262 215,270 70,224" fill="#1a1a24"/>
+        <g stroke="#58a6ff" stroke-width="2" opacity=".28">
+          <line x1="74" y1="280" x2="212" y2="300"/>
+          <line x1="74" y1="330" x2="212" y2="336"/>
+          <line x1="74" y1="382" x2="212" y2="372"/>
+        </g>
+        <ellipse cx="140" cy="462" rx="70" ry="10" fill="#58a6ff" opacity=".05"/>
+
+        <!-- door frame + steel door -->
+        <rect x="372" y="172" width="136" height="258" rx="4" fill="#4a4a58"/>
+        <rect x="380" y="180" width="120" height="250" rx="3" fill="#3c3c49"/>
+        <path d="M404,188 L404,422 M470,188 L470,422" stroke="#464654" stroke-width="2"/>
+        <rect x="388" y="298" width="26" height="7" rx="3.5" fill="#5c5c6e"/>
+        <circle cx="492" cy="200" r="3.5" fill="#58a6ff" opacity=".9"/>
+        <!-- room plate -->
+        <rect x="414" y="150" width="52" height="20" rx="5" fill="#1c1c26" stroke="#3a3a4a"/>
+        <text x="440" y="164" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#58a6ff">01</text>
+        <!-- door light spill on floor -->
+        <ellipse cx="440" cy="440" rx="80" ry="12" fill="#58a6ff" opacity=".05"/>
+
+        <!-- keypad -->
+        <rect x="514" y="268" width="38" height="58" rx="5" fill="#2c2c38" stroke="#44445a" stroke-width="1.5"/>
+        <rect x="520" y="274" width="26" height="10" rx="2" fill="#58a6ff" opacity=".75"/>
+        <g fill="#8888a0">
+          <circle cx="523" cy="294" r="2.4"/><circle cx="533" cy="294" r="2.4"/><circle cx="543" cy="294" r="2.4"/>
+          <circle cx="523" cy="304" r="2.4"/><circle cx="533" cy="304" r="2.4"/><circle cx="543" cy="304" r="2.4"/>
+          <circle cx="523" cy="314" r="2.4"/><circle cx="533" cy="314" r="2.4"/><circle cx="543" cy="314" r="2.4"/>
+        </g>
+
+        <!-- ======= agent (original character) ======= -->
+        <g transform="translate(305,0)">
+          <ellipse cx="2" cy="502" rx="36" ry="8" fill="#000" opacity=".35"/>
+          <!-- legs -->
+          <rect x="-14" y="428" width="11" height="64" rx="4" fill="#26262e"/>
+          <rect x="3" y="428" width="11" height="64" rx="4" fill="#26262e"/>
+          <rect x="-17" y="488" width="16" height="9" rx="3.5" fill="#17171d"/>
+          <rect x="2" y="488" width="16" height="9" rx="3.5" fill="#17171d"/>
+          <!-- left arm -->
+          <rect x="-31" y="342" width="10" height="64" rx="5" fill="#2e2e38"/>
+          <circle cx="-26" cy="408" r="5" fill="#e0ac69"/>
+          <!-- suit body -->
+          <path d="M-22,352 Q-22,336 -6,334 L6,334 Q22,336 22,352 L24,432 L-24,432 Z" fill="#34343f"/>
+          <path d="M22,352 L24,432" stroke="#58a6ff" stroke-width="1.5" opacity=".35"/>
+          <!-- shirt + tie -->
+          <path d="M-7,334 L7,334 L0,352 Z" fill="#d8d8e2"/>
+          <path d="M0,340 L3.5,347 L0,364 L-3.5,347 Z" fill="#58a6ff"/>
+          <!-- right arm reaching toward keypad -->
+          <path d="M20,342 Q34,346 37,362 L42,380" stroke="#2e2e38" stroke-width="10" stroke-linecap="round" fill="none"/>
+          <circle cx="43" cy="383" r="5.5" fill="#e0ac69"/>
+          <!-- head -->
+          <circle cx="0" cy="310" r="20" fill="#e0ac69"/>
+          <path d="M-20,310 Q-22,286 0,286 Q22,286 20,310 L16,310 Q16,296 0,296 Q-16,296 -16,310 Z" fill="#23232b"/>
+          <circle cx="-3" cy="311" r="2.1" fill="#23232b"/>
+          <circle cx="10" cy="311" r="2.1" fill="#23232b"/>
+          <path d="M0,319 Q5,323 10,319" stroke="#23232b" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+          <!-- earpiece -->
+          <circle cx="-18" cy="312" r="3.6" fill="#58a6ff"/>
+          <path d="M-18,315 Q-14,323 -6,323" stroke="#58a6ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        </g>
+
+        <!-- vignette -->
+        <rect x="0" y="0" width="760" height="620" fill="url(#vig)"/>
+      </svg>
+
+      <!-- hero lock display -->
+      <div class="lock-display">
+        <div class="ld-head">
+          <span class="ld-title">LOCK DISPLAY</span>
+          <span class="ld-live">LIVE</span>
+        </div>
+        <div class="slots">
+          <div class="slot ok">
+            <span class="pos">1</span><span class="ch">A</span>
+            <span class="mark"><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5l3 3 6-7" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+          <div class="slot ok">
+            <span class="pos">2</span><span class="ch">7</span>
+            <span class="mark"><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5l3 3 6-7" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+          <div class="slot bad">
+            <span class="pos">3</span><span class="ch">#</span>
+            <span class="mark"><svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="#f85149" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+          </div>
+          <div class="slot bad">
+            <span class="pos">4</span><span class="ch">Q</span>
+            <span class="mark"><svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="#f85149" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+          </div>
+          <div class="slot ok">
+            <span class="pos">5</span><span class="ch">2</span>
+            <span class="mark"><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5l3 3 6-7" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+          <div class="slot bad">
+            <span class="pos">6</span><span class="ch">!</span>
+            <span class="mark"><svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="#f85149" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+          </div>
+        </div>
+        <div class="ld-foot">3 of 6 right</div>
+      </div>
+
+      <div class="chip tries">tries: <b>1</b></div>
+      <div class="chip next-hint">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" stroke-width="1.4"/></svg>
+        Next: laser corridor
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

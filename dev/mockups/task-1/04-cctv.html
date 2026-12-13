@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAULT · Task 1 · The front door</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0d0f;
+    --panel:#121417;
+    --panel-2:#0c0e11;
+    --line:#23262c;
+    --ink:#e8eaed;
+    --muted:#9aa1ab;
+    --dim:#6b7280;
+    --amber:#ffb020;
+    --amber-soft:#ffcf70;
+    --red:#ff4d4d;
+    --green:#4ade80;
+    --cam-bg:#141a15;
+    --cam-line:#222b24;
+    --cam-text:#d7e2d9;
+    --ok:#16a34a;
+    --ok-bg:#dcfce7;
+    --bad:#dc2626;
+    --bad-bg:#fee2e2;
+    --mono:"JetBrains Mono",monospace;
+    --cond:"Rajdhani",sans-serif;
+    --body:"Barlow",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--body);
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  ::selection{background:#ffb02055}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    height:56px;flex:0 0 56px;
+    background:#0d0f12;
+    border-bottom:1px solid #1f2329;
+    display:flex;align-items:center;gap:22px;
+    padding:0 20px;
+  }
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand svg{width:20px;height:20px;color:var(--amber)}
+  .logo{
+    font-family:var(--cond);font-weight:700;font-size:23px;
+    letter-spacing:5px;color:#f2f4f6;line-height:1;
+  }
+  .taskname{font-size:16px;font-weight:500;color:#b6bcc5;white-space:nowrap}
+  .taskname b{color:var(--ink);font-weight:600}
+  .taskname .sep{color:#4a5058;margin:0 4px}
+
+  .steps{display:flex;align-items:center;gap:8px;margin:0 auto}
+  .step{display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .step .bubble{
+    width:24px;height:24px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--cond);font-weight:700;font-size:13px;
+    background:#171a1e;border:1px solid #2a2e34;color:#6b7280;
+  }
+  .step .bubble svg{width:11px;height:11px}
+  .step .sname{font-family:var(--cond);font-weight:600;font-size:14px;letter-spacing:.6px;color:#767d87}
+  .step.active .bubble{background:var(--amber);border-color:var(--amber);color:#14161a}
+  .step.active .sname{color:#f0f2f4}
+  .connector{width:22px;height:2px;background:#23262c;border-radius:1px}
+  .connector.done{background:#5c4a17}
+
+  .player{display:flex;align-items:center;gap:10px}
+  .avatar{
+    width:28px;height:28px;border-radius:50%;
+    background:#1a1e23;border:1px solid #2a2f36;
+    display:flex;align-items:center;justify-content:center;overflow:hidden;
+  }
+  .avatar svg{width:20px;height:20px}
+  .nick{font-family:var(--mono);font-size:14px;color:#dfe3e8}
+  .score{
+    font-family:var(--mono);font-size:13px;font-weight:500;color:var(--amber-soft);
+    background:#241d0e;border:1px solid #3d3218;border-radius:6px;
+    padding:4px 10px;white-space:nowrap;
+  }
+
+  /* ---------- layout ---------- */
+  main{flex:1;min-height:0;display:grid;grid-template-columns:45% 55%}
+  .code-side{
+    min-height:0;display:flex;flex-direction:column;gap:12px;
+    padding:18px 14px 18px 20px;
+  }
+  .preview{min-height:0;padding:18px 20px 18px 8px;display:flex}
+
+  /* ---------- brief ---------- */
+  .brief{flex:0 0 auto}
+  .brief-tag{
+    font-family:var(--cond);font-weight:700;font-size:12px;letter-spacing:2.5px;
+    color:var(--amber);margin-bottom:4px;
+  }
+  .brief p{font-size:16px;line-height:1.4;color:#c9ced6;max-width:60ch}
+
+  /* ---------- editor ---------- */
+  .editor{
+    flex:1;min-height:0;display:flex;flex-direction:column;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    overflow:hidden;
+  }
+  .tabbar{
+    height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:space-between;
+    background:#0e1013;border-bottom:1px solid var(--line);padding:0 12px;
+  }
+  .tab{
+    display:flex;align-items:center;gap:8px;
+    font-family:var(--mono);font-size:13px;color:#dfe3e8;
+    background:var(--panel);border:1px solid var(--line);border-bottom:none;
+    border-radius:6px 6px 0 0;padding:6px 14px;margin-bottom:-1px;
+  }
+  .py-dot{width:8px;height:8px;border-radius:2px;background:var(--amber)}
+  .lang{font-family:var(--cond);font-weight:600;font-size:12px;letter-spacing:1.5px;color:#5f6670}
+  .code{flex:1;min-height:0;display:flex;overflow:hidden;padding:12px 0}
+  .gutter{
+    flex:0 0 46px;text-align:right;padding-right:14px;user-select:none;
+    font-family:var(--mono);font-size:13px;line-height:26px;color:#4a5058;
+  }
+  .code pre{
+    font-family:var(--mono);font-size:15px;line-height:26px;
+    color:#dfe3e8;white-space:pre;overflow:hidden;
+  }
+  .cm{color:#767e89}
+  .st{color:#e3b341}
+  .fn{color:#ff8f73}
+  .op{color:#8b929c}
+  .vr{color:#dfe3e8}
+  .editor-foot{
+    height:26px;flex:0 0 26px;display:flex;align-items:center;justify-content:space-between;
+    border-top:1px solid var(--line);background:#0e1013;padding:0 12px;
+    font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:1.2px;color:#5f6670;
+  }
+
+  /* ---------- actions ---------- */
+  .actions{flex:0 0 auto;display:flex;align-items:center;gap:10px}
+  button{
+    font-family:var(--cond);font-weight:700;font-size:16px;letter-spacing:1px;
+    border-radius:8px;cursor:pointer;height:40px;
+    transition:background .15s,border-color .15s,transform .1s;
+  }
+  button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .run{
+    background:var(--amber);color:#14161a;border:1px solid #c98a12;
+    padding:0 24px;box-shadow:0 4px 14px #ffb02026;
+  }
+  .run:hover{background:#ffc44d}
+  .run:active{transform:translateY(1px)}
+  .run .tri{font-size:12px;margin-right:7px;vertical-align:1px}
+  .ghost{
+    background:#181b1f;color:#c6cbd2;border:1px solid #2b2f36;padding:0 20px;
+  }
+  .ghost:hover{border-color:#4a5058;background:#1d2126}
+
+  /* ---------- console ---------- */
+  .console{
+    flex:0 0 auto;background:var(--panel-2);border:1px solid var(--line);
+    border-radius:10px;overflow:hidden;
+  }
+  .console-head{
+    display:flex;align-items:center;gap:8px;
+    padding:7px 12px;border-bottom:1px solid #1c1f24;
+    font-family:var(--cond);font-weight:700;font-size:12px;letter-spacing:2.5px;color:#7d848e;
+  }
+  .console-head .led{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px #4ade8088}
+  .console-body{padding:10px 14px;font-family:var(--mono);font-size:15px;line-height:1.75}
+  .prompt{color:#5f6670;margin-right:8px}
+  .t{color:var(--green)}
+  .f{color:#f87171}
+  .punct{color:#8b929c}
+  .hl{color:var(--amber-soft)}
+
+  /* ---------- monitor ---------- */
+  .monitor{
+    flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;
+    background:#0a0c0b;border:1px solid #1e2420;border-radius:14px;padding:10px;
+  }
+  .feed{
+    flex:1;min-height:0;position:relative;overflow:hidden;
+    background:var(--cam-bg);border-radius:8px;
+  }
+  .scene{position:absolute;inset:0;width:100%;height:100%}
+  .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.07;mix-blend-mode:screen;pointer-events:none}
+  .scanlines{
+    position:absolute;inset:0;pointer-events:none;opacity:.55;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,.15) 0 1px,transparent 1px 3px);
+  }
+  .sweep{
+    position:absolute;left:0;right:0;top:-140px;height:120px;pointer-events:none;
+    background:linear-gradient(to bottom,transparent,rgba(190,220,195,.06),transparent);
+    animation:sweep 9s linear infinite;
+  }
+  @keyframes sweep{from{top:-140px}to{top:100%}}
+  .vignette{
+    position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 120% at 50% 45%,transparent 55%,rgba(0,0,0,.52) 100%);
+  }
+  .corner{position:absolute;width:22px;height:22px;pointer-events:none;border:0 solid rgba(214,230,218,.5)}
+  .c-tl{top:10px;left:10px;border-top-width:2px;border-left-width:2px}
+  .c-tr{top:10px;right:10px;border-top-width:2px;border-right-width:2px}
+  .c-bl{bottom:10px;left:10px;border-bottom-width:2px;border-left-width:2px}
+  .c-br{bottom:10px;right:10px;border-bottom-width:2px;border-right-width:2px}
+
+  .hud{
+    position:absolute;font-family:var(--cond);font-weight:600;font-size:13px;
+    letter-spacing:1.5px;color:var(--cam-text);text-shadow:0 1px 3px rgba(0,0,0,.9);
+    display:flex;align-items:center;gap:8px;pointer-events:none;
+  }
+  .hud.tl{top:16px;left:18px}
+  .hud.tr{top:16px;right:18px;font-family:var(--mono);font-weight:500;font-size:12.5px;letter-spacing:.5px}
+  .hud.bl{bottom:13px;left:18px;font-size:12px;color:#aebbb1}
+  .hud.br{bottom:13px;right:18px;font-size:12px;color:#aebbb1}
+  .rec{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 8px #ff4d4dcc;animation:blink 1.3s steps(1) infinite}
+  .rec-label{color:#ff8080;font-weight:700}
+  @keyframes blink{0%,60%{opacity:1}61%,100%{opacity:.15}}
+
+  /* ---------- lock display overlay ---------- */
+  .lockpanel{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+    background:#f3f6f3;border-radius:12px;padding:13px 18px 15px;
+    box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.55);
+    width:max-content;
+  }
+  .lp-head{display:flex;align-items:center;justify-content:space-between;gap:26px;margin-bottom:9px}
+  .lp-title{
+    display:flex;align-items:center;gap:7px;
+    font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:2.5px;color:#17211b;
+  }
+  .lp-title svg{width:14px;height:14px;color:#17211b}
+  .tries{
+    font-family:var(--mono);font-weight:500;font-size:12px;color:var(--amber-soft);
+    background:#17211b;border-radius:6px;padding:3px 9px;white-space:nowrap;
+  }
+  .slots{display:flex;gap:10px}
+  .slot{width:66px;text-align:center}
+  .pos{display:block;font-family:var(--mono);font-size:11px;color:#8a938c;margin-bottom:3px}
+  .ch{
+    height:56px;display:flex;align-items:center;justify-content:center;
+    background:#fff;border:2px solid #cfd6cf;border-radius:8px;
+    font-family:var(--mono);font-weight:700;font-size:30px;color:#101613;
+  }
+  .slot.ok .ch{border-color:#22c55e;background:#f0fdf4}
+  .slot.bad .ch{border-color:#ef4444;background:#fef2f2}
+  .stat{
+    display:block;margin-top:6px;padding:2px 0;border-radius:5px;
+    font-family:var(--cond);font-weight:700;font-size:12.5px;letter-spacing:1px;
+  }
+  .slot.ok .stat{background:var(--ok-bg);color:#15803d}
+  .slot.bad .stat{background:var(--bad-bg);color:#b91c1c}
+
+  /* ---------- monitor strip + thumbnails ---------- */
+  .mon-strip{
+    flex:0 0 30px;display:flex;align-items:center;justify-content:space-between;
+    background:#0a0d0b;border:1px solid #1f2721;border-radius:6px;padding:0 12px;
+    font-family:var(--cond);font-weight:600;font-size:12px;letter-spacing:2px;color:#7f8b81;
+  }
+  .mon-strip .chan{color:#c8a45c}
+  .thumbs{flex:0 0 92px;display:flex;gap:10px}
+  .thumb{
+    flex:1;position:relative;overflow:hidden;border-radius:6px;
+    background:#0f1411;border:1px solid var(--cam-line);
+    display:flex;align-items:center;justify-content:center;
+    transition:border-color .15s;
+  }
+  .thumb:hover{border-color:#3a463e}
+  .thumb::before{
+    content:"";position:absolute;inset:0;opacity:.5;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);
+  }
+  .tlabel{
+    position:absolute;top:7px;left:9px;
+    font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:1.2px;color:#77837a;
+  }
+  .nosig{
+    position:relative;display:flex;align-items:center;gap:7px;
+    font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:2.5px;color:#8a958c;
+  }
+  .nosig svg{width:14px;height:14px;color:#5f6b62}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+    .rec{opacity:1}
+    .sweep{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/></svg>
+    <span class="logo">VAULT</span>
+  </div>
+  <div class="taskname"><b>Task 1 of 4</b><span class="sep">·</span>The front door</div>
+
+  <nav class="steps" aria-label="Progress">
+    <div class="step active"><span class="bubble">1</span><span class="sname">Front door</span></div>
+    <div class="connector done"></div>
+    <div class="step"><span class="bubble"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/></svg></span><span class="sname">Laser panel</span></div>
+    <div class="connector"></div>
+    <div class="step"><span class="bubble"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/></svg></span><span class="sname">Elevator</span></div>
+    <div class="connector"></div>
+    <div class="step"><span class="bubble"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/></svg></span><span class="sname">Safe</span></div>
+  </nav>
+
+  <div class="player">
+    <span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4" fill="#8a939e"/><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5z" fill="#8a939e"/></svg></span>
+    <span class="nick">agent_sara</span>
+    <span class="score">0 pts</span>
+  </div>
+</header>
+
+<main>
+  <!-- ================= LEFT : CODE ================= -->
+  <section class="code-side">
+    <div class="brief">
+      <div class="brief-tag">TASK BRIEF</div>
+      <p>The agent is at the front door. The keypad tells you which places are right. Find the 6-character code.</p>
+    </div>
+
+    <div class="editor">
+      <div class="tabbar">
+        <span class="tab"><span class="py-dot"></span>task1.py</span>
+        <span class="lang">PYTHON 3</span>
+      </div>
+      <div class="code">
+        <div class="gutter" aria-hidden="true">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8</div>
+        <pre><span class="cm"># Task 1 - The front door</span>
+<span class="cm"># Try a code. The keypad shows which places are right.</span>
+
+<span class="vr">guess</span> <span class="op">=</span> <span class="st">"A7#Q2!"</span>
+<span class="vr">result</span> <span class="op">=</span> <span class="fn">vault.check</span><span class="op">(</span><span class="vr">guess</span><span class="op">)</span>
+<span class="fn">print</span><span class="op">(</span><span class="vr">result</span><span class="op">)</span>
+
+<span class="cm"># Your turn: use a loop to try every character.</span></pre>
+      </div>
+      <div class="editor-foot"><span>LN 4, COL 12</span><span>UTF-8 · PYTHON</span></div>
+    </div>
+
+    <div class="actions">
+      <button class="run"><span class="tri">▶</span>Run</button>
+      <button class="ghost">Reset</button>
+      <button class="ghost">Hint</button>
+    </div>
+
+    <div class="console">
+      <div class="console-head"><span class="led"></span>OUTPUT</div>
+      <div class="console-body">
+        <div><span class="prompt">&gt;&gt;&gt;</span><span class="punct">[</span><span class="t">True</span><span class="punct">,</span> <span class="t">True</span><span class="punct">,</span> <span class="f">False</span><span class="punct">,</span> <span class="f">False</span><span class="punct">,</span> <span class="t">True</span><span class="punct">,</span> <span class="f">False</span><span class="punct">]</span></div>
+        <div><span class="prompt">&gt;&gt;&gt;</span><span class="hl">3 of 6</span> right</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RIGHT : CCTV ================= -->
+  <section class="preview">
+    <div class="monitor">
+      <div class="feed">
+        <!-- camera scene : corridor + front door, muted grey-green -->
+        <svg class="scene" viewBox="0 0 720 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <radialGradient id="lg" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#cfe6d2" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="#cfe6d2" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <!-- room shell -->
+          <polygon points="0,0 720,0 380,140 240,140" fill="#19201a"/>
+          <rect x="240" y="140" width="140" height="115" fill="#202821"/>
+          <polygon points="0,0 240,140 240,255 0,520" fill="#252d26"/>
+          <polygon points="720,0 380,140 380,255 720,520" fill="#2a332b"/>
+          <polygon points="0,520 240,255 380,255 720,520" fill="#1b221c"/>
+          <!-- floor seams -->
+          <g stroke="#27312a" stroke-width="1.5" opacity=".8">
+            <line x1="199" y1="300" x2="438" y2="300"/>
+            <line x1="154" y1="350" x2="502" y2="350"/>
+            <line x1="100" y1="410" x2="579" y2="410"/>
+            <line x1="46" y1="470" x2="656" y2="470"/>
+          </g>
+          <g stroke="#242e27" stroke-width="1.5">
+            <line x1="140" y1="520" x2="268" y2="255"/>
+            <line x1="360" y1="520" x2="310" y2="255"/>
+            <line x1="580" y1="520" x2="352" y2="255"/>
+          </g>
+          <!-- wall seams -->
+          <line x1="80" y1="47" x2="80" y2="432" stroke="#202821" stroke-width="2"/>
+          <line x1="160" y1="93" x2="160" y2="343" stroke="#202821" stroke-width="2"/>
+          <line x1="0" y1="250" x2="240" y2="205" stroke="#222a23" stroke-width="3"/>
+          <line x1="690" y1="12" x2="690" y2="497" stroke="#232c24" stroke-width="2"/>
+          <!-- ceiling lights -->
+          <ellipse cx="360" cy="60" rx="115" ry="42" fill="url(#lg)"/>
+          <ellipse cx="360" cy="100" rx="72" ry="26" fill="url(#lg)" opacity=".7"/>
+          <polygon points="306,26 414,26 398,58 322,58" fill="#b9d2bd" opacity=".3"/>
+          <polygon points="324,84 396,84 386,106 334,106" fill="#b9d2bd" opacity=".22"/>
+          <!-- far doorway : faint laser corridor (next room) -->
+          <rect x="282" y="168" width="56" height="87" fill="#0f1511" stroke="#2e3830" stroke-width="2"/>
+          <ellipse cx="310" cy="211" rx="34" ry="46" fill="#ff4b3e" opacity=".07"/>
+          <g stroke="#ff4b3e" stroke-width="1.4" opacity=".32">
+            <line x1="284" y1="190" x2="336" y2="190"/>
+            <line x1="284" y1="211" x2="336" y2="211"/>
+            <line x1="284" y1="232" x2="336" y2="232"/>
+          </g>
+          <!-- front door on right wall -->
+          <polygon points="470,143 640,110 640,458 470,325" fill="#333f36" stroke="#4a574d" stroke-width="4"/>
+          <polygon points="488,160 622,134 622,262 488,258" fill="none" stroke="#3d4a40" stroke-width="2"/>
+          <polygon points="488,278 622,282 622,430 488,306" fill="none" stroke="#3d4a40" stroke-width="2"/>
+          <line x1="494" y1="236" x2="494" y2="262" stroke="#707d73" stroke-width="5" stroke-linecap="round"/>
+          <!-- keypad -->
+          <polygon points="418,152 448,141 448,157 418,166" fill="#2f3a32"/>
+          <text x="433" y="157" font-family="Rajdhani, sans-serif" font-weight="700" font-size="11" fill="#a7b6a9" text-anchor="middle" transform="rotate(-20 433 154)">01</text>
+          <polygon points="416,182 450,170 450,240 416,248" fill="#0d120f" stroke="#46534a" stroke-width="2"/>
+          <polygon points="421,186 445,178 445,192 421,198" fill="#16211a"/>
+          <line x1="424" y1="190" x2="441" y2="184" stroke="#45d97e" stroke-width="2" opacity=".85"/>
+          <g fill="#43504a">
+            <circle cx="424" cy="208" r="2.3"/><circle cx="433" cy="206" r="2.3"/><circle cx="442" cy="204" r="2.3"/>
+            <circle cx="424" cy="219" r="2.3"/><circle cx="442" cy="215" r="2.3"/>
+            <circle cx="424" cy="230" r="2.3"/><circle cx="433" cy="228" r="2.3"/><circle cx="442" cy="226" r="2.3"/>
+          </g>
+          <circle cx="433" cy="217" r="2.3" fill="#ffb020"/>
+          <circle cx="446" cy="174" r="1.6" fill="#45d97e"/>
+          <!-- agent : original silhouette, dark suit + earpiece -->
+          <g transform="translate(16,-22)">
+          <ellipse cx="350" cy="331" rx="30" ry="6" fill="#000" opacity=".35"/>
+          <path d="M338,266 L336,326 L346,326 L347,268 Z" fill="#141b22"/>
+          <path d="M353,268 L354,326 L364,326 L362,266 Z" fill="#141b22"/>
+          <ellipse cx="340" cy="328" rx="8" ry="4" fill="#0c1013"/>
+          <ellipse cx="360" cy="328" rx="8" ry="4" fill="#0c1013"/>
+          <path d="M330,214 Q330,204 340,202 L360,202 Q370,204 370,214 L366,268 L334,268 Z" fill="#171f27"/>
+          <path d="M332,214 Q326,238 332,258" stroke="#171f27" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <path d="M368,214 Q378,234 372,252" stroke="#171f27" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <path d="M331,214 L334,266" stroke="#2e3944" stroke-width="1.5" opacity=".8"/>
+          <rect x="344" y="194" width="12" height="10" fill="#1d252d"/>
+          <circle cx="350" cy="186" r="15" fill="#202a33"/>
+          <path d="M335,186 a15,15 0 0 1 30,0 z" fill="#161d24"/>
+          <path d="M342,204 L350,208 L358,204" stroke="#2c3742" stroke-width="1.5" fill="none"/>
+          <path d="M363,191 Q362,200 358,204" stroke="#d6dde2" stroke-width="1.2" fill="none" opacity=".8"/>
+          <circle cx="363" cy="188" r="3" fill="#d6dde2"/>
+          <circle cx="363" cy="188" r="1.2" fill="#ffb020"/>
+          </g>
+        </svg>
+
+        <!-- camera texture layers -->
+        <svg class="grain" aria-hidden="true">
+          <filter id="grainF"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+          <rect width="100%" height="100%" filter="url(#grainF)"/>
+        </svg>
+        <div class="scanlines"></div>
+        <div class="sweep"></div>
+        <div class="vignette"></div>
+        <span class="corner c-tl"></span><span class="corner c-tr"></span>
+        <span class="corner c-bl"></span><span class="corner c-br"></span>
+
+        <div class="hud tl"><span class="rec"></span><span class="rec-label">REC</span><span>CAM 01 · FRONT DOOR</span></div>
+        <div class="hud tr" id="clock">2026-12-13&nbsp;&nbsp;18:59:07</div>
+        <div class="hud bl">ZONE A · GF</div>
+        <div class="hud br">1080p · 24 FPS</div>
+
+        <!-- crisp full-color lock overlay -->
+        <div class="lockpanel">
+          <div class="lp-head">
+            <span class="lp-title">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/></svg>
+              LOCK DISPLAY
+            </span>
+            <span class="tries">tries: 1</span>
+          </div>
+          <div class="slots">
+            <div class="slot ok"><span class="pos">1</span><span class="ch">A</span><span class="stat">✓ RIGHT</span></div>
+            <div class="slot ok"><span class="pos">2</span><span class="ch">7</span><span class="stat">✓ RIGHT</span></div>
+            <div class="slot bad"><span class="pos">3</span><span class="ch">#</span><span class="stat">✕ WRONG</span></div>
+            <div class="slot bad"><span class="pos">4</span><span class="ch">Q</span><span class="stat">✕ WRONG</span></div>
+            <div class="slot ok"><span class="pos">5</span><span class="ch">2</span><span class="stat">✓ RIGHT</span></div>
+            <div class="slot bad"><span class="pos">6</span><span class="ch">!</span><span class="stat">✕ WRONG</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mon-strip"><span>VAULT CCTV · SECURITY MONITOR</span><span class="chan">CH 01 / 04</span></div>
+
+      <div class="thumbs">
+        <div class="thumb">
+          <span class="tlabel">CAM 02 · LASER CORRIDOR</span>
+          <span class="nosig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" fill="currentColor"/><rect x="10" y="9" width="4" height="12" fill="currentColor"/><rect x="17" y="4" width="4" height="17" fill="currentColor"/></svg>NO SIGNAL</span>
+        </div>
+        <div class="thumb">
+          <span class="tlabel">CAM 03 · ELEVATOR</span>
+          <span class="nosig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" fill="currentColor"/><rect x="10" y="9" width="4" height="12" fill="currentColor"/><rect x="17" y="4" width="4" height="17" fill="currentColor"/></svg>NO SIGNAL</span>
+        </div>
+        <div class="thumb">
+          <span class="tlabel">CAM 04 · SAFE</span>
+          <span class="nosig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" fill="currentColor"/><rect x="10" y="9" width="4" height="12" fill="currentColor"/><rect x="17" y="4" width="4" height="17" fill="currentColor"/></svg>NO SIGNAL</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  (function(){
+    var el=document.getElementById('clock');
+    function p(n){return String(n).padStart(2,'0')}
+    function tick(){
+      var d=new Date();
+      el.textContent=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'  '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+    }
+    tick();setInterval(tick,1000);
+  })();
+</script>
+</body>
+</html>
