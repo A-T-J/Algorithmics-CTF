@@ -10,7 +10,7 @@ import { ROOM } from "@/lib/office/world";
 /*
  * Everything fixed to the walls of the office, plus the whole window wall at z0.
  *
- *  - Skirting: a vinyl cove base swept along x0, x1 and z1 and around the column; steel corner guards.
+ *  - Skirting: a vinyl cove base swept along x0, x1 and z1.
  *  - Window wall: perimeter heating cabinet with a bar grille, curtain-wall frame (mullions every
  *    ~1.2 m with snap caps, a transom), venetian blinds in the states real offices leave them in,
  *    and the city outside: three unlit painted planes at 4, 14 and 50 m behind the glass, so the
@@ -187,7 +187,7 @@ export function dressWalls(b: Builder, M: Materials, kit: ReturnType<typeof crea
   });
 }
 
-/* ===================================================================== skirting and the column */
+/* ===================================================================== skirting */
 
 const DOOR = -2.35;                                 // stairwell door centre, world z
 const DOOR_HALF = 0.511;                            // half its frame's outside width
@@ -200,18 +200,6 @@ function skirting(b: Builder, M: Materials) {
   run(x1, (s0 + DOOR - DOOR_HALF) / 2, -Math.PI / 2, DOOR - DOOR_HALF - s0);
   run(x1, (DOOR + DOOR_HALF + z1) / 2, -Math.PI / 2, z1 - DOOR - DOOR_HALF);
   run((x0 + x1) / 2, z1, Math.PI, x1 - x0);
-
-  // the column: four runs, each long enough to lap over its neighbour's toe at the corner
-  const cx = -1.65, cz = -3.6, hw = 0.25;
-  for (const [dx, dz, ry] of [[hw, 0, Math.PI / 2], [-hw, 0, -Math.PI / 2], [0, hw, 0], [0, -hw, Math.PI]]) run(cx + dx, cz + dz, ry, 2 * hw + 0.026);
-  // stainless corner guards above the skirting, up to where trolleys and shoulders stop hitting it
-  const L = 1.5, y = 0.11 + L / 2;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const px = cx + sx * hw, pz = cz + sz * hw;
-    b.put(box(0.0016, L, 0.036), M.steelLight, px + sx * 0.0008, y, pz - sz * 0.018);
-    b.put(box(0.036, L, 0.0016), M.steelLight, px - sx * 0.018, y, pz + sz * 0.0008);
-    b.put(cyl(0.0028, 0.0028, L, 6), M.steelLight, px + sx * 0.0012, y, pz + sz * 0.0012);
-  }
 }
 
 /* ===================================================================== window wall */

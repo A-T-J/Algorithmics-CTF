@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, Builder, cyl, V } from "@/lib/three/builder";
+import { Builder, cyl, V } from "@/lib/three/builder";
 import { rng } from "@/lib/three/paint";
 import type { Materials } from "./materials";
 import { createCeilingKit, suspendedCeiling } from "./props/ceiling";
@@ -71,9 +71,7 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
 
   suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
 
-  // a column, and the ADAM banner over the aisle, hung on two wires
-  b.put(box(0.5, ROOM.h, 0.5), M.wall, -1.65, ROOM.h / 2, -3.6);
-  b.rect(-1.65, -3.6, 0.5, 0.5, 0.5, 0.2);
+  // the ADAM banner over the aisle, hung on two wires
   b.put(new THREE.PlaneGeometry(2.4, 0.79), M.banner, 0.3, 2.0, -8.3);
   for (const x of [-0.84, 1.44]) b.put(cyl(0.0015, 0.0015, 0.31, 4), M.alu, x, 2.545, -8.3);
 
