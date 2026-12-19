@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALGO HEIST CTF</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy:  #10203d;
+    --blue:  #1f5fd6;
+    --blue2: #184fb5;
+    --ink:   #1b2433;
+    --grey:  #5d6676;
+    --line:  #c4cbd6;
+    --bad:   #c62828;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font: 15px/1.45 Inter, "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+
+  #view { position: fixed; inset: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- MegaCorp's sign-in card ---------- */
+  .card {
+    position: fixed;
+    left: 6vw;
+    top: 50%;
+    width: min(420px, 40vw);
+    padding: 34px 40px 20px;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(16, 32, 61, .08), 0 18px 50px rgba(16, 32, 61, .3);
+    transform: translateY(-50%);
+    transition: opacity .45s, transform .45s;
+  }
+  .card.gone { opacity: 0; transform: translate(-14px, -50%); pointer-events: none; }
+
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; color: var(--navy); }
+  .brand svg { width: 22px; height: 22px; flex: none; }
+  .brand span { font-weight: 500; color: var(--grey); padding-left: 10px; margin-left: 2px; border-left: 1px solid #d7dce4; }
+
+  h1 { margin-top: 30px; font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; color: var(--navy); }
+  h2 { margin-top: 9px; font-size: 13px; font-weight: 700; letter-spacing: .34em; color: var(--blue); }
+  .sub { margin: 14px 0 24px; color: var(--grey); }
+
+  .field { margin-bottom: 16px; }
+  .field[hidden] { display: none; }
+  .field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: #2b3546; }
+  .field input {
+    width: 100%; height: 44px; padding: 0 12px;
+    font: inherit; font-size: 16px; color: var(--ink);
+    background: #fff; border: 1px solid var(--line); border-radius: 6px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(31, 95, 214, .18); }
+  .field input[readonly] { background: #f3f5f8; color: #4b5566; }
+  .field.bad input { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(198, 40, 40, .12); }
+  .help { margin-top: 6px; font-size: 13px; color: var(--grey); }
+  .help:empty { display: none; }
+  .field.bad .help { color: var(--bad); }
+
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .primary {
+    flex: 1; height: 44px; border: 0; border-radius: 6px;
+    background: var(--blue); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .primary:hover { background: var(--blue2); }
+  .primary:focus-visible, .ghost:focus-visible, .adam-btn:focus-visible { outline: 3px solid rgba(31, 95, 214, .45); outline-offset: 2px; }
+  .ghost { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .ghost:hover { background: #f3f5f8; }
+  .ghost[hidden] { display: none; }
+
+  .forgot { margin-top: 16px; font-size: 13px; color: var(--grey); }
+  .legal { display: flex; gap: 14px; margin-top: 22px; padding-top: 14px; border-top: 1px solid #e7eaef; font-size: 11.5px; color: #8a93a3; }
+
+  /* ---------- MegaCorp's AI assistant, bottom right like on every company site ---------- */
+  .adam { position: fixed; right: 26px; bottom: 26px; display: flex; align-items: flex-end; gap: 12px; transition: opacity .3s; }
+  .adam.gone { opacity: 0; pointer-events: none; }
+  .bubble {
+    max-width: 250px; padding: 11px 14px; font-size: 14px;
+    background: #fff; border-radius: 12px 12px 4px 12px;
+    box-shadow: 0 8px 28px rgba(16, 32, 61, .28);
+    opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .3s;
+  }
+  .bubble.show { opacity: 1; transform: none; }
+  .bubble b { display: block; margin-bottom: 2px; font-size: 12px; color: var(--blue); }
+  .adam-btn { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--navy); cursor: pointer; box-shadow: 0 8px 24px rgba(16, 32, 61, .35); }
+  .adam-btn svg { width: 28px; height: 28px; }
+
+  .card { max-height: calc(100vh - 32px); overflow-y: auto; }
+  @media (max-height: 820px) {          /* school laptops: 1366 x 768 */
+    .card { padding: 22px 32px 12px; }
+    h1 { margin-top: 16px; font-size: 34px; }
+    h2 { margin-top: 6px; }
+    .sub { margin: 10px 0 14px; }
+    .field { margin-bottom: 10px; }
+    .field input { height: 40px; }
+    .actions { margin-top: 12px; }
+    .primary, .ghost { height: 40px; }
+    .forgot { margin-top: 10px; }
+    .legal { margin-top: 12px; padding-top: 10px; }
+  }
+  @media (max-width: 900px) { .card { width: 88vw; left: 6vw; } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="view" aria-hidden="true"></div>
+
+<form class="card" id="panel" autocomplete="off" novalidate>
+  <div class="brand">
+    <svg viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#10203d"/><rect x="5" y="12" width="3" height="5" rx="1" fill="#5fb3ff"/><rect x="9.5" y="9" width="3" height="8" rx="1" fill="#5fb3ff"/><rect x="14" y="5" width="3" height="12" rx="1" fill="#5fb3ff"/></svg>
+    MegaCorp <span>Employee sign-in</span>
+  </div>
+  <h1>ALGO HEIST</h1>
+  <h2>CTF</h2>
+  <p class="sub">Program the robot to crack four locks and open the safe.</p>
+
+  <div class="field" id="r-code">
+    <label for="code">Event code</label>
+    <input id="code" maxlength="8" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="i-code">
+    <p class="help" id="i-code" aria-live="polite"></p>
+  </div>
+  <div class="field" id="r-team" hidden>
+    <label for="team">Team name</label>
+    <input id="team" maxlength="18" spellcheck="false" autocomplete="off" aria-describedby="i-team">
+    <p class="help" id="i-team" aria-live="polite"></p>
+  </div>
+  <div class="field" id="r-name" hidden>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" spellcheck="false" autocomplete="off" aria-describedby="i-name">
+    <p class="help" id="i-name" aria-live="polite"></p>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="ghost" id="back" hidden>Back</button>
+    <button type="submit" class="primary" id="go">Next</button>
+  </div>
+  <p class="forgot">Forgot your code? Ask your teacher.</p>
+  <p class="legal"><span>© MegaCorp</span><span>Powered by ADAM™</span><span>Privacy</span><span>Terms</span></p>
+</form>
+
+<div class="adam" id="adam">
+  <p class="bubble" id="bubble" aria-live="polite"><b>ADAM · AI assistant</b><span id="bubbleText">Hi! Need help signing in?</span></p>
+  <button type="button" class="adam-btn" id="adamBtn" aria-label="Chat with ADAM">
+    <svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="#5fb3ff" stroke-width="2"><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M11 7V4M14 7V4M17 7V4M11 24v-3M14 24v-3M17 24v-3M7 11H4M7 14H4M7 17H4M24 11h-3M24 14h-3M24 17h-3"/><text x="14" y="17.5" fill="#5fb3ff" stroke="none" font-family="Inter, Arial, sans-serif" font-size="7" font-weight="700" text-anchor="middle">AI</text></svg>
+  </button>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const $ = id => document.getElementById(id);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+/* =====================================================================
+   Procedural textures
+   ===================================================================== */
+function rng(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function valueNoise(size, freq, rand) {
+  const g = new Float32Array(freq * freq).map(() => rand());
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const fy = y / size * freq, iy = Math.floor(fy), ty = fy - iy, sy = ty * ty * (3 - 2 * ty);
+    const r0 = (iy % freq) * freq, r1 = ((iy + 1) % freq) * freq;
+    for (let x = 0; x < size; x++) {
+      const fx = x / size * freq, ix = Math.floor(fx), tx = fx - ix, sx = tx * tx * (3 - 2 * tx);
+      const c0 = ix % freq, c1 = (ix + 1) % freq;
+      const top = g[r0 + c0] + (g[r0 + c1] - g[r0 + c0]) * sx;
+      const bot = g[r1 + c0] + (g[r1 + c1] - g[r1 + c0]) * sx;
+      out[y * size + x] = top + (bot - top) * sy;
+    }
+  }
+  return out;
+}
+function fbm(size, base, octaves, seed) {
+  const rand = rng(seed), out = new Float32Array(size * size);
+  let amp = 1, total = 0;
+  for (let o = 0; o < octaves; o++) {
+    const n = valueNoise(size, base << o, rand);
+    for (let i = 0; i < out.length; i++) out[i] += n[i] * amp;
+    total += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= total;
+  return out;
+}
+function grayTexture(w, h, fn, { srgb = true, repeat = [1, 1] } = {}) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d"), img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, v = Math.max(0, Math.min(255, fn(x, y, i) * 255));
+    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(...repeat);
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function paint(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// carpet tiles: 512px = 2 m, 4 x 4 tiles, every other tile turned
+const nC1 = fbm(512, 16, 4, 1), nC2 = fbm(512, 128, 2, 2);
+const carpetTex = grayTexture(512, 512, (x, y, i) => {
+  const turned = ((x >> 7) + (y >> 7)) & 1;
+  let g = 0.52 + (nC1[i] - 0.5) * 0.08 + (nC2[i] - 0.5) * 0.16;
+  g *= turned ? 0.95 : 1.03;
+  if (x % 128 < 1 || y % 128 < 1) g *= 0.88;
+  return g;
+}, { repeat: [6, 9] });
+
+// cubicle fabric
+const nF1 = fbm(256, 64, 2, 3), nF2 = fbm(256, 8, 3, 4);
+const fabricTex = grayTexture(256, 256, (x, y, i) => 0.56 + (nF1[i] - 0.5) * 0.12 + (nF2[i] - 0.5) * 0.04 + ((((x >> 1) + (y >> 1)) & 1) ? 0.025 : -0.025));
+
+// ceiling tiles: 256px = 1.2 m
+const nT = fbm(256, 64, 2, 5), tR = rng(6);
+const ceilTex = grayTexture(256, 256, (x, y, i) => (x % 128 < 2 || y % 128 < 2) ? 0.55 : 0.88 + (nT[i] - 0.5) * 0.1 - (tR() < 0.035 ? 0.22 : 0), { repeat: [9, 14] });
+
+// painted walls
+const nW = fbm(256, 8, 4, 7);
+const wallTex = grayTexture(256, 256, (x, y, i) => 0.86 + (nW[i] - 0.5) * 0.07, { repeat: [4, 1] });
+
+/* ---------- printed things ---------- */
+const synergyTex = paint(384, 512, (g, w, h) => {
+  g.fillStyle = "#0d0d0f"; g.fillRect(0, 0, w, h);
+  const sky = g.createLinearGradient(0, 24, 0, 380);
+  sky.addColorStop(0, "#2a2452"); sky.addColorStop(0.55, "#c8643a"); sky.addColorStop(1, "#f2b45a");
+  g.fillStyle = sky; g.fillRect(24, 24, w - 48, 356);
+  g.fillStyle = "#fff4d0"; g.beginPath(); g.arc(250, 300, 34, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#1b1424";
+  g.beginPath(); g.moveTo(24, 380); g.lineTo(24, 300); g.lineTo(110, 220); g.lineTo(170, 270); g.lineTo(240, 190); g.lineTo(360, 310); g.lineTo(360, 380); g.fill();
+  g.fillStyle = "#fff"; g.font = "bold 56px Georgia, serif"; g.textAlign = "center";
+  g.fillText("SYNERGY", w / 2, 448);
+  g.fillStyle = "#bbb"; g.font = "italic 20px Georgia, serif";
+  g.fillText("Together, we achieve more.", w / 2, 484);
+});
+const adamTex = paint(1024, 336, (g, w, h) => {
+  g.fillStyle = "#10203d"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#5fb3ff"; g.lineWidth = 8;
+  g.strokeRect(70, 78, 180, 180);
+  for (let k = 0; k < 5; k++) for (const [x, y, dx, dy] of [[100 + k * 30, 78, 0, -26], [100 + k * 30, 258, 0, 26], [70, 108 + k * 30, -26, 0], [250, 108 + k * 30, 26, 0]]) {
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke();
+  }
+  g.fillStyle = "#5fb3ff"; g.font = "bold 80px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("AI", 160, 170);
+  g.textAlign = "left"; g.fillStyle = "#fff"; g.font = "bold 112px Arial, sans-serif";
+  g.fillText("MEET ADAM", 318, 140);
+  g.fillStyle = "#9cc8ff"; g.font = "44px Arial, sans-serif";
+  g.fillText("The smartest AI ever built.", 324, 236);
+  g.fillStyle = "#6f86ad"; g.font = "bold 26px Arial, sans-serif"; g.textAlign = "right";
+  g.fillText("MEGACORP", w - 40, h - 30);
+});
+const saverTex = paint(256, 192, (g, w, h) => {
+  g.fillStyle = "#0a1a3a"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#fff"; g.font = "bold 30px Arial, sans-serif"; g.textAlign = "center";
+  g.fillText("MEGACORP", w / 2, 92);
+  g.fillStyle = "#8fb7ff"; g.font = "17px Arial, sans-serif";
+  g.fillText("powered by ADAM", w / 2, 122);
+});
+const stickyTex = paint(128, 128, (g, w, h) => {
+  g.fillStyle = "#f2dc4a"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#1d2a6b"; g.font = "22px 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive";
+  g.save(); g.translate(10, 44); g.rotate(-0.06);
+  g.fillText("password:", 0, 0); g.fillText("password1", 4, 38);
+  g.restore();
+});
+const mugTex = paint(512, 128, (g, w, h) => {
+  g.fillStyle = "#f4f2ee"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#1a1a1a"; g.font = "bold 27px Arial, sans-serif"; g.textAlign = "center";
+  g.fillText("WORLD'S", 128, 52); g.fillText("OKAYEST DEV", 128, 86);
+});
+const skyTex = paint(1024, 256, (g, w, h) => {
+  const s = g.createLinearGradient(0, 0, 0, h);
+  s.addColorStop(0, "#bcd7f0"); s.addColorStop(1, "#eef3f4");
+  g.fillStyle = s; g.fillRect(0, 0, w, h);
+  const r = rng(9);
+  g.fillStyle = "#a9b9c8";
+  for (let x = 0; x < w;) { const bw = 30 + r() * 70, bh = 40 + r() * 120; g.fillRect(x, h - bh, bw, bh); x += bw + 6 + r() * 20; }
+});
+
+/* =====================================================================
+   Renderer, scene, light
+   ===================================================================== */
+const host = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;      // the office doesn't move: shadows are redrawn a few times a second
+host.appendChild(renderer.domElement);
+let frame = 0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8a8f94);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+scene.add(new THREE.HemisphereLight(0xeef3ff, 0x6b6458, 0.8));
+
+const ceilingLight = new THREE.DirectionalLight(0xfff5e8, 2.3);     // the grid of fluorescent panels, as one soft light
+ceilingLight.position.set(1.2, 9, 2.5);
+ceilingLight.target.position.set(-1.2, 0, -3.5);
+ceilingLight.castShadow = true;
+ceilingLight.shadow.mapSize.set(2048, 2048);
+Object.assign(ceilingLight.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 20 });
+ceilingLight.shadow.bias = -0.0004;
+ceilingLight.shadow.normalBias = 0.03;
+scene.add(ceilingLight, ceilingLight.target);
+const windowLight = new THREE.DirectionalLight(0xdfe9ff, 1.1);
+windowLight.position.set(-1, 2.2, -14);
+windowLight.target.position.set(0, 1, 0);
+scene.add(windowLight, windowLight.target);
+
+const std = o => new THREE.MeshStandardMaterial(o);
+const M = {
+  carpet:  std({ map: carpetTex, color: 0x6c7682, roughness: 1 }),
+  fabric:  std({ map: fabricTex, color: 0x76869a, roughness: 1 }),
+  trim:    std({ color: 0xb8bbbf, roughness: 0.35, metalness: 0.8 }),
+  desk:    std({ color: 0xd2d0c9, roughness: 0.5 }),
+  deskDark:std({ color: 0x55575c, roughness: 0.6, metalness: 0.4 }),
+  beige:   std({ color: 0xd8cdb2, roughness: 0.55 }),
+  beige2:  std({ color: 0xb6aa90, roughness: 0.6 }),
+  key:     std({ color: 0xcfc4a8, roughness: 0.5 }),
+  chair:   std({ color: 0x2b2d33, roughness: 0.85 }),
+  chrome:  std({ color: 0x2a2a2a, roughness: 0.3, metalness: 0.85 }),
+  wall:    std({ map: wallTex, color: 0xe7e4dd, roughness: 0.9 }),
+  ceil:    std({ map: ceilTex, roughness: 1 }),
+  glass:   std({ color: 0x0c0e0d, roughness: 0.12, metalness: 0.1 }),
+  card:    std({ color: 0xa8814e, roughness: 0.92 }),
+  tape:    std({ color: 0xc9b48a, roughness: 0.4 }),
+  paper:   std({ color: 0xf2f0ea, roughness: 0.9 }),
+  mullion: std({ color: 0x3b3e42, roughness: 0.4, metalness: 0.6 }),
+  blind:   std({ color: 0xdedbd2, roughness: 0.6 }),
+  pot:     std({ color: 0x9c5430, roughness: 0.8 }),
+  soil:    std({ color: 0x2c2017, roughness: 1 }),
+  dead:    std({ color: 0x6b5634, roughness: 0.9, side: THREE.DoubleSide }),
+  saver:   new THREE.MeshBasicMaterial({ map: saverTex, color: new THREE.Color(0.9, 0.9, 0.9) }),
+  troffer: new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 4.1, 3.9) }),
+  sky:     new THREE.MeshBasicMaterial({ map: skyTex, color: new THREE.Color(3.2, 3.2, 3.2) }),
+  devBody: std({ color: 0x8fa4ba, roughness: 0.75 }),
+  devJoint:std({ color: 0x2c3038, roughness: 0.6 }),
+};
+
+/* =====================================================================
+   Static geometry is merged per material, so the whole office is a few draw calls
+   ===================================================================== */
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const C = (r1, r2, h, s = 16) => new THREE.CylinderGeometry(r1, r2, h, s);
+const RB = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
+const buckets = new Map();
+let parent = new THREE.Matrix4();
+const ONE = V(1, 1, 1);
+function at(x, y, z, ry, fn) {
+  const prev = parent;
+  parent = prev.clone().multiply(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), ONE));
+  fn();
+  parent = prev;
+}
+function put(geo, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
+  const m = parent.clone().multiply(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), ONE));
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  g.applyMatrix4(m);
+  for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+  if (!buckets.has(mat)) buckets.set(mat, []);
+  buckets.get(mat).push(g);
+}
+function bake() {
+  for (const [mat, geos] of buckets) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+    mesh.castShadow = mesh.receiveShadow = !(mat.isMeshBasicMaterial);
+    scene.add(mesh);
+  }
+}
+function curvedScreen(w, h, bulge) {
+  const g = new THREE.PlaneGeometry(w, h, 16, 12);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / (w / 2), y = p.getY(i) / (h / 2); p.setZ(i, bulge * (1 - x * x) * (1 - y * y)); }
+  g.computeVertexNormals();
+  return g;
+}
+
+/* ---------- furniture (local: desk front edge at z = 0, you sit at +z) ---------- */
+function desk() {
+  put(B(1.6, 0.03, 0.75), M.desk, 0, 0.725, -0.375);
+  put(B(0.03, 0.71, 0.7), M.deskDark, -0.77, 0.355, -0.38);
+  put(B(0.03, 0.71, 0.7), M.deskDark, 0.77, 0.355, -0.38);
+  put(B(1.5, 0.3, 0.02), M.deskDark, 0, 0.55, -0.72);
+  put(B(0.4, 0.6, 0.6), M.deskDark, -0.52, 0.31, -0.4);
+}
+function partitions(h = 1.25) {
+  put(B(1.66, h, 0.05), M.fabric, 0, h / 2, -0.8);
+  put(B(0.05, h, 1.5), M.fabric, -0.83, h / 2, -0.08);
+  put(B(0.05, h, 1.5), M.fabric, 0.83, h / 2, -0.08);
+  put(B(1.72, 0.03, 0.07), M.trim, 0, h + 0.015, -0.8);
+  put(B(0.07, 0.03, 1.54), M.trim, -0.83, h + 0.015, -0.08);
+  put(B(0.07, 0.03, 1.54), M.trim, 0.83, h + 0.015, -0.08);
+  put(B(0.07, h, 0.07), M.trim, -0.83, h / 2, 0.67);
+  put(B(0.07, h, 0.07), M.trim, 0.83, h / 2, 0.67);
+}
+const SCREEN_W = 0.29, SCREEN_H = 0.22, SCREEN_Y = 0.27, SCREEN_Z = 0.142;
+function crt(screenMat) {      // beige CRT monitor on a riser, screen faces +z
+  put(B(0.34, 0.05, 0.3), M.beige2, 0, 0.025, -0.05);
+  put(B(0.22, 0.03, 0.2), M.beige, 0, 0.065, -0.05);
+  put(RB(0.4, 0.36, 0.16, 0.022), M.beige, 0, 0.26, 0.06);
+  put(C(0.12, 0.2, 0.26, 4), M.beige, 0, 0.25, -0.15, Math.PI / 4, -Math.PI / 2);
+  put(new THREE.PlaneGeometry(0.315, 0.245), M.glass, 0, SCREEN_Y, 0.1405);
+  put(B(0.03, 0.012, 0.01), M.beige2, 0.15, 0.115, 0.142);
+  put(B(0.012, 0.012, 0.01), M.beige2, 0.11, 0.115, 0.142);
+  if (screenMat) put(curvedScreen(SCREEN_W, SCREEN_H, 0.01), screenMat, 0, SCREEN_Y, SCREEN_Z);
+}
+function keyboard() { put(B(0.44, 0.025, 0.15), M.beige, 0, 0.7525, -0.15, 0, 0.05); }
+function chair(x, z, ry) {
+  at(x, 0, z, ry, () => {
+    put(RB(0.48, 0.08, 0.46, 0.03), M.chair, 0, 0.45, 0);
+    put(RB(0.46, 0.56, 0.07, 0.03), M.chair, 0, 0.88, 0.25, 0, 0.12);
+    put(B(0.05, 0.34, 0.04), M.chrome, 0, 0.6, 0.23);
+    put(C(0.025, 0.025, 0.34, 10), M.chrome, 0, 0.24, 0);
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2;
+      put(B(0.04, 0.03, 0.3), M.chrome, Math.sin(a) * 0.15, 0.06, Math.cos(a) * 0.15, a);
+      put(new THREE.SphereGeometry(0.025, 8, 6), M.chrome, Math.sin(a) * 0.3, 0.025, Math.cos(a) * 0.3);
+    }
+    for (const s of [-1, 1]) {
+      put(B(0.035, 0.2, 0.035), M.chrome, s * 0.26, 0.58, 0.06);
+      put(RB(0.06, 0.03, 0.24, 0.01), M.chair, s * 0.26, 0.69, 0.03);
+    }
+  });
+}
+function box(x, y, z, ry) {   // a packed cardboard box
+  at(x, y, z, ry, () => {
+    put(B(0.42, 0.28, 0.32), M.card, 0, 0.14, 0);
+    put(B(0.43, 0.005, 0.06), M.tape, 0, 0.283, 0);
+  });
+}
+
+/* =====================================================================
+   The office
+   ===================================================================== */
+const ROOM = { x0: -6.5, x1: 4.2, z0: -12.6, z1: 4, h: 2.7 };
+const RW = ROOM.x1 - ROOM.x0, RD = ROOM.z1 - ROOM.z0, CX = (ROOM.x0 + ROOM.x1) / 2, CZ = (ROOM.z0 + ROOM.z1) / 2;
+{
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), M.carpet);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(CX, 0, CZ); floor.receiveShadow = true;
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), M.ceil);
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(CX, ROOM.h, CZ);
+  scene.add(floor, ceil);
+
+  // walls
+  put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x0, ROOM.h / 2, CZ, Math.PI / 2);
+  put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x1, ROOM.h / 2, CZ, -Math.PI / 2);
+  put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
+  // window wall: sill, head, mullions, blinds, the bright city behind
+  put(B(RW, 0.85, 0.2), M.wall, CX, 0.425, ROOM.z0);
+  put(B(RW, 0.25, 0.2), M.wall, CX, ROOM.h - 0.125, ROOM.z0);
+  for (let x = ROOM.x0; x <= ROOM.x1 + 0.01; x += 1.2) put(B(0.07, 1.6, 0.12), M.mullion, x, 1.65, ROOM.z0 + 0.02);
+  put(B(RW, 0.06, 0.14), M.mullion, CX, 0.88, ROOM.z0 + 0.03);
+  for (let k = 0; k < 10; k++) put(B(RW, 0.035, 0.004), M.blind, CX, 2.42 - k * 0.042, ROOM.z0 + 0.12, 0, 0.5);
+  put(new THREE.PlaneGeometry(RW + 2, 2.4), M.sky, CX, 1.6, ROOM.z0 - 0.4);
+
+  // a column and the ADAM banner over the aisle
+  put(B(0.5, ROOM.h, 0.5), M.wall, -1.65, ROOM.h / 2, -3.6);
+  put(new THREE.PlaneGeometry(2.4, 0.79), new THREE.MeshStandardMaterial({ map: adamTex, roughness: 0.7, emissive: 0xffffff, emissiveMap: adamTex, emissiveIntensity: 0.25 }), 0.3, 2.0, -8.3);
+  for (const x of [-0.8, 1.4]) put(C(0.004, 0.004, 0.31, 4), M.chrome, x, 2.545, -8.3);
+
+  // ceiling light panels
+  for (let x = -4; x <= 3.3; x += 2.4) for (let z = 1.4; z > ROOM.z0; z -= 2.4) {
+    put(B(0.66, 0.03, 1.26), M.trim, x, ROOM.h - 0.012, z);
+    put(new THREE.PlaneGeometry(0.6, 1.2), M.troffer, x, ROOM.h - 0.03, z, 0, Math.PI / 2);
+  }
+
+  // cubicles: rows facing the windows, an aisle on the left of yours
+  const r = rng(77);
+  for (const x of [-4.9, -3.2, 0, 1.7]) for (const z of [0, -2.4, -4.8, -7.2, -9.6]) {
+    if (x === 0 && z === 0) continue;          // that one is yours
+    at(x, 0, z, 0, () => {
+      desk(); partitions(); keyboard();
+      at((r() - 0.5) * 0.2, 0.74, -0.45, 0, () => crt(r() < 0.45 ? M.saver : null));
+      chair((r() - 0.5) * 0.3, 0.38 + r() * 0.3, (r() - 0.5) * 1.4);
+      if (r() < 0.4) box(0.45 * (r() < 0.5 ? -1 : 1), 0.74, -0.35, (r() - 0.5) * 0.5);
+      if (r() < 0.5) put(B(0.21, 0.02, 0.29), M.paper, -0.5 + r() * 0.2, 0.75, -0.3, r());
+    });
+  }
+}
+
+/* ---------- your cubicle ---------- */
+const screenCanvas = document.createElement("canvas");
+screenCanvas.width = 640; screenCanvas.height = 480;
+const screenTex = new THREE.CanvasTexture(screenCanvas);
+screenTex.colorSpace = THREE.SRGBColorSpace;
+const screenMat = new THREE.MeshBasicMaterial({ map: screenTex, color: new THREE.Color(2.2, 2.2, 2.2) });
+const MON = V(0, 0.74, -0.45);                                        // your monitor's spot on the desk
+const SCREEN = V(0, MON.y + SCREEN_Y, MON.z + SCREEN_Z);              // centre of your screen
+{
+  desk(); partitions(); chair(0, 0.34, 0);
+  at(MON.x, MON.y, MON.z, 0, () => crt(null));
+  const screen = new THREE.Mesh(curvedScreen(SCREEN_W, SCREEN_H, 0.01), screenMat);
+  screen.position.copy(SCREEN);
+  scene.add(screen);
+
+  // sticky note on the bezel
+  const sticky = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), std({ map: stickyTex, roughness: 0.8 }));
+  sticky.position.set(MON.x + 0.165, MON.y + 0.395, MON.z + 0.142);
+  sticky.rotation.z = -0.12;
+  scene.add(sticky);
+
+  // keyboard with keys, mouse
+  keyboard();
+  const keys = new THREE.InstancedMesh(B(0.024, 0.012, 0.024), M.key, 56);
+  const mtx = new THREE.Matrix4();
+  let k = 0;
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 14; col++, k++) {
+    mtx.makeRotationX(0.05).setPosition(-0.19 + col * 0.0292, 0.771 + row * 0.0016, -0.1 - row * 0.03);
+    keys.setMatrixAt(k, mtx);
+  }
+  keys.castShadow = keys.receiveShadow = true;
+  scene.add(keys);
+  put(B(0.22, 0.004, 0.18), M.chair, 0.36, 0.742, -0.16);
+  put(RB(0.06, 0.03, 0.1, 0.014), M.beige, 0.36, 0.758, -0.16);
+
+  // mug, turned so the camera can read it
+  const mug = new THREE.Group();
+  mug.position.set(0.56, 0.74, -0.3);
+  const mugMat = std({ map: mugTex, roughness: 0.25 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.1, 32, 1, true), mugMat);
+  body.position.y = 0.05;
+  const inside = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.098, 32, 1, true), std({ color: 0xf0eee8, roughness: 0.3, side: THREE.BackSide }));
+  inside.position.y = 0.051;
+  const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.039, 32), std({ color: 0x1c0f07, roughness: 0.1 }));
+  coffee.rotation.x = -Math.PI / 2; coffee.position.y = 0.085;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.007, 10, 24, Math.PI), mugMat);
+  handle.position.set(0, 0.05, -0.042); handle.rotation.set(0, Math.PI / 2, -Math.PI / 2);
+  mug.add(body, inside, coffee, handle);
+  mug.traverse(o => { o.castShadow = o.receiveShadow = true; });
+  scene.add(mug);
+
+  // a plant nobody watered
+  at(-0.6, 0.74, -0.62, 0, () => {
+    put(new THREE.LatheGeometry([[0, 0], [0.055, 0], [0.07, 0.13], [0.075, 0.14], [0.075, 0.15], [0, 0.15]].map(([x, y]) => new THREE.Vector2(x, y)), 24), M.pot);
+    put(new THREE.CircleGeometry(0.068, 20), M.soil, 0, 0.135, 0, 0, -Math.PI / 2);
+    const lr = rng(5);
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2 + lr();
+      put(C(0.003, 0.004, 0.16, 5), M.dead, Math.cos(a) * 0.02, 0.21, Math.sin(a) * 0.02, -a, 0, 0.25);
+      put(new THREE.PlaneGeometry(0.035, 0.12), M.dead, Math.cos(a) * 0.08, 0.22, Math.sin(a) * 0.08, Math.PI / 2 - a, -1.1 - lr() * 0.4, 0);
+    }
+  });
+
+  // papers and a poster on your partition
+  put(B(0.21, 0.025, 0.29), M.paper, -0.42, 0.7525, -0.28, 0.2);
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.48), std({ map: synergyTex, roughness: 0.6 }));
+  poster.position.set(0.802, 0.97, -0.25);
+  poster.rotation.y = -Math.PI / 2;
+  scene.add(poster);
+
+  scene.userData.mug = mug;
+}
+bake();
+
+/* =====================================================================
+   You: a Mixamo mannequin posed in the chair (any Mixamo character fits the same code)
+   ===================================================================== */
+const dev = new THREE.Group();
+dev.position.set(0, -0.48, 0.3);
+dev.rotation.y = Math.PI;
+scene.add(dev);
+dev.updateMatrixWorld(true);
+let bones = null, bind = null;
+new GLTFLoader().load("https://threejs.org/examples/models/gltf/Xbot.glb", g => {
+  const model = g.scene;
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+    o.material = /Joints/.test(o.material.name) ? M.devJoint : M.devBody;
+  });
+  dev.add(model);
+  const b = n => model.getObjectByName("mixamorig" + n);
+  bones = {
+    spine: b("Spine"), spine1: b("Spine1"), head: b("Head"), headTop: b("HeadTop_End"),
+    up: [b("LeftUpLeg"), b("RightUpLeg")], leg: [b("LeftLeg"), b("RightLeg")], foot: [b("LeftFoot"), b("RightFoot")],
+    arm: [b("LeftArm"), b("RightArm")], fore: [b("LeftForeArm"), b("RightForeArm")], hand: [b("LeftHand"), b("RightHand")],
+  };
+  bind = new Map();
+  model.traverse(o => { if (o.isBone) bind.set(o, o.quaternion.clone()); });
+});
+
+const _p = V(0, 0, 0), _c = V(0, 0, 0), _d1 = V(0, 0, 0), _d2 = V(0, 0, 0);
+const _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qd = new THREE.Quaternion();
+function aim(bone, child, target) {               // turn a bone so its child lands on the target
+  bone.getWorldPosition(_p);
+  child.getWorldPosition(_c);
+  _d1.subVectors(_c, _p).normalize();
+  _d2.subVectors(target, _p).normalize();
+  _qd.setFromUnitVectors(_d1, _d2);
+  bone.getWorldQuaternion(_qw).premultiply(_qd);
+  bone.parent.getWorldQuaternion(_qp).invert();
+  bone.quaternion.copy(_qp.multiply(_qw));
+  bone.updateMatrixWorld(true);
+}
+const W = (x, y, z) => dev.localToWorld(V(x, y, z));
+function poseDev(t, typing) {
+  if (!bones) return;
+  for (const [bone, q] of bind) bone.quaternion.copy(q);
+  for (let i = 0; i < 2; i++) {
+    const s = i === 0 ? 1 : -1;
+    aim(bones.up[i], bones.leg[i], W(0.11 * s, 0.95, 0.44));
+    aim(bones.leg[i], bones.foot[i], W(0.14 * s, 0.54, 0.5));
+  }
+  aim(bones.spine, bones.spine1, W(0, 1.5, 0.13 + 0.006 * Math.sin(t * 1.6)));    // a slouch, breathing
+  for (let i = 0; i < 2; i++) {
+    const s = i === 0 ? 1 : -1;
+    const tap = typing ? Math.max(0, Math.sin(t * 16 + i * 1.9 + Math.sin(t * 2.3) * 2)) * 0.016 : 0;
+    aim(bones.arm[i], bones.fore[i], W(0.23 * s, 1.15, 0.06));
+    aim(bones.fore[i], bones.hand[i], W(0.12 * s, 1.265 + tap, 0.43));
+  }
+  aim(bones.head, bones.headTop, W(0.03 * Math.sin(t * 0.5), 2.6, 0.3 + 0.05 * Math.sin(t * 0.31)));
+}
+
+/* =====================================================================
+   What's on your screen
+   ===================================================================== */
+const CODE = `# invoice_report.py
+# TODO: ask ADAM to do this
+
+def total(invoices):
+    s = 0
+    for inv in invoices:
+        s += inv.amount
+    return s
+
+print(total(load("march.csv")))
+`;
+let codeN = 0, codeNext = 0, typingUntil = 0;
+const TERM = () => [
+  "MEGACORP OS 3.1",
+  "",
+  `login: ${inp.name.value.trim().toLowerCase()}`,
+  "password: ********",
+  "Last login: yesterday 18:42",
+  "",
+  `Welcome back, ${inp.name.value.trim()}.`,
+  "You have 1 new message.",
+  "",
+  "$ ",
+];
+let termLines = null, termShown = 0, blink = true;
+
+function drawScreen() {
+  const g = screenCanvas.getContext("2d"), w = 640, h = 480;
+  g.fillStyle = "#03100a"; g.fillRect(0, 0, w, h);
+  g.font = "30px VT323"; g.textBaseline = "top";
+  g.shadowColor = "rgba(109,255,142,.6)"; g.shadowBlur = 6;
+  if (termLines) {
+    let left = termShown;
+    termLines.forEach((l, i) => {
+      const part = l.slice(0, Math.max(0, left)); left -= l.length + 1;
+      g.fillStyle = i === 0 ? "#d4ffdd" : "#6dff8e";
+      g.fillText(part, 44, 40 + i * 34);
+    });
+    if (left >= 0 && blink) { g.fillStyle = "#d4ffdd"; g.fillRect(44 + g.measureText("$ ").width, 40 + 9 * 34 + 2, 13, 26); }
+  } else {
+    const lines = CODE.slice(0, codeN).split("\n");
+    lines.forEach((l, i) => {
+      g.fillStyle = "#1f6b37"; g.fillText(String(i + 1).padStart(2, " "), 24, 30 + i * 34);
+      g.fillStyle = l.trimStart().startsWith("#") ? "#3fae61" : "#6dff8e";
+      g.fillText(l, 76, 30 + i * 34);
+    });
+    const last = lines[lines.length - 1];
+    if (blink) { g.fillStyle = "#d4ffdd"; g.fillRect(76 + g.measureText(last).width, 30 + (lines.length - 1) * 34 + 2, 13, 26); }
+  }
+  g.shadowBlur = 0;
+  g.fillStyle = "rgba(0,0,0,.28)";
+  for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+  screenTex.needsUpdate = true;
+}
+function stepCode(now) {
+  if (termLines || now < codeNext) return;
+  codeN++;
+  if (codeN > CODE.length) { codeN = 0; codeNext = now + 2.5; drawScreen(); return; }
+  const ch = CODE[codeN - 1];
+  codeNext = now + (ch === "\n" ? 0.5 + Math.random() * 1.2 : 0.05 + Math.random() * 0.11);
+  if (ch !== "\n") typingUntil = now + 0.22;
+  drawScreen();
+}
+
+/* ---------- the same terminal, full screen on the tube (red = brightness) ---------- */
+const deskCanvas = document.createElement("canvas");
+const dx = deskCanvas.getContext("2d");
+let deskTex = new THREE.CanvasTexture(deskCanvas);
+let VW = 1, VH = 1, PR = 1;
+function drawDesk() {
+  dx.setTransform(1, 0, 0, 1, 0, 0);
+  dx.fillStyle = "#000"; dx.fillRect(0, 0, deskCanvas.width, deskCanvas.height);
+  dx.setTransform(PR, 0, 0, PR, 0, 0);
+  const fs = Math.round(VH * 0.05), lh = fs * 1.15, x0 = VW * 0.12, y0 = VH * 0.13;
+  dx.font = `${fs}px VT323`; dx.textBaseline = "top";
+  if (termLines) {
+    let left = termShown;
+    termLines.forEach((l, i) => {
+      const part = l.slice(0, Math.max(0, left)); left -= l.length + 1;
+      dx.fillStyle = i === 0 ? "rgb(255,0,0)" : "rgb(190,0,0)";
+      dx.fillText(part, x0, y0 + i * lh);
+    });
+    if (left >= 0 && blink) { dx.fillStyle = "rgb(255,0,0)"; dx.fillRect(x0 + dx.measureText("$ ").width, y0 + 9 * lh + fs * 0.08, fs * 0.45, fs * 0.84); }
+    dx.fillStyle = "rgb(95,0,0)";
+    dx.fillText("Esc  back to the office", x0, VH * 0.86);
+  }
+  deskTex.needsUpdate = true;
+}
+
+/* =====================================================================
+   Post: tone mapping, bloom, lens, grain for the office; the CRT for the desk view
+   ===================================================================== */
+const RES = 0.7;                 // the 3D is drawn at 70% and scaled up: school laptops (Intel UHD) can keep up
+const hdr = new THREE.WebGLRenderTarget(4, 4, {
+  samples: 2, type: THREE.HalfFloatType,
+  minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true,
+});
+const post = new THREE.ShaderMaterial({
+  uniforms: {
+    tHdr: { value: hdr.texture }, tDesk: { value: deskTex },
+    uTime: { value: 0 }, uMix: { value: 0 }, uFade: { value: 0 }, uAspect: { value: 2 }, uLines: { value: 300 },
+    uTint: { value: new THREE.Vector3(0.43, 1, 0.56) },
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */`
+    varying vec2 vUv;
+    uniform sampler2D tHdr, tDesk;
+    uniform float uTime, uMix, uFade, uAspect, uLines;
+    uniform vec3 uTint;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+    vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+    vec3 office(vec2 uv) {
+      vec2 d = uv - 0.5;
+      float ca = 0.004 * dot(d, d);
+      vec3 c = vec3(textureLod(tHdr, uv + d * ca, 0.0).r, textureLod(tHdr, uv, 0.0).g, textureLod(tHdr, uv - d * ca, 0.0).b);
+      vec3 b1 = textureLod(tHdr, uv, 3.0).rgb, b2 = textureLod(tHdr, uv, 5.0).rgb;
+      c += max(b1 - 1.0, 0.0) * 0.22 + max(b2 - 0.7, 0.0) * 0.3;
+      c = aces(c * 0.92);
+      c = pow(c, vec3(1.0 / 2.2));
+      c *= 1.0 - 0.32 * pow(length(d * vec2(1.0, 0.8)) * 1.3, 2.4);
+      c += (hash(gl_FragCoord.xy + fract(uTime) * 91.0) - 0.5) * 0.03;
+      return c;
+    }
+
+    vec3 tube(vec2 vUv) {
+      vec2 cc = vUv - 0.5;
+      vec2 uv = vUv + cc * dot(cc, cc) * 0.07;
+      float edge = rbox((uv - 0.5) * vec2(uAspect, 1.0), vec2(0.5 * uAspect, 0.5), 0.05);
+      float glass = 1.0 - smoothstep(-0.002, 0.002, edge);
+      float ly = uv.y * uLines, li = floor(ly), dy = fract(ly) - 0.5;
+      vec2 su = vec2(uv.x + (hash(vec2(li, floor(uTime * 30.0))) - 0.5) * 0.0006, uv.y);
+      float l = textureLod(tDesk, su, 0.0).r;
+      float halo = textureLod(tDesk, su, 3.0).r * 0.26;
+      l += (hash(vec2(floor(uv.x * uLines * uAspect), li) + fract(uTime * 7.31) * 113.0) - 0.5) * 0.05;
+      l = max(l, 0.0);
+      float w = mix(0.2, 0.52, clamp(l, 0.0, 1.0));
+      float I = l * exp(-(dy * dy) / (2.0 * w * w)) * 1.3 + halo;
+      I *= 0.95 + 0.05 * sin((uv.y - uTime * 0.12) * 6.2831);
+      vec3 c = uTint * I;
+      c = mix(c, vec3(I), smoothstep(0.85, 1.9, I) * 0.5);
+      c += uTint * 0.016;
+      c *= mix(0.5, 1.0, smoothstep(0.82, 0.28, length(cc * vec2(1.0, 0.92))));
+      c *= smoothstep(0.0, 0.04, -edge) * 0.35 + 0.65;
+      c += vec3(0.035) * smoothstep(0.45, 0.0, length((vUv - vec2(0.8, 0.86)) * vec2(1.0, 1.8)));
+      return c * glass;
+    }
+
+    void main() {
+      vec3 c = uMix < 1.0 ? office(vUv) : vec3(0.0);
+      if (uMix > 0.0) c = mix(c, tube(vUv), uMix);
+      gl_FragColor = vec4(c * (1.0 - uFade), 1.0);
+    }
+  `,
+});
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post);
+const postScene = new THREE.Scene();
+postScene.add(quad);
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+/* =====================================================================
+   Camera: over your shoulder, then into the monitor
+   ===================================================================== */
+const camera = new THREE.PerspectiveCamera(40, 2, 0.02, 60);
+const SHOT = { pos: V(-1.3, 1.74, 2.75), look: V(0.08, 0.95, -0.45), lens: -0.1 };
+const END = { pos: SCREEN.clone().add(V(0, 0, 0.25)), look: SCREEN.clone(), lens: 0 };
+const path = new THREE.CatmullRomCurve3([SHOT.pos, V(-0.6, 1.36, 1.1), V(-0.2, 1.12, 0.32), END.pos]);
+const ZOOM = 3.4, CROSS = 0.55;
+let mode = "office", zoomAt = 0, lens = SHOT.lens;
+
+// the mouse swings the camera a little around him, so the office has depth
+const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+const UP = V(0, 1, 0);
+addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse") return;
+  mouse.x = e.clientX / innerWidth * 2 - 1;
+  mouse.y = e.clientY / innerHeight * 2 - 1;
+});
+document.documentElement.addEventListener("pointerleave", () => { mouse.x = mouse.y = 0; });
+
+function setShot(k, t = 0) {
+  const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  const pos = path.getPoint(e), look = SHOT.look.clone().lerp(END.look, e);
+  const w = reduce ? 0 : 1 - e;                      // fades out as the camera heads into the monitor
+  if (w > 0) {
+    const yaw = (mouse.sx * 0.1 + Math.sin(t * 0.23) * 0.006) * w;
+    pos.sub(look).applyAxisAngle(UP, yaw).add(look);
+    pos.y += (-mouse.sy * 0.12 + Math.sin(t * 0.31) * 0.008) * w;
+  }
+  camera.position.copy(pos);
+  camera.lookAt(look);
+  lens = SHOT.lens * (1 - e);
+  camera.setViewOffset(VW, VH, lens * VW, 0, VW, VH);
+}
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  VW = w; VH = h; PR = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  hdr.setSize(Math.round(w * PR * RES), Math.round(h * PR * RES));
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  deskCanvas.width = Math.round(w * PR);
+  deskCanvas.height = Math.round(h * PR);
+  deskTex.dispose();
+  deskTex = new THREE.CanvasTexture(deskCanvas);
+  post.uniforms.tDesk.value = deskTex;
+  post.uniforms.uAspect.value = w / h;
+  post.uniforms.uLines.value = Math.round(h / 3);
+  setShot(mode === "office" ? 0 : Math.min(1, (performance.now() / 1000 - zoomAt) / ZOOM));
+  drawDesk();
+}
+new ResizeObserver(resize).observe(host);
+
+/* =====================================================================
+   Join
+   ===================================================================== */
+const EVENTS = {
+  S1: { group: "Senior 1", teams: false, mode: "solo", until: "open until Sat 20 Dec, 18:00" },
+  L2: { group: "Level 2", teams: true, mode: "teams of 3", until: "open until Sun 21 Dec, 12:00" },
+};
+const TEAMS = { "loop legends": ["omar", "lina"] };
+const inp = { code: $("code"), team: $("team"), name: $("name") };
+let step = "code", event = null;
+
+const HELP = {
+  team: "Use the same team name as your teammates.",
+  name: "This is how you show up on the scoreboard.",
+};
+function show() {
+  $("r-team").hidden = !(event && event.teams && step !== "code");
+  $("r-name").hidden = step !== "name";
+  for (const k of ["code", "team", "name"]) inp[k].readOnly = step !== k;
+  $("go").textContent = step === "name" ? "Sign in" : "Next";
+  $("back").hidden = step === "code";
+  if (inp[step]) inp[step].focus();
+}
+function info(k, text, bad = false) {
+  $("i-" + k).textContent = text;
+  $("r-" + k).classList.toggle("bad", bad);
+}
+
+function next() {
+  const v = inp[step] ? inp[step].value.trim() : "";
+  if (step === "code") {
+    const ev = EVENTS[v.slice(0, 2)];
+    if (!v) info("code", "Enter the event code.", true);
+    else if (!ev || v.length < 6) { event = null; info("code", "We couldn't find an event with this code.", true); }
+    else {
+      event = ev;
+      info("code", `${ev.group} · ${ev.mode} · ${ev.until}`);
+      step = ev.teams ? "team" : "name";
+      info(step, HELP[step]);
+    }
+  } else if (step === "team") {
+    if (v.length < 2) info("team", "Enter a team name.", true);
+    else {
+      const mates = TEAMS[v.toLowerCase()];
+      info("team", mates ? `You're joining ${mates.join(" and ")}.` : "This starts a new team.");
+      step = "name";
+      info("name", HELP.name);
+    }
+  } else if (step === "name") {
+    if (v.length < 2) info("name", "Enter your name.", true);
+    else { info("name", HELP.name); startZoom(); return; }
+  }
+  show();
+}
+function back() {
+  if (mode !== "office") { leaveDesk(); return; }
+  if (step === "name") { step = event && event.teams ? "team" : "code"; if (step === "team") info("team", HELP.team); }
+  else if (step === "team") step = "code";
+  if (step === "code") { event = null; info("code", ""); }
+  show();
+}
+function startZoom() {
+  mode = "zoom";
+  zoomAt = performance.now() / 1000;
+  $("panel").classList.add("gone");
+  $("adam").classList.add("gone");
+  document.activeElement.blur();
+  termLines = TERM();
+  termShown = 0;
+  drawScreen(); drawDesk();
+}
+function leaveDesk() {
+  mode = "office";
+  termLines = null;
+  post.uniforms.uMix.value = 0;
+  setShot(0);
+  $("panel").classList.remove("gone");
+  $("adam").classList.remove("gone");
+  show();
+  drawScreen();
+}
+
+inp.code.addEventListener("input", () => { inp.code.value = inp.code.value.toUpperCase().replace(/\s/g, ""); });
+for (const k of ["code", "team", "name"]) inp[k].addEventListener("input", () => { if ($("r-" + k).classList.contains("bad")) info(k, k === "code" ? "" : HELP[k]); });
+$("panel").addEventListener("submit", e => { e.preventDefault(); if (mode === "office") next(); });
+$("back").addEventListener("click", back);
+addEventListener("pointerdown", e => {          // clicking the 3D scene keeps the cursor in the form
+  if (mode !== "office" || e.target.closest(".card, .adam")) return;
+  e.preventDefault();
+  show();
+});
+addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); back(); } });
+
+// ADAM, the "AI" assistant. Every company site has one. This one is always busy.
+let adamBusy = 4381;
+setTimeout(() => $("bubble").classList.add("show"), 2500);
+$("adamBtn").addEventListener("click", () => {
+  $("bubble").classList.add("show");
+  $("bubbleText").textContent = `ADAM is answering ${(adamBusy += 1 + Math.floor(Math.random() * 40)).toLocaleString("en-US")} other messages. Please wait.`;
+});
+setInterval(() => { blink = !blink; drawScreen(); if (mode !== "office") drawDesk(); }, 530);
+
+// turn the mug so its text faces the camera
+{
+  const mug = scene.userData.mug, d = SHOT.pos.clone().sub(mug.position);
+  mug.rotation.y = Math.atan2(-d.z, d.x);
+}
+
+resize();
+show();
+document.fonts.load("30px VT323").then(() => { drawScreen(); drawDesk(); });
+
+/* =====================================================================
+   Loop
+   ===================================================================== */
+const clock = new THREE.Clock();
+let lastT = 0;
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime(), now = performance.now() / 1000;
+  const dt = Math.min(0.1, t - lastT); lastT = t;
+  post.uniforms.uTime.value = t;
+  post.uniforms.uFade.value = Math.max(0, 1 - t / 1.2);         // fade in from black
+
+  const ease = 1 - Math.exp(-dt * 3);                          // the camera follows the mouse softly
+  mouse.sx += (mouse.x - mouse.sx) * ease;
+  mouse.sy += (mouse.y - mouse.sy) * ease;
+
+  stepCode(now);
+  if (mode === "office") setShot(0, t);
+  else {
+    const k = Math.min(1, (now - zoomAt) / (reduce ? 0.01 : ZOOM));
+    setShot(k, t);
+    const shown = Math.floor(Math.max(0, now - zoomAt - 0.35) * 38);
+    if (shown !== termShown) { termShown = shown; drawScreen(); drawDesk(); }
+    post.uniforms.uMix.value = Math.min(1, Math.max(0, (now - zoomAt - ZOOM + 0.25) / CROSS));
+    if (post.uniforms.uMix.value >= 1) mode = "desk";
+  }
+
+  if (post.uniforms.uMix.value < 1) {
+    poseDev(t, now < typingUntil);
+    if (frame++ % 12 === 0) renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(hdr);
+    renderer.render(scene, camera);
+  }
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCam);
+});
+</script>
+</body>
+</html>

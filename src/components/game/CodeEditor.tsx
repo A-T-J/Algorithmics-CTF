@@ -1,0 +1,74 @@
+"use client";
+
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { python } from "@codemirror/lang-python";
+import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { tags as t } from "@lezer/highlight";
+import { useEffect, useRef } from "react";
+import { loadCode, saveCode } from "@/lib/storage";
+
+// green phosphor, like the rest of his screen: text inherits the font, size and glow
+const theme = EditorView.theme({
+  "&": { height: "100%", color: "var(--color-ph)", backgroundColor: "transparent" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "inherit", lineHeight: "1.2" },
+  ".cm-gutters": { backgroundColor: "transparent", color: "var(--color-ph-faint)", border: "none" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 1ch 0 0" },
+  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "rgb(109 255 142 / 0.06)" },
+  ".cm-activeLineGutter": { color: "var(--color-ph-dim)" },
+  ".cm-cursorLayer": { mixBlendMode: "difference" },                  // a lit block that inverts the letter under it
+  ".cm-cursor": { border: "none", width: "1ch", backgroundColor: "var(--color-ph)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "rgb(109 255 142 / 0.22)" },
+  ".cm-matchingBracket": { backgroundColor: "rgb(109 255 142 / 0.18)" },
+});
+
+const highlight = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.operatorKeyword], color: "var(--color-ph-hi)" },
+  { tag: t.comment, color: "var(--color-ph-dim)" },
+  { tag: [t.number, t.bool, t.null], color: "var(--color-ph-hi)" },
+]);
+
+/**
+ * The Python editor. It owns its text after mounting: the saved code (or the starter) is
+ * loaded on mount and every change is saved right away (the runner reads it from there).
+ * Remount it (with a new `key`) to switch files or reset.
+ */
+export default function CodeEditor({ file, starter, onRun }: {
+  file: string;
+  starter: string;
+  onRun: () => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const onRunRef = useRef(onRun);
+  useEffect(() => { onRunRef.current = onRun; });
+
+  useEffect(() => {
+    const doc = loadCode(file) ?? starter;
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc,
+        extensions: [
+          lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(),
+          indentUnit.of("    "), indentOnInput(), bracketMatching(),
+          python(), syntaxHighlighting(highlight), theme,
+          keymap.of([
+            { key: "Mod-Enter", run: () => { onRunRef.current(); return true; } },
+            indentWithTab, ...defaultKeymap, ...historyKeymap,
+          ]),
+          EditorView.contentAttributes.of({ "aria-label": `${file}, Python code` }),
+          EditorView.updateListener.of(u => {
+            if (!u.docChanged) return;
+            saveCode(file, u.state.doc.toString());
+          }),
+        ],
+      }),
+    });
+    view.focus();
+    return () => view.destroy();
+  }, [file, starter]);
+
+  return <div ref={host} className="absolute inset-0" />;
+}

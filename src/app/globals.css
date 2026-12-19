@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* school laptops are 1366 x 768: things get tighter on short screens */
+@custom-variant short (@media (max-height: 820px));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-terminal: var(--font-vt323), monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Artificialslop Corporation, the company in the story */
+@theme {
+  --color-navy: #10203d;
+  --color-corp: #1f5fd6;
+  --color-corp-dark: #184fb5;
+  --color-ink: #1b2433;
+  --color-muted: #5d6676;
+  --color-line: #c4cbd6;
+  --color-bad: #c62828;
+  --color-chip: #5fb3ff;
+
+  /* a chat "typing…" dot */
+  --animate-typing: typing 1.2s ease-in-out infinite;
+  @keyframes typing {
+    0%, 60%, 100% { opacity: 0.25; translate: 0 0; }
+    30% { opacity: 1; translate: 0 -2px; }
   }
 }
 
+/* The fired dev's green screen, where the heist is played */
+@theme {
+  --color-ph: #6dff8e;
+  --color-ph-hi: #d4ffdd;
+  --color-ph-dim: #2e8a47;
+  --color-ph-faint: #164526;
+  --color-crt: #061008;
+}
+
+/* phosphor glow on text */
+@utility phosphor {
+  text-shadow: 0 0 1px var(--color-ph), 0 0 8px rgb(109 255 142 / 0.28);
+}
+
+/* inverse video: lit block, dark letters */
+@utility inverse {
+  background: var(--color-ph);
+  color: var(--color-crt);
+  text-shadow: none;
+  box-shadow: 0 0 10px rgb(109 255 142 / 0.28);
+}
+
+@utility scanlines {
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.3) 2px 3px);
+}
+
+/* on-screen display over the camera picture: it gets the tube's scanlines too (needs a positioned element) */
+@utility osd {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.3) 2px 3px);
+  }
+}
+
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
+}
+
+body {
+  background: #000;
+  color: var(--color-ink);
 }
