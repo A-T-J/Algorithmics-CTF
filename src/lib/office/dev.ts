@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { disposeGeometries } from "@/lib/three/renderer";
+import { V } from "@/lib/three/builder";
 
 /**
  * You: a Mixamo character posed sitting and typing. The pose is solved from target points every
@@ -28,12 +30,15 @@ interface Bones {
   thumb: THREE.Bone[][];
 }
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const _p = V(0, 0, 0), _c = V(0, 0, 0), _d1 = V(0, 0, 0), _d2 = V(0, 0, 0);
 const _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qd = new THREE.Quaternion();
 const Y = V(0, 1, 0);
+const CURL = [0.32, 0.38, 0.28], THUMB = [0.1, 0.18, 0.15];   // relaxed bend per finger joint, radians
 
-/** Turn a bone so its descendant `child` lands on the target (world space). */
+/**
+ * Turn a bone so its descendant `child` lands on the target (world space). getWorldPosition and
+ * getWorldQuaternion refresh the bones they read, so no matrix update is needed in between.
+ */
 function aim(bone: THREE.Bone, child: THREE.Object3D, target: THREE.Vector3) {
   bone.getWorldPosition(_p);
   child.getWorldPosition(_c);
@@ -43,7 +48,6 @@ function aim(bone: THREE.Bone, child: THREE.Object3D, target: THREE.Vector3) {
   bone.getWorldQuaternion(_qw).premultiply(_qd);
   bone.parent!.getWorldQuaternion(_qp).invert();
   bone.quaternion.copy(_qp.multiply(_qw));
-  bone.updateMatrixWorld(true);
 }
 
 // X Bot's bind pose (model space, metres): hip joints at y 0.972, 8.2 cm either side of centre
@@ -85,40 +89,37 @@ export function createDev(scene: THREE.Scene, body: THREE.Material, joints: THRE
     model.traverse(o => { if ((o as THREE.Bone).isBone) bind.set(o as THREE.Bone, o.quaternion.clone()); });
   });
 
-  // `at` returns a shared vector: clone it when it has to outlive the next call
-  const T = V(0, 0, 0), _t = V(0, 0, 0), _w = V(0, 0, 0);
-  const at = (base: THREE.Vector3, x: number, y: number, z: number) => T.copy(base).add(_t.set(x, y, z));
+  // targets, reused every frame
+  const knee = V(0, 0, 0), ankle = V(0, 0, 0), tip = V(0, 0, 0), wrist = V(0, 0, 0), T = V(0, 0, 0), _w = V(0, 0, 0);
+  const at = (out: THREE.Vector3, base: THREE.Vector3, x: number, y: number, z: number) => out.set(base.x + x, base.y + y, base.z + z);
   // which finger each hand is pressing, and since when
   const press = [{ finger: 0, at: 0 }, { finger: 1, at: 0 }];
 
   function pose(t: number, typing: boolean) {
     if (!bones) return;
     const B = bones;
-    for (const [bone, q] of bind) bone.quaternion.copy(q);
-    root.updateMatrixWorld(true);
+    bind.forEach((q, bone) => bone.quaternion.copy(q));
 
     for (let i = 0; i < 2; i++) {
       const x = i === 0 ? -1 : 1;                              // his left is world −x
-      const knee = at(seat.hip, x * 0.115, -0.05, -0.43).clone();
-      aim(B.up[i], B.leg[i], knee);
-      const ankle = at(knee, x * 0.02, 0.084 - knee.y, -0.07).clone();
-      aim(B.leg[i], B.foot[i], ankle);
-      aim(B.foot[i], B.toe[i], at(ankle, x * 0.025, -0.087, -0.107));   // flat on the floor, toes a little out
+      aim(B.up[i], B.leg[i], at(knee, seat.hip, x * 0.115, -0.05, -0.43));
+      aim(B.leg[i], B.foot[i], at(ankle, knee, x * 0.02, 0.084 - knee.y, -0.07));
+      aim(B.foot[i], B.toe[i], at(T, ankle, x * 0.025, -0.087, -0.107));   // flat on the floor, toes a little out
     }
 
     // lean toward the keyboard, with breathing; the upper back rounds a little more than the lower
     const breathe = Math.sin(t * 1.5) * 0.004;
     B.spine.getWorldPosition(_w);
-    aim(B.spine, B.spine2, at(_w, 0, 0.19, -0.035 + breathe));
+    aim(B.spine, B.spine2, at(T, _w, 0, 0.19, -0.035 + breathe));
     B.spine2.getWorldPosition(_w);
-    aim(B.spine2, B.neck, at(_w, 0, 0.16, -0.06 + breathe));
+    aim(B.spine2, B.neck, at(T, _w, 0, 0.16, -0.06 + breathe));
 
     // look at the screen; now and then glance down at the keys or drift
     B.head.getWorldPosition(_w);
     const glance = typing ? 0.06 * Math.max(0, Math.sin(t * 0.7) - 0.6) : 0;
     _d2.subVectors(seat.screen, _w).normalize();
-    _d1.set(0, 1, 0).sub(_d2.clone().multiplyScalar(_d2.y)).normalize();   // "up" for a head facing the screen
-    aim(B.head, B.headTop, at(_w, _d1.x * 0.18 + Math.sin(t * 0.41) * 0.006, _d1.y * 0.18, _d1.z * 0.18 - glance - 0.02));
+    _d1.set(0, 1, 0).addScaledVector(_d2, -_d2.y).normalize();             // "up" for a head facing the screen
+    aim(B.head, B.headTop, at(T, _w, _d1.x * 0.18 + Math.sin(t * 0.41) * 0.006, _d1.y * 0.18, _d1.z * 0.18 - glance - 0.02));
 
     for (let i = 0; i < 2; i++) {
       const x = i === 0 ? -1 : 1;
@@ -126,24 +127,24 @@ export function createDev(scene: THREE.Scene, body: THREE.Material, joints: THRE
       if (typing && t - p.at > 0.11 + ((i * 0.37 + t * 13.1) % 1) * 0.08) { p.finger = Math.floor(((t * 7.3 + i * 0.61) % 1) * 4); p.at = t; }
       const reach = typing ? Math.sin(t * 2.1 + i * 2) * 0.012 : 0;
       const keys = i === 0 ? seat.keys.left : seat.keys.right;
-      const tip = at(keys, reach, typing ? 0 : 0.006, 0).clone();
-      const wrist = at(tip, x * 0.005, 0.034, 0.115).clone();
-      const elbow = at(wrist, x * 0.1, -0.07, 0.255);
-      aim(B.arm[i], B.fore[i], elbow);
+      at(tip, keys, reach, typing ? 0 : 0.006, 0);
+      at(wrist, tip, x * 0.005, 0.034, 0.115);
+      aim(B.arm[i], B.fore[i], at(T, wrist, x * 0.1, -0.07, 0.255));     // elbow
       aim(B.fore[i], B.hand[i], wrist);
       aim(B.hand[i], B.tip[i], tip);
       // relaxed curl; the pressing finger dips for a moment
-      B.fingers[i].forEach((joints, f) => {
+      const side = i === 0 ? 1 : -1;
+      for (let f = 0; f < 4; f++) {
         const down = typing && f === p.finger ? Math.max(0, 1 - (t - p.at) / 0.09) * 0.35 : 0;
-        joints.forEach((bone, k) => bone.rotateOnAxis(Y, (i === 0 ? 1 : -1) * ([0.32, 0.38, 0.28][k] + down * (k === 0 ? 1 : 0.6))));
-      });
-      B.thumb[i].forEach((bone, k) => bone.rotateOnAxis(Y, (i === 0 ? 1 : -1) * [0.1, 0.18, 0.15][k]));
+        for (let k = 0; k < 3; k++) B.fingers[i][f][k].rotateOnAxis(Y, side * (CURL[k] + down * (k === 0 ? 1 : 0.6)));
+      }
+      for (let k = 0; k < 3; k++) B.thumb[i][k].rotateOnAxis(Y, side * THUMB[k]);
     }
   }
 
   function dispose() {
     disposed = true;
-    root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    disposeGeometries(root);
     scene.remove(root);
   }
 

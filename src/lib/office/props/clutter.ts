@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { box, type Builder, cyl, lathe, V } from "@/lib/three/builder";
+import { std } from "@/lib/three/kit";
 import { paint, rng } from "@/lib/three/paint";
 import { drawLogo } from "@/lib/three/prints";
 import type { Materials } from "../materials";
@@ -30,7 +31,7 @@ import type { OfficeFonts } from "../textures";
 const TOP = 0.74;                              // desk top
 const BACK = -0.7775, SIDE = 0.8075;           // fabric faces of the back and side panels
 const END_Z = 0.672;                           // face of the trim strip on a side panel's free end
-const MUG_AT = V(0.62, TOP, -0.33);            // his mug, world space (his cubicle frame is the world frame)
+const MUG_AT = V(-0.28, TOP, -0.24);           // his mug, left of the keyboard where the camera can read it (world = his cubicle frame)
 const TAU = Math.PI * 2;
 const UP = V(0, 1, 0);
 
@@ -268,7 +269,7 @@ function drawBoxPrint(g: G, f: OfficeFonts) {
     ["BOX MAKER'S", "CERTIFICATE", "", "BURSTING TEST", "200 LBS / SQ IN", "SIZE LIMIT 75 IN"].forEach((s, i) =>
       text(g, s, w / 2, 48 + i * 17, `700 ${i < 2 ? 14 : 11}px ${f.sans}`, ink, "center", 120));
   });
-  inCell(g, IN.arrows, (g, w, h) => {
+  inCell(g, IN.arrows, (g, w) => {
     g.fillStyle = ink;
     for (const x of [w * 0.32, w * 0.68]) {
       g.fillRect(x - 7, 50, 14, 58);
@@ -302,7 +303,6 @@ function labelSlots(print: THREE.CanvasTexture, ink: THREE.CanvasTexture, f: Off
   };
 }
 
-const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 
 export function createClutterKit(fonts: OfficeFonts) {
   const print = paint(AT, AT, g => {
@@ -400,7 +400,8 @@ function cbox(w: number, h: number, d: number, c: number) {
 
 /** Two triangles through four corners given in order around the edge, turned to face `face`. */
 function quad(p: THREE.Vector3[], face: THREE.Vector3) {
-  let [a, b, c, d] = p;
+  const [a, , c] = p;
+  let [, b, , d] = p;
   const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
   if (n.dot(face) < 0) { [b, d] = [d, b]; n.negate(); }
   return geom([a, b, c, a, c, d].flatMap(v => [v.x, v.y, v.z]), [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], Array.from({ length: 6 }, () => [n.x, n.y, n.z]).flat());
@@ -681,7 +682,7 @@ function pinned(b: Builder, K: KM, c: Cell, w: number, h: number, x: number, y: 
 /** Everything on and around the developer's own desk (hero detail). Cubicle frame. Returns the mug group (the engine turns it toward the camera). */
 export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Scene): { mug: THREE.Group } {
   const K = kit.materials;
-  // right of the mouse: his mug, a ring where it usually stands, the plant nobody waters, a pen cup
+  // his mug (left of the keyboard); on the right a ring where it usually stands, the plant nobody waters, a pen cup
   const mug = heroMug(M);
   mug.position.copy(MUG_AT);
   scene.add(mug);

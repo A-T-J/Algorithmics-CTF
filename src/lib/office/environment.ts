@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { ROOM } from "./world";
+import { disposeGeometries } from "@/lib/three/renderer";
+import { LIGHTS, ROOM } from "./world";
 
 /**
  * Image-based light made from the office itself: a grid of bright ceiling panels, a wall of
@@ -32,13 +33,13 @@ export function createOfficeEnvironment(renderer: THREE.WebGLRenderer) {
   add(new THREE.PlaneGeometry(W, ROOM.h), mats.wall, CX, ROOM.h / 2, ROOM.z0 - 0.01);
   add(new THREE.PlaneGeometry(W, 1.55), mats.sky, CX, 1.65, ROOM.z0);
   for (let x = ROOM.x0; x <= ROOM.x1; x += 1.2) add(new THREE.BoxGeometry(0.08, 1.6, 0.05), mats.mullion, x, 1.65, ROOM.z0 + 0.03);
-  for (const x of [-4, -1.6, 0.8, 3.2]) for (let z = 1.4; z > ROOM.z0; z -= 2.4) add(new THREE.PlaneGeometry(0.6, 1.2), mats.panel, x, ROOM.h - 0.01, z, Math.PI / 2);
+  for (const x of LIGHTS.xs) for (const z of LIGHTS.zs) add(new THREE.PlaneGeometry(0.6, 1.2), mats.panel, x, ROOM.h - 0.01, z, Math.PI / 2);
   for (const x of [-4.05, -3.2, 0.85, 1.7]) for (let z = -0.8; z > -11; z -= 2.4) add(new THREE.BoxGeometry(1.66, 1.25, 0.05), mats.partition, x, 0.625, z);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(scene, 0.02, 0.05, 40);
   pmrem.dispose();
-  scene.traverse(o => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  disposeGeometries(scene);
   for (const m of Object.values(mats)) m.dispose();
   return env;
 }

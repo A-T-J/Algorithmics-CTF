@@ -56,22 +56,9 @@ function puff(x: number, y: number) {
   return BACK_CROWN * Math.max(0, 1 - (x / 0.235) ** 2) * Math.max(0, 1 - (y / 0.265) ** 2)
     + LUMBAR * Math.exp(-(((y - LUMBAR_Y) / 0.1) ** 2)) * Math.max(0, 1 - (x / 0.26) ** 2);
 }
-/** z of the back cushion's face on the centre line, at chair height y. */
-function frontZ(y: number, rec: number) {
-  const m = backMatrix(rec), v = new THREE.Vector3();
-  let lo = -0.26, hi = 0.26;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    v.set(0, mid, -BACK_T - puff(0, mid)).applyMatrix4(m);
-    if (v.y < y) lo = mid; else hi = mid;
-  }
-  return v.z;
-}
 
 /** Seat top surface height at the default gas-lift height. The developer sits on this. */
 export const CHAIR_SEAT_Y = SEAT_Y0 + SEAT_T + SEAT_CROWN;          // 0.470
-/** Front face of the back cushion at seat height + 0.3 m, in the chair frame (z). */
-export const CHAIR_BACK_Z = frontZ(CHAIR_SEAT_Y + 0.3, RECLINE);    // ~0.245
 
 /* ---------- geometry helpers ---------- */
 

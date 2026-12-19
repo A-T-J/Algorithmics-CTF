@@ -34,14 +34,16 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
   const ao = pass(/* glsl */`
     varying vec2 vUv;
     ${DEPTH}
-    uniform mat4 uProjInv;
+    uniform sampler2D tHdr;
+    uniform vec4 uProj;                 // projection m00, m11, m02, m12 (the last two are the lens shift)
     uniform vec2 uTexel, uRes;          // full-res texel, half-res size
-    uniform float uProjY, uRadius, uBias, uStrength;
+    uniform float uRadius, uBias, uStrength;
     const int N = 12;
 
+    // view-space position from depth: undo the perspective divide along this pixel's ray
     vec3 viewPos(vec2 uv) {
-      vec4 p = uProjInv * vec4(uv * 2.0 - 1.0, textureLod(tDepth, uv, 0.0).r * 2.0 - 1.0, 1.0);
-      return p.xyz / p.w;
+      float d = viewZ(uv);
+      return vec3(d * (uv * 2.0 - 1.0 + uProj.zw) / uProj.xy, -d);
     }
 
     void main() {
@@ -53,7 +55,7 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
       vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
 
       float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      float px = min(uRadius * uProjY * 0.5 * uRes.y / -P.z, 48.0);    // world radius in half-res pixels
+      float px = min(uRadius * uProj.y * 0.5 * uRes.y / -P.z, 48.0);    // world radius in half-res pixels
       float occ = 0.0;
       for (int i = 0; i < N; i++) {
         float a = (float(i) + noise) / float(N);
@@ -64,12 +66,14 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
         occ += max(0.0, dot(v, n) + P.z * uBias) / (vv + 0.003) * max(0.0, 1.0 - vv / (uRadius * uRadius));
       }
       float a = max(0.0, 1.0 - uStrength * occ / float(N));
+      // light sources take no occlusion, and what is right next to them is lit by them
+      a = mix(a, 1.0, smoothstep(1.4, 2.6, dot(textureLod(tHdr, vUv, 1.0).rgb, vec3(0.2126, 0.7152, 0.0722))));
       gl_FragColor = vec4(a, -P.z, 0.0, 1.0);
     }
   `, {
     ...shared,
-    uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
-    uProjY: { value: 1 }, uRadius: { value: 0.35 }, uBias: { value: 0.006 }, uStrength: { value: 1.6 },
+    tHdr: { value: hdr }, uProj: { value: new THREE.Vector4() }, uTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
+    uRadius: { value: 0.35 }, uBias: { value: 0.006 }, uStrength: { value: 1.6 },
   });
 
   /* ---------- 2. depth-aware blur, run horizontally then vertically ---------- */
@@ -96,7 +100,7 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
     uniform sampler2D tHdr, tAO, tDesk;
     uniform vec2 uAORes;
     uniform float uTime, uMix, uFade, uAspect, uLines, uExposure;
-    uniform float uFocus, uAperture, uAO, uDebug;
+    uniform float uFocus, uAperture, uAO;
     uniform vec3 uTint;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -129,14 +133,19 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
 
     vec3 office(vec2 uv) {
       float z = viewZ(uv);
-      // depth of field: blur radius in pixels grows with distance from the focus plane
+      // depth of field: blur radius in pixels grows with distance from the focus plane. One sample
+      // from a low mip shows its blocks, so out-of-focus pixels average four, one mip sharper.
       float coc = clamp(uAperture * abs(z - uFocus) / z, 0.0, 6.0);
-      float lod = max(0.0, log2(coc) - 0.5);
       vec2 d = uv - 0.5;
-      vec3 c = textureLod(tHdr, uv, lod).rgb;
-      // occlusion darkens lit surfaces, not light sources
-      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c *= mix(1.0, mix(1.0, occlusion(z), uAO), 1.0 - smoothstep(1.2, 2.5, lum));
+      vec3 c;
+      if (coc < 1.0) c = textureLod(tHdr, uv, 0.0).rgb;
+      else {
+        float lod = max(0.0, log2(coc) - 1.5);
+        vec2 o = coc * 0.25 / uAORes;                  // half the blur radius, in uv (uAORes is half the frame)
+        c = 0.25 * (textureLod(tHdr, uv + vec2(o.x, o.y * 0.4), lod).rgb + textureLod(tHdr, uv - vec2(o.x, o.y * 0.4), lod).rgb
+                  + textureLod(tHdr, uv + vec2(-o.x * 0.4, o.y), lod).rgb + textureLod(tHdr, uv + vec2(o.x * 0.4, -o.y), lod).rgb);
+      }
+      c *= mix(1.0, occlusion(z), uAO);                // the AO pass already left light sources unoccluded
       vec3 b1 = textureLod(tHdr, uv, 3.0).rgb, b2 = textureLod(tHdr, uv, 5.0).rgb, b3 = textureLod(tHdr, uv, 6.5).rgb;
       c += max(b1 - 1.0, 0.0) * 0.12 + max(b2 - 0.8, 0.0) * 0.16 + max(b3 - 0.6, 0.0) * 0.12;
       c = srgb(neutral(c * uExposure));
@@ -172,12 +181,10 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
       vec3 c = uMix < 1.0 ? office(vUv) : vec3(0.0);
       if (uMix > 0.0) c = mix(c, tube(vUv), uMix);
       gl_FragColor = vec4(c * (1.0 - uFade), 1.0);
-      if (uDebug > 0.5) gl_FragColor = vec4(vec3(occlusion(viewZ(vUv))), 1.0);
     }
   `, {
-    uDebug: { value: 0 },
     ...shared,
-    tHdr: { value: hdr }, tAO: { value: blurTarget.texture }, tDesk: { value: desk },
+    tHdr: { value: hdr }, tAO: { value: aoTarget.texture }, tDesk: { value: desk },
     uAORes: { value: new THREE.Vector2() },
     uTime: { value: 0 }, uMix: { value: 0 }, uFade: { value: 1 }, uAspect: { value: 2 }, uLines: { value: 300 },
     uExposure: { value: 1 }, uFocus: { value: 3.3 }, uAperture: { value: 3 }, uAO: { value: 1 },
@@ -206,8 +213,8 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
     },
 
     setCamera(camera: THREE.PerspectiveCamera) {
-      ao.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
-      ao.uniforms.uProjY.value = camera.projectionMatrix.elements[5];
+      const e = camera.projectionMatrix.elements;
+      ao.uniforms.uProj.value.set(e[0], e[5], e[8], e[9]);
       shared.uNear.value = camera.near;
       shared.uFar.value = camera.far;
     },
@@ -223,8 +230,7 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
         draw(renderer, blur, blurTarget);
         blur.uniforms.tAO.value = blurTarget.texture;
         blur.uniforms.uStep.value.set(0, 1 / aoTarget.height);
-        draw(renderer, blur, aoTarget);
-        final.uniforms.tAO.value = aoTarget.texture;
+        draw(renderer, blur, aoTarget);                  // the blurred result ends up back in aoTarget, which final reads
       }
       time?.("final");
       draw(renderer, final, null);

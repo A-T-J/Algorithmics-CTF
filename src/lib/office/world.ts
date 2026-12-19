@@ -15,9 +15,8 @@ import type { OfficeFonts } from "./textures";
 export const ROOM = { x0: -6.5, x1: 4.2, z0: -12.6, z1: 4, h: 2.7 };
 
 /** Your CRT: where it stands on the desk and where its screen is. */
-export const MONITOR = V(0, 0.74, -0.45);
+const MONITOR = V(0, 0.74, -0.45);
 export const SCREEN = MONITOR.clone().add(SCREEN_LOCAL);
-export { SCREEN_SIZE };
 
 // Your keyboard sits so its home row (F, J) is centred in front of you; the numpad sticks out right.
 const KEYBOARD = V(-(HOME_KEYS.left.x + HOME_KEYS.right.x) / 2, 0.74, -0.15);
@@ -27,7 +26,8 @@ const CHAIR_Z = 0.4;
 /** Cubicle columns in pairs that share a side panel (1.66 m apart), the main aisle between the pairs. */
 const COLUMNS = [-4.86, -3.2, 0, 1.66];
 const ROWS = [0, -2.4, -4.8, -7.2, -9.6];
-const LIGHTS = { xs: [-4, -1.6, 0.8, 3.2], zs: [1.4, -1, -3.4, -5.8, -8.2, -10.6] };
+/** The ceiling light grid (also drawn into the reflections, see environment.ts). */
+export const LIGHTS = { xs: [-4, -1.6, 0.8, 3.2], zs: [1.4, -1, -3.4, -5.8, -8.2, -10.6] };
 
 // the people who used to sit here
 const STAFF: [string, string][] = [
@@ -69,9 +69,7 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   b.put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
   dressWalls(b, M, K.walls);
 
-  // the suspended ceiling; slide the tile texture so its seams sit on the T-bar grid
-  const { gridOrigin } = suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
-  for (const t of [M.ceil.map, M.ceil.normalMap]) t?.offset.set(-(gridOrigin.x - ROOM.x0) / 0.6, -(gridOrigin.z - ROOM.z0) / 0.6);
+  suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
 
   // a column, and the ADAM banner over the aisle, hung on two wires
   b.put(box(0.5, ROOM.h, 0.5), M.wall, -1.65, ROOM.h / 2, -3.6);
@@ -126,5 +124,5 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
     keys: { left: KEYBOARD.clone().add(HOME_KEYS.left), right: KEYBOARD.clone().add(HOME_KEYS.right) },
     screen: SCREEN,
   };
-  return { layout: b.layout, mug, screen, seat };
+  return { layout: b.layout, mug, seat };
 }

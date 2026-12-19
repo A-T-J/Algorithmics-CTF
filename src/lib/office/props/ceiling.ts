@@ -61,7 +61,7 @@ export function suspendedCeiling(
   b: Builder, M: Materials, kit: ReturnType<typeof createCeilingKit>,
   room: { x0: number; x1: number; z0: number; z1: number; h: number },
   xs: number[], zs: number[],
-): { gridOrigin: { x: number; z: number } } {
+): void {
   const { x0, x1, z0, z1, h } = room;
   const { tbar, louvre, exit } = kit.materials;
   const yF = h - FT / 2 - 0.001;                  // flange centre: 1 mm clear of the tile plane so nothing z-fights
@@ -160,5 +160,6 @@ export function suspendedCeiling(
   b.put(box(0.3, 0.18, 0.05), tbar, ex, top - 0.09, ez);
   for (const s of [-1, 1]) b.put(new THREE.PlaneGeometry(0.27, 0.15), exit, ex, top - 0.09, ez + s * 0.0255, s > 0 ? 0 : Math.PI);
 
-  return { gridOrigin: { x: xl[0], z: zl[0] } };
+  // the tile plane (one 0.6 m tile per texture repeat, starting at x0/z0) slides so its seams sit on the grid
+  for (const t of [M.ceil.map, M.ceil.normalMap]) t?.offset.set(-(xl[0] - x0) / P, -(zl[0] - z0) / P);
 }

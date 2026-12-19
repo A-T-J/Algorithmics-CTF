@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { floorMaps } from "@/lib/three/bake";
+import { V } from "@/lib/three/builder";
 import { createGpuProfiler } from "@/lib/three/profiler";
 import { createRenderer, disposeGeometries } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
 import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
+import { createFreecam, type Freecam } from "./freecam";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
 import { createScreens } from "./screens";
@@ -18,6 +20,10 @@ export interface OfficeOptions {
   fonts: OfficeFonts;
   reducedMotion?: boolean;
   onMode?: (mode: OfficeMode) => void;
+  /** fly around freely instead of the fixed shot (for exploring the map); depth of field is off */
+  freecam?: boolean;
+  /** freecam only: called every frame after the camera moves */
+  onFreecam?: (cam: Freecam) => void;
 }
 
 export interface OfficeHandle {
@@ -28,7 +34,6 @@ export interface OfficeHandle {
   dispose(): void;
 }
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 // over his shoulder, then into the monitor
@@ -39,9 +44,8 @@ const ZOOM = 3.4, CROSS = 0.55;
 
 export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHandle {
   const reduce = !!opts.reducedMotion;
-  const renderer = createRenderer(host);
   // The room never moves, so its shadows are drawn once (when he has loaded) with a wide soft blur.
-  renderer.shadowMap.type = THREE.VSMShadowMap;
+  const renderer = createRenderer(host, THREE.VSMShadowMap);
 
   // the picture stays black until every texture is in, then fades up (no pop-in)
   const manager = new THREE.LoadingManager();
@@ -51,9 +55,10 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   /* ---------- scene and light ---------- */
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8a8f94);
+  // The office's own reflections, only on glossy things (see below). On every surface they cost
+  // ~17 ms a frame on an Intel UHD 620; matte surfaces get the same light from a hemisphere instead.
   const env = createOfficeEnvironment(renderer);
-  scene.environment = env.texture;
-  scene.environmentIntensity = 1;
+  scene.add(new THREE.HemisphereLight(0xf3f2ee, 0x6a6e76, 2.8));
 
   // the grid of ceiling panels, as one soft light from above and a little behind us (so the faces we see are lit)
   const ceilingLight = new THREE.DirectionalLight(0xfff3e4, 1.5);
@@ -69,10 +74,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const windowLight = new THREE.DirectionalLight(0xdbe7ff, 0.7);
   windowLight.position.set(-1, 2.2, -14);
   windowLight.target.position.set(0, 1, 0);
-  // his screen lights his hands and the keyboard a little green
-  const screenGlow = new THREE.PointLight(0x7dff9a, 0.05, 1.4, 2);
-  screenGlow.position.copy(SCREEN).add(V(0, 0, 0.12));
-  scene.add(ceilingLight, ceilingLight.target, windowLight, windowLight.target, screenGlow);
+  scene.add(ceilingLight, ceilingLight.target, windowLight, windowLight.target);
 
   /* ---------- materials and the world ---------- */
   const surfaces = createSurfaces(renderer, manager);
@@ -81,13 +83,18 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const screens = createScreens(opts.fonts.mono);
   const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color(2.2, 2.2, 2.2) });
   const office = buildOffice(scene, M, kits, screenMat);
+  for (const m of [...Object.values(M), ...kits.materials] as THREE.MeshStandardMaterial[]) {
+    if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) m.envMap = env.texture;   // metal, glass, glazed mug
+    // 8x anisotropic filtering on a room seen at grazing angles costs ~3 ms a frame on a UHD 620; 4x looks the same
+    for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.emissiveMap]) if (t) t.anisotropy = Math.min(t.anisotropy, 4);
+  }
 
   // baked contact shadows and light pools on the floor, light glow on the ceiling
   const { aoTex, lightTex } = floorMaps(office.layout, ROOM);
   const ceilLight = lightTex.clone();
   ceilLight.flipY = false;                            // the ceiling plane faces down, so its rows run the other way
   Object.assign(M.carpet, { aoMap: aoTex, lightMap: lightTex, lightMapIntensity: 0.9 });
-  Object.assign(M.ceil, { lightMap: ceilLight, lightMapIntensity: 1.3 });
+  Object.assign(M.ceil, { lightMap: ceilLight, lightMapIntensity: 2.6 });   // stands in for light bounced up off the room
   M.carpet.needsUpdate = M.ceil.needsUpdate = true;
 
   const toCam = SHOT.pos.clone().sub(office.mug.position);
@@ -99,7 +106,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const depth = new THREE.DepthTexture(4, 4);
   depth.type = THREE.UnsignedIntType;
   const hdr = new THREE.WebGLRenderTarget(4, 4, {
-    samples: 4, type: THREE.HalfFloatType, depthTexture: depth,
+    samples: 2, type: THREE.HalfFloatType, depthTexture: depth,   // 4x costs ~11% more on a UHD 620 for no visible gain here
     minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true,
   });
   const post = createPost(hdr.texture, depth, screens.desk);
@@ -110,6 +117,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let VW = 1, VH = 1, PR = 1;
   let debugView: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null, pinned = false;
+  const fly = opts.freecam ? createFreecam(camera, renderer.domElement, SHOT.pos, SHOT.look) : null;
 
   function setShot(k: number, t: number) {
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -134,6 +142,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
     const w = Math.max(1, Math.round(VW * PR * res)), h = Math.max(1, Math.round(VH * PR * res));
     hdr.setSize(w, h);
     post.setSize(w, h);
+    U.uAperture.value = fly ? 0 : h * 0.003;                     // blur in render-target pixels: same look at every size and scale
   };
 
   function resize() {
@@ -148,7 +157,6 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
     U.tDesk.value = screens.desk;
     U.uAspect.value = w / h;
     U.uLines.value = Math.round(h / 3);
-    U.uAperture.value = h * 0.004;                     // same look at every window size
   }
   const ro = new ResizeObserver(resize);
   ro.observe(host);
@@ -175,12 +183,13 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   if (gpu) {
     Object.assign(window, {
       __office: {
-        gpu: gpu.ms, renderer, uniforms: U, ao: post.aoUniforms, scene, hdr, lights: { ceilingLight, windowLight, screenGlow },
+        gpu: gpu.ms, renderer, uniforms: U, ao: post.aoUniforms, scene, hdr, lights: { ceilingLight, windowLight },
         get res() { return res; },
         /** pin the render scale (0.6-1), or undefined to let it follow the frame rate again */
         fixRes(v?: number) { pinned = v !== undefined; if (v) { res = v; sizeTargets(); } },
         /** look from (x, y, z) at (lx, ly, lz); view() goes back to the normal shot */
         view(x?: number, y?: number, z?: number, lx = 0, ly = 0.9, lz = -0.4) {
+          if (fly) { if (x !== undefined) fly.place(V(x, y!, z!), V(lx, ly, lz)); return; }   // freecam: jump there
           debugView = x === undefined ? null : { pos: V(x, y!, z!), look: V(lx, ly, lz) };
         },
       },
@@ -203,7 +212,11 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
     mouse.sy += (mouse.y - mouse.sy) * follow;
 
     screens.update(now, mode === "office" ? null : zoomAt);
-    if (mode === "office") setShot(0, t);
+    if (fly) {
+      fly.update(dt);
+      post.setCamera(camera);
+      opts.onFreecam?.(fly);
+    } else if (mode === "office") setShot(0, t);
     else {
       setShot(Math.min(1, (now - zoomAt) / (reduce ? 0.01 : ZOOM)), t);
       U.uMix.value = Math.min(1, Math.max(0, (now - zoomAt - ZOOM + 0.25) / CROSS));
@@ -247,6 +260,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
       removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       if (gpu) delete (window as { __office?: unknown }).__office;
+      fly?.dispose();
       dev.dispose();
       disposeGeometries(scene);
       for (const mat of [...Object.values(M), ...kits.materials, screenMat]) mat.dispose();

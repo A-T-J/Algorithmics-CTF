@@ -360,8 +360,6 @@ function shellPiece(pole: number[], a0: number, a1: number, n: number, rings: nu
   return g;
 }
 
-/** Where the mouse is (top centre of the mouse body) in the mouse frame. The palm hump is 12 mm behind it (+z, before `ry`). */
-export const MOUSE_TOP: THREE.Vector3 = V(MOUSE_AT.x, PAD.t + mouseY(0, 0), MOUSE_AT.z);
 
 /** The mouse pad print: company swag, navy cloth, worn pale where the mouse runs. Call once; the engine disposes it. */
 export function createInputKit(): { materials: { pad: THREE.Material }; textures: THREE.Texture[] } {

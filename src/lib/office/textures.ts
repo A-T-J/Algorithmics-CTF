@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { paint, rng } from "@/lib/three/paint";
 import { drawLogo } from "@/lib/three/prints";
 
-/* Things only the office needs: the screensaver, his sticky note and mug, the city outside. */
+/* Things only the office needs: the screensaver, his sticky note and mug, the banner. */
 
 /** CSS font families for text painted into textures. Loaded before the office is built. */
 export interface OfficeFonts {
@@ -66,8 +66,8 @@ export function adamBanner(fonts: OfficeFonts) {
     g.fillText("MEET ADAM", 286, 170);
     g.letterSpacing = "0px";
     g.fillStyle = "#9cc8ff";
-    g.font = `500 38px ${fonts.sans}`;
-    g.fillText("Works 24/7. Never needs a coffee break.", 292, 236);
+    g.font = `500 33px ${fonts.sans}`;
+    g.fillText("Works 24/7. Never needs a coffee break.", 292, 232);
     for (const [x, y] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]]) {
       g.fillStyle = "#b59a5a"; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#0b1529"; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
@@ -96,13 +96,5 @@ export function officePrints() {
     g.fillStyle = "#1a1a1a"; g.font = "bold 27px Arial, sans-serif"; g.textAlign = "center";
     g.fillText("WORLD'S", 128, 52); g.fillText("OKAYEST DEV", 128, 86);
   });
-  const sky = paint(1024, 256, (g, w, h) => {
-    const s = g.createLinearGradient(0, 0, 0, h);
-    s.addColorStop(0, "#bcd7f0"); s.addColorStop(1, "#eef3f4");
-    g.fillStyle = s; g.fillRect(0, 0, w, h);
-    const r = rng(9);
-    g.fillStyle = "#a9b9c8";
-    for (let x = 0; x < w;) { const bw = 30 + r() * 70, bh = 40 + r() * 120; g.fillRect(x, h - bh, bw, bh); x += bw + 6 + r() * 20; }
-  });
-  return { saver, sticky, mug, sky };
+  return { saver, sticky, mug };
 }

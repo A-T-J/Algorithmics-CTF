@@ -24,7 +24,7 @@ export function createMaterials(S: Surfaces, fonts: OfficeFonts) {
 
     /* ---- the room ---- */
     carpet:   std({ ...S.get("carpet", W, D), normalScale: n(0.9), color: 0x6c7682, roughness: 1 }),     // 1 m carpet tiles
-    fabric:   std({ ...S.get("fabric", 4.5, 3.5), normalScale: n(0.7), color: 0x76869a, roughness: 1, aoMap: aoPanel }),
+    fabric:   std({ ...S.get("fabric", 4.5, 3.5), normalScale: n(0.7), color: 0x93a3b8, roughness: 1, aoMap: aoPanel }),
     wall:     std({ ...S.get("wall", 8, 2.7), normalScale: n(0.5), color: 0xe7e4dd, roughness: 0.92, aoMap: aoWall }),
     ceil:     std({ ...S.get("ceiling", W / 0.6, D / 0.6), normalScale: n(0.8), roughness: 1 }),           // 60 cm tiles
     skirting: std({ color: 0x36383c, roughness: 0.55 }),                         // vinyl cove base along walls and panels
@@ -34,10 +34,9 @@ export function createMaterials(S: Surfaces, fonts: OfficeFonts) {
     /* ---- furniture ---- */
     laminate: std({ color: 0xcdc9c0, roughness: 0.55, roughnessMap: rough }),   // desk tops
     edge:     std({ color: 0x77756f, roughness: 0.4 }),                          // PVC edge band on desk tops and shelves
-    steel:    std({ color: 0x46484d, roughness: 0.5, metalness: 0.35, roughnessMap: rough, aoMap: aoPanel, aoMapIntensity: 0.6 }), // powder-coated legs, frames, pedestals
+    steel:    std({ color: 0x46484d, roughness: 0.5, metalness: 0.1, roughnessMap: rough, aoMap: aoPanel, aoMapIntensity: 0.6 }), // powder-coated legs, frames, pedestals (paint, so barely metallic)
     steelLight: std({ color: 0xa5a8ad, roughness: 0.38, metalness: 0.55 }),     // partition caps and trims
     alu:      std({ color: 0xc3c6ca, roughness: 0.25, metalness: 1, roughnessMap: rough }), // polished chair bases, handles
-    deskDark: std({ color: 0x55575c, roughness: 0.6, metalness: 0.4, aoMap: aoPanel, aoMapIntensity: 0.8 }),
 
     /* ---- plastics ---- */
     beige:    std({ color: 0xd8cdb2, roughness: 0.55, roughnessMap: rough }),   // computer plastic
@@ -59,12 +58,10 @@ export function createMaterials(S: Surfaces, fonts: OfficeFonts) {
     synergy:  std({ map: synergy, roughness: 0.6 }),
     sticky:   std({ map: P.sticky, roughness: 0.8 }),
     mug:      std({ map: P.mug, roughness: 0.25 }),
-    mugInside:std({ color: 0xf0eee8, roughness: 0.3, side: THREE.BackSide }),
     coffee:   std({ color: 0x1c0f07, roughness: 0.1 }),
 
     /* ---- light sources: unlit, brighter than white so they bloom ---- */
     saver:    glow(0.9, P.saver),
-    sky:      glow(3.2, P.sky),
     ledGreen: led(0.4, 3, 0.8),
     ledAmber: led(3, 1.6, 0.2),
 
