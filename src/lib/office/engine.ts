@@ -6,7 +6,7 @@ import { createRenderer, disposeGeometries } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
 import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
-import { createFreecam, type Freecam } from "./freecam";
+import { createExplore, type ExploreState } from "./explore";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
 import { createScreens } from "./screens";
@@ -20,10 +20,10 @@ export interface OfficeOptions {
   fonts: OfficeFonts;
   reducedMotion?: boolean;
   onMode?: (mode: OfficeMode) => void;
-  /** fly around freely instead of the fixed shot (for exploring the map); depth of field is off */
-  freecam?: boolean;
-  /** freecam only: called every frame after the camera moves */
-  onFreecam?: (cam: Freecam) => void;
+  /** walk around in third person instead of the fixed shot (V: fly camera); depth of field is off */
+  explore?: boolean;
+  /** explore only: called every frame after the camera moves */
+  onExplore?: (state: ExploreState) => void;
 }
 
 export interface OfficeHandle {
@@ -83,6 +83,8 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const screens = createScreens(opts.fonts.mono);
   const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color(2.2, 2.2, 2.2) });
   const office = buildOffice(scene, M, kits, screenMat);
+  const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
+  scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
   for (const m of [...Object.values(M), ...kits.materials] as THREE.MeshStandardMaterial[]) {
     if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) m.envMap = env.texture;   // metal, glass, glazed mug
     // 8x anisotropic filtering on a room seen at grazing angles costs ~3 ms a frame on a UHD 620; 4x looks the same
@@ -117,7 +119,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let VW = 1, VH = 1, PR = 1;
   let debugView: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null, pinned = false;
-  const fly = opts.freecam ? createFreecam(camera, renderer.domElement, SHOT.pos, SHOT.look) : null;
+  const explore = opts.explore ? createExplore(scene, camera, renderer.domElement, statics) : null;
 
   function setShot(k: number, t: number) {
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -142,7 +144,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
     const w = Math.max(1, Math.round(VW * PR * res)), h = Math.max(1, Math.round(VH * PR * res));
     hdr.setSize(w, h);
     post.setSize(w, h);
-    U.uAperture.value = fly ? 0 : h * 0.003;                     // blur in render-target pixels: same look at every size and scale
+    U.uAperture.value = explore ? 0 : h * 0.003;                     // blur in render-target pixels: same look at every size and scale
   };
 
   function resize() {
@@ -183,13 +185,13 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   if (gpu) {
     Object.assign(window, {
       __office: {
-        gpu: gpu.ms, renderer, uniforms: U, ao: post.aoUniforms, scene, hdr, lights: { ceilingLight, windowLight },
+        gpu: gpu.ms, renderer, uniforms: U, ao: post.aoUniforms, scene, hdr, lights: { ceilingLight, windowLight }, explore,
         get res() { return res; },
         /** pin the render scale (0.6-1), or undefined to let it follow the frame rate again */
         fixRes(v?: number) { pinned = v !== undefined; if (v) { res = v; sizeTargets(); } },
         /** look from (x, y, z) at (lx, ly, lz); view() goes back to the normal shot */
         view(x?: number, y?: number, z?: number, lx = 0, ly = 0.9, lz = -0.4) {
-          if (fly) { if (x !== undefined) fly.place(V(x, y!, z!), V(lx, ly, lz)); return; }   // freecam: jump there
+          if (explore) { if (x !== undefined) explore.flyTo(V(x, y!, z!), V(lx, ly, lz)); return; }   // fly camera: jump there
           debugView = x === undefined ? null : { pos: V(x, y!, z!), look: V(lx, ly, lz) };
         },
       },
@@ -212,10 +214,10 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
     mouse.sy += (mouse.y - mouse.sy) * follow;
 
     screens.update(now, mode === "office" ? null : zoomAt);
-    if (fly) {
-      fly.update(dt);
+    if (explore) {
+      explore.update(dt);
       post.setCamera(camera);
-      opts.onFreecam?.(fly);
+      opts.onExplore?.(explore.state);
     } else if (mode === "office") setShot(0, t);
     else {
       setShot(Math.min(1, (now - zoomAt) / (reduce ? 0.01 : ZOOM)), t);
@@ -260,7 +262,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
       removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       if (gpu) delete (window as { __office?: unknown }).__office;
-      fly?.dispose();
+      explore?.dispose();
       dev.dispose();
       disposeGeometries(scene);
       for (const mat of [...Object.values(M), ...kits.materials, screenMat]) mat.dispose();

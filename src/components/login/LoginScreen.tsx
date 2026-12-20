@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { OfficeHandle, OfficeMode } from "@/lib/office/engine";
+import type { ExploreMode } from "@/lib/office/explore";
 import { savePlayer } from "@/lib/storage";
 import AdamChat from "./AdamChat";
 import FreecamHud from "./FreecamHud";
@@ -11,14 +12,15 @@ import SignInCard, { type SignInDetails } from "./SignInCard";
 /**
  * The first screen: Artificialslop's office in 3D with the sign-in card on top.
  * three.js is loaded on demand after the page shows, so the card appears instantly.
- * With `freecam`, the sign-in UI is parked and you fly around the office instead (controls in FreecamHud).
+ * With `explore`, the sign-in UI is parked and you walk around the office instead (controls in FreecamHud).
  */
-export default function LoginScreen({ freecam = false }: { freecam?: boolean }) {
+export default function LoginScreen({ explore = false }: { explore?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const office = useRef<OfficeHandle | null>(null);
   const pending = useRef<string | null>(null);
   const readout = useRef<HTMLSpanElement>(null);
   const [mode, setMode] = useState<OfficeMode>("office");
+  const [moving, setMoving] = useState<ExploreMode>("walk");
   const router = useRouter();
 
   useEffect(() => {
@@ -36,13 +38,14 @@ export default function LoginScreen({ freecam = false }: { freecam?: boolean }) 
         fonts,
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
         onMode: setMode,
-        freecam,
-        onFreecam: cam => {
+        explore,
+        onExplore: s => {
           const el = readout.current, now = performance.now();
           if (!el || now - shownAt < 100) return;
           shownAt = now;
-          const p = cam.position, deg = Math.round((((-cam.yaw * 180) / Math.PI) % 360 + 360) % 360);
-          el.textContent = `x ${p.x.toFixed(2)}  y ${p.y.toFixed(2)}  z ${p.z.toFixed(2)} · facing ${deg}° · ${cam.speed.toFixed(1)} m/s`;
+          setMoving(s.mode);                       // the same value again does not re-render
+          const p = s.position, deg = Math.round((((-s.yaw * 180) / Math.PI) % 360 + 360) % 360);
+          el.textContent = `x ${p.x.toFixed(2)}  y ${p.y.toFixed(2)}  z ${p.z.toFixed(2)} · facing ${deg}° · ${s.speed.toFixed(1)} m/s`;
         },
       });
       if (pending.current) office.current.signIn(pending.current);   // signed in before the 3D was ready
@@ -52,7 +55,7 @@ export default function LoginScreen({ freecam = false }: { freecam?: boolean }) 
       office.current?.dispose();
       office.current = null;
     };
-  }, [freecam]);
+  }, [explore]);
 
   // on his screen: Enter starts the heist, Esc goes back to the office
   useEffect(() => {
@@ -76,7 +79,7 @@ export default function LoginScreen({ freecam = false }: { freecam?: boolean }) 
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
-      {freecam ? <FreecamHud readout={readout} /> : <>
+      {explore ? <FreecamHud mode={moving} readout={readout} /> : <>
         <SignInCard hidden={mode !== "office"} onSignIn={signIn} />
         <AdamChat hidden={mode !== "office"} />
       </>}

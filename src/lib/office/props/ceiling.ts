@@ -6,7 +6,7 @@ import type { Materials } from "@/lib/office/materials";
 
 /*
  * Suspended ceiling: 600 mm exposed T-bar grid, 600 x 1200 louvred troffers, supply diffusers, return
- * grilles, pendant sprinklers, smoke detectors, an EXIT sign. Everything hangs at or just below y = h;
+ * grilles, pendant sprinklers, smoke detectors. Everything hangs at or just below y = h;
  * the tile plane itself (drawn elsewhere, at y = h) sits on top of the grid flanges.
  * Layout is all derived from the troffer positions so the grid, fixtures and tiles stay aligned.
  */
@@ -30,22 +30,12 @@ export function createCeilingKit() {
       g.fillRect(i * 32 + 2, j * 32 + 2, 28, 28);
     }
   });
-  const exit = paint(256, 160, (g, w, h) => {
-    g.fillStyle = "#0b8a3c";
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = "#eafff0";
-    g.font = "bold 104px Arial, Helvetica, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("EXIT", w / 2, h / 2 + 6);
-  });
   return {
     materials: {
       tbar: new THREE.MeshStandardMaterial({ color: 0xeeeeec, roughness: 0.42, metalness: 0.12 }), // white-enamelled steel
       louvre: glow(4.2, louvre),
-      exit: glow(2.4, exit),
     },
-    textures: [louvre, exit] as THREE.Texture[],
+    textures: [louvre] as THREE.Texture[],
   };
 }
 
@@ -63,7 +53,7 @@ export function suspendedCeiling(
   xs: number[], zs: number[],
 ): void {
   const { x0, x1, z0, z1, h } = room;
-  const { tbar, louvre, exit } = kit.materials;
+  const { tbar, louvre } = kit.materials;
   const yF = h - FT / 2 - 0.001;                  // flange centre: 1 mm clear of the tile plane so nothing z-fights
   // A troffer replaces two tiles, so its edges are grid lines: that fixes the whole grid.
   const gx = xs[0] - P / 2, gz = zs[0] - P;
@@ -151,14 +141,6 @@ export function suspendedCeiling(
     if (i >= gapsX.length || j >= gapsZ.length) continue;
     b.put(lathe(dome, 16), tbar, gapsX[i] + 1.8, h, gapsZ[j] - 0.9);
   }
-
-  /* ---- EXIT sign over the main aisle: ceiling canopy, two rods, double-sided lit face ---- */
-  const ex = xs[Math.min(1, xs.length - 1)], ez = zs[Math.min(2, zs.length - 1)] - 1.2;  // middle of a gap between rows
-  const top = h - 0.25;
-  b.put(box(0.12, 0.012, 0.04), tbar, ex, h - 0.0075, ez);
-  for (const s of [-1, 1]) b.put(cyl(0.004, 0.004, 0.25, 6), M.steelLight, ex + s * 0.1, h - 0.125, ez);
-  b.put(box(0.3, 0.18, 0.05), tbar, ex, top - 0.09, ez);
-  for (const s of [-1, 1]) b.put(new THREE.PlaneGeometry(0.27, 0.15), exit, ex, top - 0.09, ez + s * 0.0255, s > 0 ? 0 : Math.PI);
 
   // the tile plane (one 0.6 m tile per texture repeat, starting at x0/z0) slides so its seams sit on the grid
   for (const t of [M.ceil.map, M.ceil.normalMap]) t?.offset.set(-(xl[0] - x0) / P, -(zl[0] - z0) / P);

@@ -1,21 +1,27 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
+import type { ExploreMode } from "@/lib/office/explore";
 
-/** Controls and camera position over the office while flying around it (for exploring the map). */
-export default function FreecamHud({ readout }: { readout: RefObject<HTMLSpanElement | null> }) {
-  const [flying, setFlying] = useState(false);
+const HELP: Record<ExploreMode, string> = {
+  walk: "WASD walk · mouse look · Shift run · wheel zoom · V fly",
+  fly: "WASD fly · mouse look · E/Space up · Q/C down · Shift fast · wheel speed · V walk",
+};
+
+/** Controls and position over the office while walking or flying around it (for exploring the map). */
+export default function FreecamHud({ mode, readout }: { mode: ExploreMode; readout: RefObject<HTMLSpanElement | null> }) {
+  const [captured, setCaptured] = useState(false);
 
   useEffect(() => {
-    const onLock = () => setFlying(document.pointerLockElement !== null);
+    const onLock = () => setCaptured(document.pointerLockElement !== null);
     document.addEventListener("pointerlockchange", onLock);
     return () => document.removeEventListener("pointerlockchange", onLock);
   }, []);
 
   return (
     <div style={BOX}>
-      <div>{flying ? "Esc to release the mouse" : "Click the picture to fly"}</div>
-      <div style={DIM}>WASD fly · mouse look · E/Space up · Q/C down · Shift fast · wheel speed</div>
+      <div>{captured ? "Esc to release the mouse" : "Click the picture to take the mouse"}</div>
+      <div style={DIM}>{HELP[mode]}</div>
       <span ref={readout} style={DIM} />
     </div>
   );
