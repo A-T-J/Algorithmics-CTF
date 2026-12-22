@@ -1,32 +1,49 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { blendPose, HANDOVER, takePose, type BonePose } from "./bones";
+import { inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/crew/avatar";
+import { avatarUrl } from "@/lib/crew/roster";
 import type { FloorGrid } from "./collision";
 import type { Controls } from "./controls";
 
 /**
- * You, in third person: a Mixamo character (placeholder: X Bot) walking the office, with the camera
- * on a boom behind him. Mouse orbits, WASD walks relative to the camera, Shift runs, wheel zooms.
- * The boom shortens when a wall, panel or the ceiling would come between him and the camera.
+ * You, in third person, walking the office with the camera on a boom behind you. Mouse orbits,
+ * WASD walks relative to the camera, Shift hurries, wheel zooms. The boom shortens when a wall,
+ * panel or the ceiling would come between you and the camera.
+ *
+ * You are the crew member you picked (a Rocketbox avatar with its motion-captured pack: idle,
+ * walk, and sitting down on a chair and getting up), or X Bot when there is no crew (the parked
+ * login screen). The pack's clips travel; here they play in place, and the walking code (or, for
+ * the chair clips, whoever called perform) moves you instead.
  */
-const MODEL = "/assets/models/xbot.glb";
+const XBOT = "/assets/models/xbot.glb";
 const RADIUS = 0.22;                          // his footprint
-const WALK = 1.45, RUN = 3.2;                 // m/s
-const CLIP = { walk: 1.45, run: 3.7 };        // ground speed the clips were animated at (in place)
 const PIVOT = 1.6;                            // the boom turns around this point over his feet (head height)
 const LOOK = 0.0022;                          // radians per pixel of mouse
 
-type Clip = "idle" | "walk" | "run";
+/** Who walks: a crew member's avatar, or X Bot. */
+export interface Crew { id: string; female: boolean }
+
+type Loco = "idle" | "walk" | "run";
+export type Act = "sit" | "stand";
+interface Gait { walk: number; run: number; clip: { walk: number; run: number } }
+// m/s on foot, and the ground speed each clip was animated at. The crew have no run: they hurry, the walk sped up.
+const GAIT: Record<"xbot" | "crew", Gait> = {
+  xbot: { walk: 1.45, run: 3.2, clip: { walk: 1.45, run: 3.7 } },
+  crew: { walk: 1.3, run: 2.1, clip: { walk: 1.0, run: 1.0 } },   // the pack's walk covers 1.21 m in its 1.2 s
+};
+type Drift = (t: number, out: THREE.Vector3) => THREE.Vector3;
+
 const blend = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera, controls: Controls, grid: FloorGrid,
-                             start: { x: number; z: number; heading: number }) {
+                             start: { x: number; z: number; heading: number }, crew?: Crew) {
   const root = new THREE.Group();
   const spot = grid.nearestFree(start.x, start.z, RADIUS);
   root.position.set(spot.x, 0, spot.z);
   root.rotation.y = start.heading;
   scene.add(root);
+  const gait = GAIT[crew ? "crew" : "xbot"];
 
   // the room's shadows are drawn once, so he gets a soft blob on the carpet instead of a cast shadow
   const blobTex = (() => {
@@ -47,30 +64,61 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   scene.add(blob);
 
   let model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, disposed = false;
-  const actions = {} as Record<Clip, THREE.AnimationAction>;
-  const weight: Record<Clip, number> = { idle: 1, walk: 0, run: 0 };
+  const loco: Partial<Record<Loco, THREE.AnimationAction>> = {};
+  const weight: Record<Loco, number> = { idle: 1, walk: 0, run: 0 };
+  const acts: Partial<Record<Act, { action: THREE.AnimationAction; drift: Drift }>> = {};
+  // the one-shot playing (or held on its last frame), and how much it covers the walking clips
+  let act: Act | null = null, actWeight = 0;
   // walking himself somewhere (to the chair, a step away from it): no collision, the path is chosen for him
   let script: { pts: THREE.Vector3[]; i: number; face: number; done: boolean } | null = null;
-  // a pose handed over from the sitter, blended out
-  let from: BonePose | null = null, fromT = 0;
+  // someone else is placing him (sitting down, seated, getting up)
+  let held = false;
 
-  new GLTFLoader().load(MODEL, gltf => {
-    if (disposed) return;
-    model = gltf.scene;
+  function setup(scene3: THREE.Object3D, clips: { idle: THREE.AnimationClip; walk: THREE.AnimationClip; run?: THREE.AnimationClip },
+                 chair?: { sit?: { clip: THREE.AnimationClip; drift: Drift }; stand?: { clip: THREE.AnimationClip; drift: Drift } }) {
+    model = scene3;
     model.traverse(o => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
     });
+    model.visible = root.visible;
     root.add(model);
     mixer = new THREE.AnimationMixer(model);
-    for (const name of ["idle", "walk", "run"] as Clip[]) {
-      const clip = gltf.animations.find(a => a.name === name)!;
-      actions[name] = mixer.clipAction(clip).play();
-      actions[name].setEffectiveWeight(weight[name]);
+    for (const name of ["idle", "walk", "run"] as Loco[]) {
+      const clip = clips[name];                      // no run clip: he hurries on the walk, sped up
+      if (!clip) continue;
+      loco[name] = mixer.clipAction(clip, model).play();
+      loco[name].setEffectiveWeight(weight[name]);
     }
-  });
+    for (const name of ["sit", "stand"] as Act[]) {
+      const c = chair?.[name];
+      if (!c) continue;
+      const action = mixer.clipAction(c.clip, model);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;               // sat down, he stays down
+      acts[name] = { action, drift: c.drift };
+    }
+  }
+
+  if (crew) {
+    Promise.all([loadGltf(avatarUrl(crew.id)), loadClips(crew.female)]).then(([g, pack]) => {
+      if (disposed) return;
+      tidyAvatar(g.scene);
+      const by = (n: string) => pack.find(a => a.name === n);
+      const idle = by("idle"), walk = by("walk"), sit = by("sit_down_chair"), stand = by("stand_up_chair");
+      if (!idle || !walk) throw new Error("the animation pack has no idle or walk");
+      setup(g.scene, { idle: inPlace(idle).clip, walk: inPlace(walk, { keepX: true }).clip },
+            { sit: sit && inPlace(sit), stand: stand && inPlace(stand) });
+    }).catch(err => console.warn("avatar failed to load", err));
+  } else {
+    new GLTFLoader().load(XBOT, gltf => {
+      if (disposed) return;
+      const by = (n: string) => gltf.animations.find(a => a.name === n)!;
+      setup(gltf.scene, { idle: by("idle"), walk: by("walk"), run: by("run") });
+    });
+  }
 
   // walking
   let heading = start.heading, speed = 0, shownSpeed = 0;
@@ -80,28 +128,43 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   let yaw = start.heading + Math.PI, pitch = 0.28, boom = 2.4, shown = boom;
   const pivot = new THREE.Vector3(), arm = new THREE.Vector3(), end = new THREE.Vector3();
 
+  function animate(dt: number) {
+    if (!mixer) return;
+    // idle / walk / run by how fast he is really going, each clip played at the matching pace
+    const target: Loco = shownSpeed < 0.15 ? "idle" : loco.run && shownSpeed > (gait.walk + gait.run) / 2 ? "run" : "walk";
+    actWeight += ((act ? 1 : 0) - actWeight) * blend(10, dt);
+    for (const name of ["idle", "walk", "run"] as Loco[]) {
+      weight[name] += ((name === target ? 1 : 0) - weight[name]) * blend(8, dt);
+      loco[name]?.setEffectiveWeight(weight[name] * (1 - actWeight));
+    }
+    if (loco.walk) loco.walk.timeScale = Math.max(0.5, shownSpeed / gait.clip.walk);
+    if (loco.run) loco.run.timeScale = Math.max(0.6, shownSpeed / gait.clip.run);
+    for (const name of ["sit", "stand"] as Act[]) acts[name]?.action.setEffectiveWeight(name === act ? actWeight : 0);
+    mixer.update(dt);
+  }
+
   return {
     get position() { return root.position; },
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
 
-    /** hide him while the seated pose takes over (interact mode) */
     setVisible(v: boolean) { root.visible = v; blob.visible = v; },
 
     /**
-     * Stand him at (x, z) facing `face` radians (on the nearest free spot unless `exact`), the boom
-     * reset: behind him, or swung round to `yaw`.
+     * Stand him at (x, z) facing `face` radians (on the nearest free spot unless `exact`), walking
+     * again, the boom reset: behind him, or swung round to `yaw`.
      */
     place(x: number, z: number, face: number, o: { yaw?: number; exact?: boolean } = {}) {
-      const spot = o.exact ? { x, z } : grid.nearestFree(x, z, RADIUS);
-      root.position.set(spot.x, 0, spot.z);
+      const at = o.exact ? { x, z } : grid.nearestFree(x, z, RADIUS);
+      root.position.set(at.x, 0, at.z);
       heading = face;
       root.rotation.y = face;
       yaw = o.yaw ?? face + Math.PI; pitch = 0.28; boom = 2.4; shown = boom;
       speed = 0; shownSpeed = 0;
       dir.set(Math.sin(face), 0, Math.cos(face));
       script = null;
-      blob.position.set(spot.x, 0.002, spot.z);
+      held = false;
+      blob.position.set(at.x, 0.002, at.z);
     },
 
     /** walk him through `pts` (no collision: the caller picks a clear path), then turn him to `face` */
@@ -109,10 +172,41 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     /** he got where walkTo sent him and has turned round */
     get arrived() { return !!script?.done; },
 
-    /** his pose right now, for the sitter to take over from */
-    takePose: () => (model ? takePose(model) : new Map() as BonePose),
-    /** start from the sitter's pose and blend into his own animation */
-    blendFrom(pose: BonePose) { from = pose; fromT = 0; },
+    /** he can sit on a chair and get up (the crew can; X Bot can't) */
+    get canSit() { return !!acts.sit && !!acts.stand; },
+    /**
+     * Play the chair clip, in place, at `rate`. Returns how long it takes (s). Place him yourself
+     * meanwhile (hold), moving him by drift() as it plays; it stays on its last frame when done.
+     */
+    perform(name: Act, rate = 1) {
+      const a = acts[name];
+      if (!a) return 0;
+      if (act && act !== name) actWeight = 1;      // seated to getting up: the same pose, no fade
+      act = name;
+      a.action.reset().setEffectiveTimeScale(rate).play();
+      return a.action.getClip().duration / rate;
+    },
+    /** how far the chair clip has carried his hips so far, in his own frame (+z forward) */
+    drift(out: THREE.Vector3) {
+      const a = act && acts[act];
+      return a ? a.drift(a.action.time, out) : out.set(0, 0, 0);
+    },
+    /** the whole of a chair clip's travel */
+    reach(name: Act, out: THREE.Vector3) {
+      const a = acts[name];
+      return a ? a.drift(a.action.getClip().duration, out) : out.set(0, 0, 0);
+    },
+    /** back on his feet: the walking clips take over again */
+    walkAgain() { act = null; },
+    /** put him exactly here, facing `face` (while sitting down, seated, getting up) */
+    hold(x: number, y: number, z: number, face: number) {
+      held = true;
+      script = null;
+      root.position.set(x, y, z);
+      heading = face;
+      root.rotation.y = face;
+      speed = 0; shownSpeed = 0;
+    },
 
     /** where the boom camera rests: the shot to fly back to when standing up */
     shot() {
@@ -121,20 +215,25 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       return { pos: pivot.clone().addScaledVector(arm, boom), look: pivot.clone() };
     },
 
-    /** `driving` is false while someone else has the camera: he just slows to a stop and idles */
+    /** `driving` is false while someone else has the camera: he slows to a stop, or walks where he's sent */
     update(dt: number, driving: boolean) {
+      if (held) {
+        blob.position.set(root.position.x, 0.002, root.position.z);
+        animate(dt);
+        return;
+      }
       want.set(0, 0, 0);
       let run = false;
       if (driving) {
-        const { dx, dy, wheel } = controls.take(), held = controls.held;
+        const { dx, dy, wheel } = controls.take(), keys = controls.held;
         yaw -= dx * LOOK;
         pitch = Math.min(1.25, Math.max(-0.35, pitch + dy * LOOK));
         boom = Math.min(4.5, Math.max(1, boom * Math.exp(wheel * 0.001)));
-        const f = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0);
-        const s = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0);
+        const f = (keys("KeyW", "ArrowUp") ? 1 : 0) - (keys("KeyS", "ArrowDown") ? 1 : 0);
+        const s = (keys("KeyD", "ArrowRight") ? 1 : 0) - (keys("KeyA", "ArrowLeft") ? 1 : 0);
         // forward is where the camera looks, flattened onto the floor
         want.set(-Math.sin(yaw) * f + Math.cos(yaw) * s, 0, -Math.cos(yaw) * f - Math.sin(yaw) * s);
-        run = held("ShiftLeft", "ShiftRight");
+        run = keys("ShiftLeft", "ShiftRight");
       }
       const p = root.position, ox = p.x, oz = p.z;
       let left = 0;                                  // scripted: how far to the next point
@@ -142,9 +241,8 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
         let to = script.pts[script.i];
         left = Math.hypot(to.x - p.x, to.z - p.z);
         if (left < 0.05 && script.i < script.pts.length - 1) { to = script.pts[++script.i]; left = Math.hypot(to.x - p.x, to.z - p.z); }
-        const last = script.i === script.pts.length - 1;
         if (left > 0.005) want.set(to.x - p.x, 0, to.z - p.z);
-        else if (last) {                             // there: turn round on the spot
+        else if (script.i === script.pts.length - 1) {   // there: turn round on the spot
           const turn = wrap(script.face - heading);
           heading += turn * blend(9, dt);
           if (Math.abs(turn) < 0.04) { heading = script.face; script.done = true; }
@@ -153,7 +251,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       const moving = want.lengthSq() > 0;
       if (moving) dir.copy(want).normalize();
       // scripted, he slows into the last point instead of stopping dead on it
-      const cruise = run ? RUN : script && !driving && script.i === script.pts.length - 1 ? Math.min(WALK, 0.35 + left * 3) : WALK;
+      const cruise = run ? gait.run : script && !driving && script.i === script.pts.length - 1 ? Math.min(gait.walk, 0.35 + left * 3) : gait.walk;
       speed += ((moving ? cruise : 0) - speed) * blend(10, dt);
 
       if (!driving && script) {
@@ -177,24 +275,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       if (moving) heading += wrap(Math.atan2(dir.x, dir.z) - heading) * blend(12, dt);   // the model faces +z
       root.rotation.y = heading;
       blob.position.set(p.x, 0.002, p.z);
-
-      // idle / walk / run by how fast he is really going, each clip played at the matching pace
-      if (mixer) {
-        const target: Clip = shownSpeed < 0.15 ? "idle" : shownSpeed < (WALK + RUN) / 2 ? "walk" : "run";
-        for (const name of ["idle", "walk", "run"] as Clip[]) {
-          weight[name] += ((name === target ? 1 : 0) - weight[name]) * blend(8, dt);
-          actions[name].setEffectiveWeight(weight[name]);
-        }
-        actions.walk.timeScale = Math.max(0.5, shownSpeed / CLIP.walk);
-        actions.run.timeScale = Math.max(0.6, shownSpeed / CLIP.run);
-        mixer.update(dt);
-        if (from && model) {
-          fromT += dt;
-          const k = Math.min(1, fromT / HANDOVER);
-          blendPose(model, from, k * k * (3 - 2 * k));
-          if (k >= 1) from = null;
-        }
-      }
+      animate(dt);
 
       if (!driving) return;
       // the boom: as long as the way is clear, pulled in at once when it is not, let out gently
@@ -215,7 +296,10 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        for (const m of [mesh.material].flat()) {
+          for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).dispose();
+          m.dispose();
+        }
       });
       scene.remove(root, blob);
       blob.geometry.dispose();

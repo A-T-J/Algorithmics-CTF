@@ -38,8 +38,8 @@ export default function JoinScreen() {
   useEffect(() => { inputs.current[step]?.focus(); }, [step]);
 
   function finish(ev: EventInfo, team: string, name: string) {
-    savePlayer({ name: player?.name ?? name, team: ev.teams ? team : null, event: ev.code });
-    router.push("/play");
+    savePlayer({ name: player?.name ?? name, team: ev.teams ? team : null, event: ev.code, character: player?.character });
+    router.push("/crew");                          // pick who you play, then the office
   }
 
   function submit(e: FormEvent) {

@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Game from "@/components/game/Game";
+import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
+import { loadPlayer } from "@/lib/storage";
 
 /**
  * /play: the office in third person. Walk to your PC and press E: you sit down, the camera comes over
@@ -30,6 +32,7 @@ export default function PlayScreen() {
     const fonts = { sans: family("--font-inter"), mono: family("--font-vt323"), marker: family("--font-marker"), hand: family("--font-hand") };
     // text is painted into textures, so these fonts must be in before the office is built
     const painted = Promise.all([`800 40px ${fonts.sans}`, `40px ${fonts.marker}`, `40px ${fonts.hand}`].map(f => document.fonts.load(f).catch(() => [])));
+    const me = crewMember(loadPlayer()?.character);     // who you picked on /crew
     Promise.all([import("@/lib/office/engine"), painted]).then(([{ createOffice }]) => {
       if (cancelled) return;
       office.current = createOffice(el, {
@@ -37,6 +40,7 @@ export default function PlayScreen() {
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
         explore: true,
         interact: true,
+        crew: { id: me.id, female: me.female },
         fly: process.env.NODE_ENV !== "production",
         overlay: page.current,
         onPrompt: setNear,

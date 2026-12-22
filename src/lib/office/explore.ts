@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createFloorGrid } from "./collision";
 import { createControls } from "./controls";
 import { createFreecam } from "./freecam";
-import { createPlayer } from "./player";
+import { createPlayer, type Crew } from "./player";
 import { ROOM } from "./world";
 
 export type ExploreMode = "walk" | "fly";
@@ -17,13 +17,15 @@ const FOV = 62;
  * Walking around the office in third person; V swaps to the fly camera (through walls) and back.
  * `statics` are the office's meshes: what you can bump into is worked out from them once.
  * `allowFly` false keeps students on their feet; `setFrozen` hands the camera to someone else.
+ * `crew`: the crew member you walk as (X Bot without one).
  */
-export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamera, el: HTMLElement, statics: THREE.Mesh[], allowFly = true) {
+export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamera, el: HTMLElement, statics: THREE.Mesh[],
+                              allowFly = true, crew?: Crew) {
   camera.fov = FOV;
   camera.updateProjectionMatrix();
   const controls = createControls(el);
   const grid = createFloorGrid(statics, ROOM, ROOM.h);
-  const player = createPlayer(scene, camera, controls, grid, START);
+  const player = createPlayer(scene, camera, controls, grid, START, crew);
   const fly = createFreecam(camera, controls, camera.position, camera.position);
   let mode: ExploreMode = "walk";
   let frozen = false;
@@ -51,8 +53,12 @@ export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamer
     place: player.place,
     walkTo: player.walkTo,
     get arrived() { return player.arrived; },
-    takePose: player.takePose,
-    blendFrom: player.blendFrom,
+    get canSit() { return player.canSit; },
+    perform: player.perform,
+    drift: player.drift,
+    reach: player.reach,
+    walkAgain: player.walkAgain,
+    hold: player.hold,
     shot() { return player.shot(); },
     setPlayerVisible(v: boolean) { player.setVisible(v); },
     /** fly camera: jump to `pos` looking at `at` */

@@ -1,0 +1,48 @@
+/* From dev/character-select/03-terminal.html; the screen, panes and key bar come from components/crt. */
+
+.main { display: grid; grid-template-columns: 59fr 41fr; gap: 2ch; min-height: 0; }
+.right { display: grid; grid-template-rows: 1fr auto; gap: 18px; min-height: 0; }
+.pad { position: absolute; inset: 0; padding: 18px 2ch 14px; display: flex; flex-direction: column; min-height: 0; }
+.rec { padding: 16px 2ch 14px; }
+
+.cursor {
+  display: inline-block; width: 1ch; height: 1.1em; vertical-align: top;
+  background: var(--color-ph); box-shadow: 0 0 8px rgb(109 255 142 / 0.28);
+  animation: blink 1.06s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+.prompt, .dim { color: var(--color-ph-dim); }
+.hi { color: var(--color-ph-hi); }
+
+/* left: the directory listing */
+.query { white-space: pre; margin-bottom: 6px; }
+.row {
+  display: grid; grid-template-columns: 3ch 7ch 20ch 18ch 1fr; column-gap: 1ch;
+  white-space: nowrap; padding: 0 1ch; cursor: pointer;
+}
+.row > span { overflow: hidden; text-overflow: ellipsis; }
+.head { color: var(--color-ph-dim); cursor: default; border-bottom: 1px solid var(--color-ph-faint); margin-bottom: 2px; }
+.rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-ph-dim) transparent; }
+.rows::-webkit-scrollbar { width: 8px; }
+.rows::-webkit-scrollbar-thumb { background: var(--color-ph-faint); }
+.row:not(.head):hover { color: var(--color-ph-hi); }
+.sel { background: var(--color-ph); color: var(--color-crt); text-shadow: none; }
+.row:not(.head).sel:hover { color: var(--color-crt); }
+.n { color: var(--color-ph-dim); }
+.sel .n { color: var(--color-crt); }
+.none { padding: 0 1ch; color: var(--color-ph-dim); }
+
+.log { flex: 1; min-height: 0; overflow: hidden; font: inherit; white-space: pre; }
+.ok { color: var(--color-ph-hi); }
+
+/* right: preview + record */
+.feed { position: absolute; inset: 0; background: var(--color-crt); overflow: hidden; cursor: grab; touch-action: none; }
+.feed:active { cursor: grabbing; }
+.feed canvas { display: block; width: 100%; height: 100%; }
+.osd {
+  position: absolute; left: 1.5ch; bottom: 8px; padding: 0 0.8ch; z-index: 2; pointer-events: none;
+  background: color-mix(in srgb, var(--color-crt) 75%, transparent); color: var(--color-ph-dim);
+}
+.why { margin-top: 2px; }
+.count { color: var(--color-ph-dim); }

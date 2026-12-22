@@ -4,9 +4,10 @@ import { V } from "@/lib/three/builder";
 import { createGpuProfiler } from "@/lib/three/profiler";
 import { createRenderer, disposeGeometries } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
-import { createDev, SEATED } from "./dev";
+import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
 import { createExplore, type ExploreState } from "./explore";
+import type { Crew } from "./player";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
 import { createScreens } from "./screens";
@@ -27,6 +28,8 @@ export interface OfficeOptions {
   onExplore?: (state: ExploreState) => void;
   /** explore only: walk to the PC and press E to sit down, F9 to stand up (PlayScreen; see sitting.ts) */
   interact?: boolean;
+  /** explore only: who you walk as (X Bot without one) */
+  crew?: Crew;
   /** explore only: the V fly camera; defaults to true (dev builds keep it, students walk) */
   fly?: boolean;
   /** interact only: the page the monitor shows once you sit (a fixed element covering the window) */
@@ -122,8 +125,8 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const toCam = SHOT.pos.clone().sub(office.mug.position);
   office.mug.rotation.y = Math.atan2(-toCam.z, toCam.x);   // so the camera can read it
 
-  const dev = createDev(scene, M.devBody, M.devJoint, office.seat, !!opts.interact);
-  if (opts.interact) dev.setVisible(false);        // one bot at a time: the walker, or the sitter
+  // the fired dev at his desk; in interact mode the one at the desk is you, sitting down yourself
+  const dev = opts.interact ? null : createDev(scene, M.devBody, M.devJoint, office.seat);
 
   /* ---------- render target and post ---------- */
   const depth = new THREE.DepthTexture(4, 4);
@@ -140,7 +143,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let VW = 1, VH = 1, PR = 1;
   let debugView: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null, pinned = false;
-  const explore = opts.explore ? createExplore(scene, camera, renderer.domElement, statics, opts.fly ?? true) : null;
+  const explore = opts.explore ? createExplore(scene, camera, renderer.domElement, statics, opts.fly ?? true, opts.crew) : null;
 
   function setShot(k: number, t: number) {
     const e = ease(k);
@@ -204,7 +207,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
   /* ---------- interact: walk to the PC, E to sit, F9 to stand (sitting.ts) ---------- */
   const sitting = opts.interact && explore
     ? createSitting({
-        camera, explore, dev, chair: office.chair, seat: office.seat, screens, overlay: opts.overlay,
+        camera, explore, chair: office.chair, seat: office.seat, screens, overlay: opts.overlay,
         size: () => ({ w: VW, h: VH }), reduce,
         onPrompt: opts.onPrompt, onSeat: opts.onSeat, onScreen: opts.onScreen,
       })
@@ -278,10 +281,10 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
         if (frameMs > 24 && res > 0.6) { res = Math.max(0.6, res - 0.1); sizeTargets(); adjustAt = now + 1.5; }
         else if (frameMs < 17.5 && res < 1) { res = Math.min(1, res + 0.05); sizeTargets(); adjustAt = now + 1.5; }
       }
-      const seatPose = sitting ? sitting.pose : SEATED;   // null: he's hidden while you walk
-      if (seatPose) dev.pose(t, screens.typing(now), seatPose);
-      // the room's shadows are drawn once, and again while he or the chair moves
-      if (shadowsFor !== dev.model || sitting?.moving) { renderer.shadowMap.needsUpdate = true; shadowsFor = dev.model; }
+      dev?.pose(t, screens.typing(now));
+      // the room's shadows are drawn once (with him, once he's in), and again while your chair turns
+      const casters = dev ? dev.model : scene;
+      if (shadowsFor !== casters || sitting?.moving) { renderer.shadowMap.needsUpdate = true; shadowsFor = casters; }
       gpu?.mark("scene");
       renderer.setRenderTarget(hdr);
       renderer.render(scene, camera);
@@ -313,7 +316,7 @@ export function createOffice(host: HTMLElement, opts: OfficeOptions): OfficeHand
       document.documentElement.removeEventListener("pointerleave", onLeave);
       if (gpu) delete (window as { __office?: unknown }).__office;
       explore?.dispose();
-      dev.dispose();
+      dev?.dispose();
       disposeGeometries(scene);
       for (const mat of [...Object.values(M), ...kits.materials, screenMat]) mat.dispose();
       for (const tex of [...textures, ...kits.textures, aoTex, lightTex, ceilLight]) tex.dispose();

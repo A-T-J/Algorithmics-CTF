@@ -1,39 +1,49 @@
 import * as THREE from "three";
 import { V } from "@/lib/three/builder";
-import { SEATED, STAND, type Dev, type Seat, type SeatPose } from "./dev";
 import type { Explore } from "./explore";
 import { SCREEN_SIZE } from "./props/crt";
 import type { Screens } from "./screens";
 import { CHAIR_RY, SCREEN } from "./world";
 
 /*
- * Sitting down at your PC and getting up again (PlayScreen).
+ * Sitting down at your PC and getting up again (PlayScreen), with your crew member's own
+ * motion-captured clips.
  *
  * Sitting: E walks you to the chair while it swivels round to meet you; you turn your back to it and
- * sit (the walker hands over to the posed sitter, see dev.ts); the chair turns back to the desk and
- * your hands go to the keys. Meanwhile the camera watches from the aisle, comes over your shoulder,
- * past your ear and into the monitor. On the way in, the CTF's page is laid onto the glass with a
- * CSS matrix3d that follows the camera, and the camera stops where that page exactly fills the
- * window, so the hand-off from the 3D screen to the real page is invisible.
- * Standing up plays it backwards and gives you the walker again a step away from the chair.
+ * sit down (sit_down_chair, which backs you onto the seat); the chair turns back to the desk with you
+ * on it. Meanwhile the camera watches from the aisle, comes over your shoulder, past your ear and into
+ * the monitor. On the way in, the CTF's page is laid onto the glass with a CSS matrix3d that follows
+ * the camera, and the camera stops where that page exactly fills the window, so the hand-off from the
+ * 3D screen to the real page is invisible.
+ * Standing up plays it backwards (stand_up_chair) and gives you back the walk a step from the chair.
+ *
+ * While you sit, you live in the chair's frame: its column on the floor, turned with the chair, your
+ * back to its back. Your hips' travel in the clips is turned into moving you in that frame.
  */
 
 export type SeatState = "walking" | "sitting" | "seated" | "standing";
 
 const REACH = 0.9;                 // E works this close to the seat
 const SWIVEL = 2.0;                // how far the chair swings round to meet you, radians
-// the login zoom's path: over his left shoulder, then past his ear into the glass
-const OTS = V(-0.6, 1.36, 1.1), PASS = V(-0.2, 1.12, 0.32);
+const SEAT_Z = 0.04;               // seated, your hips are this far behind the column
+const DROP = 0.02;                 // the clips sit on a slightly higher seat than this chair's
+// over your shoulder, on the side the camera watched from, looking at the screen: the shot before the push-in
+const shoulder = (side: number) => V(side * 0.45, 1.42, 1.05);
 const PLANE = 0.006;               // the page lies this far out from the screen mesh (the glass bulges 1 cm)
 const FILL = 1;                    // and covers this much of the picture (the page's own black border keeps it off the glass's edge)
-// sitting, in seconds after he gets to the chair
-const SIT_T = 1.0, SWING_AT = 0.85, SWING_T = 1.0, HANDS_AT = 1.55, HANDS_T = 0.55, CAM_AT = 0.7, CAM_T = 2.2;
-// standing, in seconds after F9
-const STAND_HANDS = [0.05, 0.45], STAND_SWING = [0.4, 1.0], STAND_UP = [1.3, 0.9], STAND_CAM = 1.8, SWAP = 2.2, CHAIR_BACK = 0.8;
+// sitting, in seconds after you reach the chair (the clip's own length, sped up, sets the rest). Once you're
+// down, the camera glides round to your shoulder as the chair turns back, waits a beat, then pushes into the glass.
+const SIT_RATE = 1.35, SWING_T = 1.0, TO_SHOULDER = 1.5, BEAT = 0.15, PUSH = 2.1;
+// standing, in seconds after F9: out of the glass to your shoulder, then back to the aisle while you get up
+const BACK_OUT = 1.6, TO_AISLE = 1.4, STAND_RATE = 1.35, STAND_SWING = [0.9, 0.9], STAND_AT = 1.7, CHAIR_BACK = 0.8;
+// the page shows on the glass once the camera is past your head (world z, from your head toward the screen)
+const FADE_Z = [0.3, 0.12];
 
 const clamp01 = (k: number) => Math.min(1, Math.max(0, k));
 const seg = (k: number, start: number, dur: number) => clamp01((k - start) / dur);
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+/** the camera's moves: gentle start and stop, no lurch in the middle */
+const smooth = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * k);
 
 /** where the camera watches you sit from: back in the aisle, on your side of the chair */
 const watch = (side: number) => ({ pos: V(side * 0.45, 1.65, 2.25), look: V(side * 0.2, 0.8, 0.45) });
@@ -45,10 +55,18 @@ function past(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) {
   return Math.hypot(a.x + dx * k - c.x, a.z + dz * k - c.z);
 }
 
-interface Visit { side: number; swing: number; spot: THREE.Vector3; face: number }
+interface Visit {
+  side: number;
+  /** the chair's swing to meet you */
+  swing: number;
+  /** where you stand to sit, and seated: your feet's spot in the chair's frame */
+  from: THREE.Vector3;
+  seat: THREE.Vector3;
+}
 
 export function createSitting(o: {
-  camera: THREE.PerspectiveCamera; explore: Explore; dev: Dev; chair: THREE.Object3D; seat: Seat; screens: Screens;
+  camera: THREE.PerspectiveCamera; explore: Explore; chair: THREE.Object3D; seat: { hip: THREE.Vector3; pivot: THREE.Vector3 };
+  screens: Screens;
   /** the CTF's page: laid on the glass on the way in, the whole window once seated */
   overlay?: HTMLElement | null;
   size: () => { w: number; h: number };
@@ -57,20 +75,28 @@ export function createSitting(o: {
   onSeat?: (state: SeatState) => void;
   onScreen?: (shown: boolean) => void;
 }) {
-  const { camera, explore, dev, chair, seat, screens } = o;
+  const { camera, explore, chair, seat, screens } = o;
   const rate = o.reduce ? 3 : 1;                  // reduced motion: the same moves, quicker
   let state: SeatState = "walking", near = false, shown = false;
-  let act: (Visit & { kind: "sit" | "stand"; t0: number; at: number; path: THREE.CatmullRomCurve3 | null; pathAt: number }) | null = null;
+  let act: (Visit & { kind: "sit" | "stand"; t0: number; at: number; dur: number; glide: boolean; done: boolean }) | null = null;
   let last: Visit | null = null;
   let bootAt: number | null = null, turn = 0;
-  const pose: SeatPose = { ...SEATED };
-  let posed = false;                              // the sitter is out and moving this frame
-  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), lookFrom = new THREE.Vector3(), _d = new THREE.Vector3();
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+  const fromPos = new THREE.Vector3(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion(), _m = new THREE.Matrix4(), UP = V(0, 1, 0);
+  const _d = new THREE.Vector3(), _l = new THREE.Vector3();
   const page = { w: 0.2, h: 0.15, center: SCREEN.clone().add(V(0, 0, PLANE)), fin: new THREE.Vector3() };
   const M = new THREE.Matrix4(), S = new THREE.Matrix4();
 
   const setState = (s: SeatState) => { state = s; o.onSeat?.(s); };
   const setNear = (v: boolean) => { if (v !== near) { near = v; o.onPrompt?.(v); } };
+
+  /** put you at chair-frame `local`, a little lowered by `drop`, the chair turned by `turn` */
+  function holdAt(local: THREE.Vector3, drop: number) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    explore.hold(seat.pivot.x + local.x * c + local.z * s, -drop, seat.pivot.z - local.x * s + local.z * c, Math.PI + turn);
+  }
+  /** your hips' travel in the clip so far, as a move in the chair's frame (you face its −z) */
+  const travelled = (out: THREE.Vector3) => { explore.drift(out); return out.set(-out.x, 0, -out.z); };
 
   /* ---------- the page on the glass ---------- */
   const el = o.overlay;
@@ -121,23 +147,45 @@ export function createSitting(o: {
     camera.lookAt(camLook);
   }
 
+  /** a camera's rotation looking from `pos` at `at` */
+  const aim = (out: THREE.Quaternion, pos: THREE.Vector3, at: THREE.Vector3) => out.setFromRotationMatrix(_m.lookAt(pos, at, UP));
+
+  /** between two shots (fromPos/fromQ to `to`/toQ): a straight move, turning evenly, `k` of the way */
+  function glide(to: THREE.Vector3, k: number) {
+    camera.position.lerpVectors(fromPos, to, k);
+    camera.quaternion.slerpQuaternions(fromQ, toQ, k);
+    camPos.copy(camera.position);
+  }
+
+  /** on the straight line from your shoulder to where the page fills the window, `k` of the way in, eyes on the glass */
+  function push(side: number, k: number) {
+    camera.position.lerpVectors(shoulder(side), page.fin, k);
+    camera.lookAt(page.center);
+    camPos.copy(camera.position);
+  }
+
+  /** how much of the page shows: none behind your head, all of it a little nearer the glass */
+  const pageOpacity = () => smooth(seg(FADE_Z[0] - camera.position.z, 0, FADE_Z[0] - FADE_Z[1]));
+
   function sit(now: number) {
-    if (state !== "walking" || !near || explore.state.mode !== "walk") return;
+    if (state !== "walking" || !near || explore.state.mode !== "walk" || !explore.canSit) return;
     const p = explore.state.position, side = p.x < seat.pivot.x ? -1 : 1;
-    const swing = -side * SWIVEL, face = Math.PI + swing;
-    // his feet STAND in front of the seat once it has swung round to him
-    const spot = V(seat.pivot.x - Math.sin(swing) * STAND, 0, seat.pivot.z - Math.cos(swing) * STAND);
+    const swing = -side * SWIVEL;
+    // sit_down_chair backs you onto the seat: you start that far in front of where your hips end up
+    const seatAt = V(0, 0, SEAT_Z), from = seatAt.clone().sub(explore.reach("sit", _d).set(-_d.x, 0, -_d.z));
+    const c = Math.cos(swing), s = Math.sin(swing);
+    const spot = V(seat.pivot.x + from.x * c + from.z * s, 0, seat.pivot.z - from.x * s + from.z * c);
     const pts = [spot];
-    if (past(p, spot, seat.pivot) < STAND - 0.06) pts.unshift(V(seat.pivot.x + side * 0.55, 0, seat.pivot.z + 0.5));   // round the chair, not through it
+    if (past(p, spot, seat.pivot) < spot.distanceTo(seat.pivot) - 0.1) pts.unshift(V(seat.pivot.x + side * 0.55, 0, seat.pivot.z + 0.5));   // round the chair, not through it
     explore.release();
     explore.setFrozen(true);
-    explore.walkTo(pts, face);
+    explore.walkTo(pts, Math.PI + swing);
     camPos.copy(camera.position);
     camLook.copy(camera.position).addScaledVector(camera.getWorldDirection(_d), 2.4);
     screens.boot();
     bootAt = now;
     fit();
-    act = { kind: "sit", side, swing, spot, face, t0: now, at: -1, path: null, pathAt: 0 };
+    act = { kind: "sit", side, swing, from, seat: seatAt, t0: now, at: -1, dur: 0, glide: false, done: false };
     setNear(false);
     setState("sitting");
   }
@@ -148,48 +196,39 @@ export function createSitting(o: {
     (document.activeElement as HTMLElement | null)?.blur?.();
     fit();
     project(1);
-    act = { kind: "stand", ...last, t0: now, at: -1, path: new THREE.CatmullRomCurve3([page.fin.clone(), PASS, OTS, watch(last.side).pos], false, "centripetal"), pathAt: now };
+    act = { kind: "stand", ...last, t0: now, at: -1, dur: 0, glide: false, done: false };
     setState("standing");
   }
 
   function updateSit(a: NonNullable<typeof act>, dt: number, now: number) {
     const t = (now - a.t0) * rate, swungIn = a.swing * ease(seg(t, 0, 0.75));
     if (a.at < 0) {
-      // walking over while the chair swings round; the sitter takes over once he has turned his back to it
+      // walking over while the chair swings round; you sit once you've turned your back to it
       turn = swungIn;
       follow(watch(a.side), dt);
       if ((explore.arrived && t >= 0.75) || t > 3.5) {
-        if (!explore.arrived) explore.place(a.spot.x, a.spot.z, a.face, { exact: true });
         a.at = now;
-        dev.blendFrom(explore.takePose());
-        explore.setPlayerVisible(false);
-        dev.setVisible(true);
+        a.dur = explore.perform("sit", SIT_RATE * rate);
       }
-      return;
+      if (a.at < 0) return;
     }
-    const k = (now - a.at) * rate;
-    const swing = seg(k, SWING_AT, SWING_T);
+    const k = (now - a.at) * rate, dur = a.dur * rate;   // seconds into sitting, at full speed
+    const swing = seg(k, dur - 0.3, SWING_T);
     turn = swungIn * (1 - ease(swing));
-    Object.assign(pose, { swivel: turn, sit: seg(k, 0, SIT_T), feet: swing, hands: seg(k, HANDS_AT, HANDS_T) });
-    posed = true;
+    holdAt(_l.copy(a.from).add(travelled(_d)), DROP * ease(clamp01(k / dur)));
 
-    if (k < CAM_AT) { follow(watch(a.side), dt); return; }
-    if (!a.path) {
-      a.path = new THREE.CatmullRomCurve3([camera.position.clone(), OTS, PASS, page.fin.clone()], false, "centripetal");
-      a.pathAt = now;
-      lookFrom.copy(camLook);
-    }
-    const c = (now - a.pathAt) * rate, u = ease(seg(c, 0, CAM_T));
-    camera.position.copy(a.path.getPoint(u));
-    camera.lookAt(camLook.lerpVectors(lookFrom, page.center, ease(seg(u, 0, 0.45))));
-    // past his ear nothing is between the camera and the glass: the page comes up on it
-    const op = ease(seg(u, 0.68, 0.16));
+    // the aisle watches you sit; once you're down, round to your shoulder, a beat, then into the glass
+    const at = dur - 0.2, g = seg(k, at, TO_SHOULDER), p = seg(k, at + TO_SHOULDER + BEAT, PUSH);
+    if (k < at) { follow(watch(a.side), dt); return; }
+    if (!a.glide) { a.glide = true; fromPos.copy(camera.position); fromQ.copy(camera.quaternion); }
+    if (p <= 0) { aim(toQ, shoulder(a.side), page.center); glide(shoulder(a.side), smooth(g)); }
+    else push(a.side, smooth(p));
+    const op = pageOpacity();
     if (op > 0) project(op);
-    if (c >= CAM_T && pose.hands >= 1) {
+    if (p >= 1 && swing >= 1) {
       if (el) { Object.assign(el.style, { transform: "none", opacity: "1", pointerEvents: "auto" }); el.inert = false; }
       setShown(true);
-      last = { side: a.side, swing: a.swing, spot: a.spot, face: a.face };
-      Object.assign(pose, SEATED);
+      last = { side: a.side, swing: a.swing, from: a.from, seat: _l.clone().setY(0) };
       act = null;
       setState("seated");
     }
@@ -197,41 +236,41 @@ export function createSitting(o: {
 
   function updateStand(a: NonNullable<typeof act>, dt: number, now: number) {
     const t = (now - a.t0) * rate;
-    if (a.at < 0) {
-      // back out of the glass, past his ear, over his shoulder, to the aisle
-      const u = ease(seg(t, 0, STAND_CAM));
-      camera.position.copy(a.path!.getPoint(u));
-      camera.lookAt(camLook.lerpVectors(page.center, watch(a.side).look, ease(seg(u, 0.35, 0.65))));
-      camPos.copy(camera.position);
+    if (!a.done) {
+      // back out of the glass to your shoulder, then back to the aisle
+      const b = seg(t, 0, BACK_OUT), w = seg(t, BACK_OUT, TO_AISLE), aisle = watch(a.side);
+      if (w <= 0) push(a.side, 1 - smooth(b));
+      else {
+        fromPos.copy(shoulder(a.side));
+        aim(fromQ, fromPos, page.center);
+        aim(toQ, aisle.pos, aisle.look);
+        glide(aisle.pos, smooth(w));
+        camLook.copy(aisle.look);                  // where the boom camera picks up from
+      }
       if (shown) {
-        const op = 1 - ease(seg(u, 0.1, 0.16));
+        const op = pageOpacity();
         if (op > 0) project(op);
         else { setShown(false); screens.idle(); bootAt = null; }
       }
-      // hands off the keys, the chair swings out with him, he stands
-      const out = seg(t, STAND_SWING[0], STAND_SWING[1]);
-      turn = a.swing * ease(out);
-      Object.assign(pose, {
-        swivel: turn, feet: 1 - out,
-        hands: 1 - seg(t, STAND_HANDS[0], STAND_HANDS[1]),
-        sit: 1 - seg(t, STAND_UP[0], STAND_UP[1]),
-      });
-      posed = true;
-      if (t >= SWAP) {
-        // the walker takes over, then steps clear of the chair
+      // the chair swings out with you, then you get up (stand_up_chair carries you forward off the seat)
+      turn = a.swing * ease(seg(t, STAND_SWING[0], STAND_SWING[1]));
+      if (a.at < 0 && t >= STAND_AT) { a.at = now; a.dur = explore.perform("stand", STAND_RATE * rate); }
+      const k = a.at < 0 ? 0 : (now - a.at) * rate, dur = a.dur * rate;
+      if (a.at < 0) holdAt(a.seat, DROP);
+      else holdAt(_l.copy(a.seat).add(travelled(_d)), DROP * (1 - ease(clamp01(k / dur))));
+      if (a.at >= 0 && k >= dur) {
+        // on your feet: walking again, a step clear of the chair
+        a.done = true;
         a.at = now;
-        const from = dev.takePose();
-        dev.setVisible(false);
-        explore.place(a.spot.x, a.spot.z, a.face, { yaw: 0, exact: true });
-        explore.blendFrom(from);
-        explore.setPlayerVisible(true);
-        const fx = Math.sin(a.face), fz = Math.cos(a.face);
-        const free = explore.grid.nearestFree(a.spot.x + fx * 0.35, a.spot.z + fz * 0.35, 0.22);
-        explore.walkTo([V(free.x, 0, free.z)], a.face);
+        const face = Math.PI + turn, x = explore.state.position.x, z = explore.state.position.z;
+        explore.walkAgain();
+        explore.place(x, z, face, { yaw: 0, exact: true });
+        const free = explore.grid.nearestFree(x + Math.sin(face) * 0.3, z + Math.cos(face) * 0.3, 0.22);
+        explore.walkTo([V(free.x, 0, free.z)], face);
       }
       return;
     }
-    // the empty chair swings back to the desk; the camera settles behind him and hands over
+    // the empty chair swings back to the desk; the camera settles behind you and hands over
     const k = (now - a.at) * rate;
     turn = a.swing * (1 - ease(seg(k, 0, CHAIR_BACK)));
     const shot = explore.shot();
@@ -250,22 +289,18 @@ export function createSitting(o: {
     get bootAt() { return bootAt; },
     /** the page is the whole window: nothing in the office needs drawing */
     get landed() { return state === "seated"; },
-    /** something is moving that casts shadows (him, the chair) */
+    /** something is moving that casts shadows (the chair) */
     get moving() { return state === "sitting" || state === "standing"; },
-    /** what the sitter does this frame, or null when he's hidden */
-    get pose(): SeatPose | null { return dev.visible ? pose : null; },
 
     update(dt: number, now: number) {
-      posed = false;
       if (state === "walking") {
         const p = explore.state.position;
-        setNear(explore.state.mode === "walk" && Math.hypot(p.x - seat.hip.x, p.z - seat.hip.z) < REACH);
+        setNear(explore.state.mode === "walk" && explore.canSit && Math.hypot(p.x - seat.hip.x, p.z - seat.hip.z) < REACH);
       } else if (act) {
         if (act.kind === "sit") updateSit(act, dt, now);
         else updateStand(act, dt, now);
       }
       chair.rotation.y = CHAIR_RY + turn;
-      return posed;
     },
   };
 }

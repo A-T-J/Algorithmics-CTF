@@ -9,7 +9,8 @@ const PLAYER = "algoheist.player";
 const HOSTED = "algoheist.hosted";
 const CODE = "algoheist.code.";
 
-export interface Player { name: string; team: string | null; event: string }
+/** `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one */
+export interface Player { name: string; team: string | null; event: string; character?: string }
 
 // "storage" only fires in other tabs, so writes here tell this tab's hooks themselves
 const listeners = new Set<() => void>();
@@ -39,6 +40,8 @@ export const savePlayer = (p: Player) => write(PLAYER, p);
 export const clearPlayer = () => write(PLAYER, null);
 /** The signed-in player, or null (also during server rendering). */
 export const usePlayer = () => useStored<Player>(PLAYER);
+/** The same, outside React. */
+export const loadPlayer = () => (typeof localStorage === "undefined" ? null : parse<Player>(localStorage.getItem(PLAYER)));
 
 export const saveHosted = (e: EventInfo) => write(HOSTED, e);
 export const clearHosted = () => write(HOSTED, null);
