@@ -34,6 +34,10 @@
   --color-ph-dim: #2e8a47;
   --color-ph-faint: #164526;
   --color-crt: #061008;
+
+  /* its one big size: the home wordmark and the event code a teacher projects */
+  --text-display: min(96px, 10.5vh);
+  --text-display--line-height: 1;
 }
 
 /* phosphor glow on text */

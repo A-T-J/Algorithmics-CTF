@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALGO HEIST - The Lineup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1011;
+    --panel: #151617;
+    --line: #2c2d2f;
+    --text: #e9e7e1;
+    --dim: #8c8a84;
+    --tape: #e0b92e;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--mono); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+
+  header {
+    height: 46px; flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+  }
+  header .brand { font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: .14em; }
+  header .brand span { color: var(--dim); font-weight: 600; margin-left: 12px; }
+  header .count { color: var(--dim); }
+  header .count b { color: var(--text); font-weight: 500; }
+
+  #stage { flex: 1; position: relative; min-height: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage::after { /* edge falloff so the room reads as a room */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 55%, transparent 55%, rgba(0,0,0,.55) 100%);
+  }
+  #stage.hover { cursor: pointer; }
+
+  .nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+    width: 44px; height: 88px; background: rgba(15,16,17,.72); border: 1px solid var(--line); color: var(--text);
+    cursor: pointer; display: grid; place-items: center; transition: border-color .15s, opacity .15s;
+  }
+  .nav:hover:not(:disabled) { border-color: var(--tape); }
+  .nav:focus-visible { outline: 2px solid var(--tape); outline-offset: 2px; }
+  .nav:disabled { opacity: .25; cursor: default; }
+  .nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+  #prev { left: 14px; } #next { right: 14px; }
+
+  #status {
+    position: absolute; left: 0; right: 0; top: 14px; text-align: center; z-index: 2; pointer-events: none;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); opacity: 0; transition: opacity .3s;
+  }
+  #status.on { opacity: 1; }
+
+  footer {
+    height: 132px; flex: none; border-top: 1px solid var(--line); background: var(--panel);
+    display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 28px; padding: 0 24px 0 20px;
+  }
+  .plate { display: flex; flex-direction: column; justify-content: center; border: 2px solid var(--tape); height: 92px; align-items: center; }
+  .plate small { font-size: 10px; letter-spacing: .2em; color: var(--tape); text-transform: uppercase; }
+  .plate b { font-family: var(--display); font-size: 58px; line-height: .95; font-weight: 700; color: var(--text); }
+  .who h1 { font-family: var(--display); font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+  .who p { margin-top: 8px; font-size: 14px; color: var(--dim); }
+  .who p em { font-style: normal; color: var(--text); }
+  .act { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .act button {
+    font: 500 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #111; background: var(--tape);
+    border: 0; padding: 14px 26px; cursor: pointer; min-width: 170px;
+  }
+  .act button:hover { background: #f0c93a; }
+  .act button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  .act button.quiet { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .act button.quiet:hover { border-color: var(--tape); }
+  .act .keys { white-space: pre; font-size: 11px; color: var(--dim); letter-spacing: .06em; }
+  footer.final .plate small { color: var(--dim); }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand">ALGO HEIST<span>The lineup</span></div>
+  <div class="count"><b id="range">01-05</b> / 40</div>
+</header>
+
+<div id="stage">
+  <button class="nav" id="prev" aria-label="Previous five"><svg viewBox="0 0 18 18"><path d="M12 2 5 9l7 7"/></svg></button>
+  <button class="nav" id="next" aria-label="Next five"><svg viewBox="0 0 18 18"><path d="M6 2l7 7-7 7"/></svg></button>
+  <div id="status"></div>
+</div>
+
+<footer id="placard">
+  <div class="plate"><small>No.</small><b id="num">01</b></div>
+  <div class="who"><h1 id="name"></h1><p id="fired"></p></div>
+  <div class="act"><button id="go" type="button">Select</button><div class="keys" id="keys"></div></div>
+</footer>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+/* ===================== DATA (edit freely) ===================== */
+const ROSTER = [
+  // suits
+  { id: "Business_Female_01", name: "Priya Anand",     fired: "reviewing ADAM's code" },
+  { id: "Business_Female_02", name: "Helen Marsh",     fired: "scheduling the meeting that replaced the meeting" },
+  { id: "Business_Female_03", name: "Dana Kowalski",   fired: "asking who approved ADAM" },
+  { id: "Business_Female_04", name: "Ingrid Voss",     fired: "documenting the workaround" },
+  { id: "Business_Male_01",   name: "Gerald Pike",     fired: "replying all" },
+  { id: "Business_Male_02",   name: "Tomas Bright",    fired: "saying \"that won't scale\" out loud" },
+  { id: "Business_Male_03",   name: "Victor Hale",     fired: "being replaced in advance" },
+  { id: "Business_Male_04",   name: "Omar Nasser",     fired: "fixing ADAM's bug before ADAM noticed" },
+  { id: "Business_Male_05",   name: "Leon Fry",        fired: "keeping a backup" },
+  { id: "Business_Male_06",   name: "Bruno Cask",      fired: "asking ADAM for a reference" },
+  { id: "Business_Male_07",   name: "Desmond Rudge",   fired: "pushing to main on a Friday" },
+  // casual
+  { id: "Female_Adult_01", name: "Nora Quill",      fired: "commenting her code" },
+  { id: "Female_Adult_02", name: "Jess Ortega",     fired: "asking ADAM a follow-up question" },
+  { id: "Female_Adult_03", name: "Mina Park",       fired: "writing tests nobody asked for" },
+  { id: "Female_Adult_04", name: "Chloe Banks",     fired: "correcting ADAM's grammar" },
+  { id: "Female_Adult_05", name: "Rosa Delgado",    fired: "indenting with tabs" },
+  { id: "Female_Adult_07", name: "Tess Murray",     fired: "refusing to say \"synergy\"" },
+  { id: "Female_Adult_08", name: "Amira Haddad",    fired: "being faster than ADAM at one task" },
+  { id: "Female_Adult_09", name: "Lucy Frame",      fired: "staying four minutes past her contract" },
+  { id: "Female_Adult_11", name: "Freya Lund",      fired: "reopening a ticket ADAM had closed" },
+  { id: "Female_Adult_12", name: "Kira Yoon",       fired: "reading the terms of service" },
+  { id: "Female_Adult_13", name: "Bea Calloway",    fired: "asking for a raise in writing" },
+  { id: "Female_Adult_14", name: "Ines Moreau",     fired: "sending ADAM a thank-you note" },
+  { id: "Female_Adult_15", name: "Zoe Whitaker",    fired: "unplugging ADAM's coffee machine" },
+  { id: "Female_Adult_17", name: "Hana Sato",       fired: "naming a variable adam_is_wrong" },
+  { id: "Female_Party_01", name: "Mia Strobe",      fired: "dressing up for the layoff party" },
+  { id: "Female_Party_02", name: "Cleo Vance",      fired: "catering her own layoff" },
+  { id: "Male_Adult_01",   name: "Sam Okafor",      fired: "commenting his code" },
+  { id: "Male_Adult_02",   name: "Ravi Menon",      fired: "explaining recursion to ADAM" },
+  { id: "Male_Adult_04",   name: "Jake Dunmore",    fired: "taking a lunch break" },
+  { id: "Male_Adult_05",   name: "Luca Ferri",      fired: "deleting a feature ADAM liked" },
+  { id: "Male_Adult_06",   name: "Hugo Brandt",     fired: "asking if ADAM tests in production" },
+  { id: "Male_Adult_07",   name: "Ahmed Salim",     fired: "suggesting ADAM take a day off" },
+  { id: "Male_Adult_08",   name: "Kofi Mensah",     fired: "writing code a human could read" },
+  { id: "Male_Adult_09",   name: "Ethan Cole",      fired: "leaving print statements in" },
+  { id: "Male_Adult_10",   name: "Mateo Ruiz",      fired: "typing his own boilerplate" },
+  { id: "Male_Adult_16",   name: "Yusuf Demir",     fired: "asking ADAM to turn it off and on" },
+  { id: "Male_Adult_17",   name: "Pavel Roth",      fired: "using three spaces" },
+  { id: "Male_Adult_18",   name: "Noah Tilley",     fired: "calling ADAM \"it\" in a meeting" },
+  { id: "Male_Adult_20",   name: "Dario Lang",      fired: "taking the stairs during a fire drill" },
+];
+
+/* ===================== ASSETS ===================== */
+const LOCAL = location.protocol !== "file:";
+const AVATAR = id => LOCAL ? `../../public/assets/models/rocketbox/${id}.mid.glb` : `https://ch-bas.github.io/rocketbox-threejs/${id}.mid.glb`;
+const CLIPS = g => `https://ch-bas.github.io/rocketbox-threejs/animations/rocketbox-anims-${g}.glb`;
+const genderOf = id => /^(Female_|Business_Female_)/.test(id) ? "female" : "male";
+
+/* ===================== CONSTANTS ===================== */
+const N = ROSTER.length, PER = 5, PAGES = Math.ceil(N / PER);
+const S = 1.5;                 // slot spacing, metres
+const WALL_Z = -1.5, WALL_H = 4;
+const STEP_FWD = 0.6;
+const MAX_LOADS = 3;
+
+/* ===================== STATE ===================== */
+let cursor = 2;          // highlighted index
+let picked = -1;         // selected (stepped forward, waved)
+let confirmed = false;   // final state
+let page = 0;
+const entries = new Map();   // index -> slot entry
+let inflight = 0;
+
+/* ===================== RENDERER / SCENE ===================== */
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0c0d);
+const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
+
+/* ---- procedural textures ---- */
+function noiseCanvas(w, h, base, spread, blotches) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < blotches; i++) {
+    const v = Math.random() * 255 | 0, a = Math.random() * spread;
+    g.fillStyle = `rgba(${v},${v},${v},${a})`;
+    const r = 3 + Math.random() * 40;
+    g.beginPath(); g.arc(Math.random() * w, Math.random() * h, r, 0, 7); g.fill();
+  }
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { const n = (Math.random() - .5) * 22; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+function tex(canvas, rx = 1, ry = 1, aniso = 4) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy());
+  if (rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); }
+  return t;
+}
+
+function buildRoom() {
+  const W = N * S + 8, x0 = -S / 2 - 4, cx = x0 + W / 2;
+
+  // height-chart wall: one tile per slot, tile = S metres wide, 256 px per metre
+  const PX = 256, tw = S * PX, th = WALL_H * PX;
+  const c = noiseCanvas(tw, th, "#c9c7c0", .06, 60);
+  const g = c.getContext("2d");
+  for (let cm = 100; cm <= 230; cm += 5) {
+    const y = th - cm / 100 * PX;
+    const major = cm % 50 === 0, tenth = cm % 10 === 0;
+    g.fillStyle = "#1d1d1c";
+    if (tenth) g.fillRect(0, y - (major ? 2 : 1), tw, major ? 4 : 2);
+    else g.fillRect(0, y - 1, 46, 2);
+    if (tenth) {
+      g.font = `${major ? 500 : 400} ${major ? 20 : 13}px "IBM Plex Mono", monospace`;
+      g.textBaseline = "bottom";
+      g.fillText(major ? (cm / 100).toFixed(2) + " m" : String(cm), 12, y - (major ? 4 : 3));
+    }
+  }
+  g.fillStyle = "rgba(40,40,38,.35)"; g.fillRect(0, 0, 2, th); g.fillRect(tw - 2, 0, 2, th); // tile joints
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, WALL_H),
+    new THREE.MeshStandardMaterial({ map: tex(c, W / S, 1, 8), roughness: .95, metalness: 0 })
+  );
+  wall.position.set(cx, WALL_H / 2, WALL_Z); wall.receiveShadow = true; scene.add(wall);
+
+  // concrete floor
+  const fl = noiseCanvas(512, 512, "#6b6a67", .03, 200);
+  const fg = fl.getContext("2d");
+  fg.strokeStyle = "rgba(20,20,20,.35)"; fg.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) { fg.beginPath(); let x = Math.random() * 512, y = Math.random() * 512; fg.moveTo(x, y);
+    for (let k = 0; k < 8; k++) { x += (Math.random() - .5) * 90; y += (Math.random() - .5) * 90; fg.lineTo(x, y); } fg.stroke(); }
+  const floorD = 12;
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, floorD),
+    new THREE.MeshStandardMaterial({ map: tex(fl, W / 3, floorD / 3, 8), roughness: .9, metalness: 0 })
+  );
+  floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0, WALL_Z + floorD / 2); floor.receiveShadow = true; scene.add(floor);
+
+  // numbered floor marks
+  const geo = new THREE.PlaneGeometry(.82, .92);
+  for (let i = 0; i < N; i++) {
+    const m = document.createElement("canvas"); m.width = 164; m.height = 184;
+    const k = m.getContext("2d");
+    k.strokeStyle = "#e0b92e"; k.lineWidth = 7; k.strokeRect(6, 6, 152, 172);
+    k.fillStyle = "#e0b92e"; k.font = `500 58px "IBM Plex Mono", monospace`; k.textAlign = "center"; k.textBaseline = "alphabetic";
+    k.fillText(String(i + 1).padStart(2, "0"), 82, 160);
+    const mk = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex(m, 1, 1, 4), transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1 }));
+    mk.rotation.x = -Math.PI / 2; mk.position.set(i * S, .004, .22); mk.receiveShadow = true; scene.add(mk);
+  }
+}
+
+/* ---- lights: key spot (the only shadow caster), fill, rim, ambient ---- */
+const hemi = new THREE.HemisphereLight(0xe2e0da, 0x2b2a28, 0.55);
+const fill = new THREE.DirectionalLight(0xd8e2f0, 0.55);
+const rim = new THREE.DirectionalLight(0xfff4e6, 1.6);
+const key = new THREE.SpotLight(0xfff0dc, 42, 0, 0.2, 0.6, 1.0);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.near = 2; key.shadow.camera.far = 14;
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+scene.add(hemi, fill, rim, key, fill.target, rim.target, key.target);
+const BASE = { hemi: hemi.intensity, fill: fill.intensity, rim: rim.intensity };
+
+/* ---- shared placeholder shown while a model loads ---- */
+const phGeo = new THREE.CapsuleGeometry(.2, 1.1, 4, 10);
+const phMat = new THREE.MeshBasicMaterial({ color: 0x9a9890, transparent: true, opacity: .08, depthWrite: false });
+
+/* ===================== LOADING ===================== */
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const clipCache = {};
+function loadClips(g) {
+  return clipCache[g] ??= gltfLoader.loadAsync(CLIPS(g)).then(x => x.animations).catch(e => { delete clipCache[g]; throw e; });
+}
+const IDLES = ["idle", "idle", "idle_breathe", "idle", "idle_look_around"];
+
+function prepare(model) {
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (m.transparent || /opacity|hair|lash/i.test(m.name)) { m.alphaTest = 0.02; m.depthWrite = true; o.renderOrder = 2; }
+    if (o.renderOrder !== 2) o.renderOrder = 1;
+  });
+}
+
+function disposeModel(model) {
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry?.dispose();
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      for (const k in m) if (m[k]?.isTexture) m[k].dispose();
+      m.dispose();
+    }
+  });
+}
+
+function inRange(i) { const lo = Math.max(0, (page - 1) * PER), hi = Math.min(N, (page + 2) * PER); return i >= lo && i < hi; }
+
+function startLoad(i) {
+  const r = ROSTER[i];
+  const e = { index: i, state: "loading", root: new THREE.Group(), ph: null, model: null, mixer: null, actions: null, z: 0 };
+  e.root.position.set(i * S, 0, 0);
+  e.ph = new THREE.Mesh(phGeo, phMat); e.ph.position.y = .9; e.root.add(e.ph);
+  scene.add(e.root); entries.set(i, e); inflight++;
+  Promise.all([gltfLoader.loadAsync(AVATAR(r.id)), loadClips(genderOf(r.id))]).then(([gltf, clips]) => {
+    inflight--;
+    if (entries.get(i) !== e) { disposeModel(gltf.scene); return pump(); }     // dropped meanwhile
+    if (!inRange(i)) { drop(e); return pump(); }
+    prepare(gltf.scene);
+    e.model = gltf.scene; e.root.remove(e.ph); e.ph = null; e.root.add(e.model);
+    e.mixer = new THREE.AnimationMixer(e.model);
+    const find = n => THREE.AnimationClip.findByName(clips, n);
+    const idleClip = find(IDLES[i % IDLES.length]) || find("idle");
+    const a = { idle: e.mixer.clipAction(idleClip), wave: e.mixer.clipAction(find("wave")) };
+    a.idle.setLoop(THREE.LoopRepeat).play();
+    a.idle.time = Math.random() * idleClip.duration;          // de-sync the lineup
+    a.idle.timeScale = .92 + Math.random() * .16;
+    a.wave.setLoop(THREE.LoopOnce, 1); a.wave.clampWhenFinished = true;
+    e.actions = a; e.state = "ready";
+    e.mixer.addEventListener("finished", () => { if (e.state === "ready") a.wave.crossFadeTo(a.idle.reset().play(), .4, false); });
+    if (picked === i) wave(e);
+    pump();
+  }).catch(err => {
+    inflight--; console.error("load failed", r.id, err);
+    if (entries.get(i) === e) { e.state = "error"; if (e.ph) e.ph.material = phMat; }
+    pump();
+  });
+}
+
+function drop(e) {
+  scene.remove(e.root);
+  if (e.mixer) { e.mixer.stopAllAction(); e.mixer.uncacheRoot(e.model); }
+  if (e.model) disposeModel(e.model);
+  entries.delete(e.index);
+}
+
+function pump() {
+  // free anything outside the window (prefetch window = visible page +/- 1)
+  for (const [i, e] of [...entries]) {
+    if (inRange(i)) { e.root.visible = true; continue; }
+    if (e.state === "loading") e.root.visible = false; else drop(e);
+  }
+  const want = [];
+  for (let i = Math.max(0, (page - 1) * PER); i < Math.min(N, (page + 2) * PER); i++) if (!entries.has(i)) want.push(i);
+  const vis = i => (i >= page * PER && i < page * PER + PER) ? 0 : 1000;
+  want.sort((a, b) => vis(a) + Math.abs(a - cursor) - vis(b) - Math.abs(b - cursor));
+  while (inflight < MAX_LOADS && want.length) startLoad(want.shift());
+  const loadingVisible = [...entries.values()].some(e => e.state === "loading" && e.index >= page * PER && e.index < page * PER + PER);
+  statusEl.textContent = loadingVisible ? "Loading crew" : "";
+  statusEl.classList.toggle("on", loadingVisible);
+}
+
+/* ===================== INTERACTION ===================== */
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), goBtn = $("go"), prevBtn = $("prev"), nextBtn = $("next");
+
+function wave(e) {
+  if (!e.actions) return;
+  const { idle, wave: w } = e.actions;
+  w.reset().play(); w.setEffectiveWeight(1); idle.crossFadeTo(w, .25, false);
+}
+function unwave(e) {
+  if (!e.actions) return;
+  const { idle, wave: w } = e.actions;
+  if (w.isRunning()) w.crossFadeTo(idle.reset().play(), .3, false);
+}
+
+let tween = null, camX = 2 * S;
+function setPage(p) {
+  p = Math.max(0, Math.min(PAGES - 1, p));
+  if (p === page) return;
+  page = p;
+  tween = { from: camX, to: (page * PER + 2) * S, t0: performance.now(), dur: 520 };
+  pump();
+}
+function setCursor(i) {
+  i = Math.max(0, Math.min(N - 1, i));
+  if (i !== cursor) { cursor = i; if (picked !== i) clearPick(); }
+  setPage(Math.floor(i / PER));
+  ui();
+}
+function clearPick() {
+  if (confirmed) return;
+  if (picked >= 0) { const e = entries.get(picked); if (e) unwave(e); }
+  picked = -1;
+}
+function select(i) {
+  if (confirmed) return;
+  cursor = i; picked = i;
+  const e = entries.get(i); if (e) wave(e);
+  ui();
+}
+function confirm() { if (picked >= 0 && picked === cursor) { confirmed = true; ui(); } }
+function back() { if (confirmed) { confirmed = false; clearPick(); ui(); } else if (picked >= 0) { clearPick(); ui(); } }
+function pageBy(d) { if (confirmed) return; const np = page + d; if (np < 0 || np >= PAGES) return; setCursor(np * PER + (cursor - page * PER)); }
+function primary() { if (confirmed) return; if (picked === cursor) confirm(); else select(cursor); }
+
+function ui() {
+  const r = ROSTER[cursor], two = n => String(n).padStart(2, "0");
+  $("range").textContent = `${two(page * PER + 1)}-${two(Math.min(N, page * PER + PER))}`;
+  $("num").textContent = two(cursor + 1);
+  prevBtn.disabled = confirmed || page === 0; nextBtn.disabled = confirmed || page === PAGES - 1;
+  const f = $("placard");
+  f.classList.toggle("final", confirmed);
+  if (confirmed) {
+    $("name").textContent = `You are ${r.name}.`;
+    $("fired").innerHTML = `<em>Fired for:</em> ${esc(r.fired)}. ADAM says thanks.`;
+    goBtn.textContent = "Change"; goBtn.className = "quiet";
+    $("keys").textContent = "Esc  back";
+  } else {
+    $("name").textContent = r.name;
+    $("fired").innerHTML = `<em>Fired for:</em> ${esc(r.fired)}`;
+    goBtn.textContent = picked === cursor ? "Confirm" : "Select"; goBtn.className = "";
+    $("keys").textContent = picked === cursor ? "Enter  confirm     Esc  back" : "Arrows  browse     Enter  select";
+  }
+}
+const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+goBtn.addEventListener("click", () => { if (confirmed) back(); else primary(); });
+prevBtn.addEventListener("click", () => pageBy(-1));
+nextBtn.addEventListener("click", () => pageBy(1));
+
+addEventListener("keydown", e => {
+  const onBtn = e.target.closest?.("button");
+  switch (e.key) {
+    case "ArrowLeft": case "a": if (!confirmed) setCursor(cursor - 1); break;
+    case "ArrowRight": case "d": if (!confirmed) setCursor(cursor + 1); break;
+    case "Enter": case " ": if (onBtn) return; primary(); break;
+    case "Escape": case "Backspace": back(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+let wheelAt = 0;
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  const now = performance.now(); if (now - wheelAt < 450 || Math.abs(e.deltaY + e.deltaX) < 4) return;
+  wheelAt = now; pageBy((e.deltaY + e.deltaX) > 0 ? 1 : -1);
+}, { passive: false });
+
+/* hover/click: ray against the z=0 plane, find the slot under the pointer */
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
+function slotAt(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  if (!ray.ray.intersectPlane(plane, hit) || hit.y < -.1 || hit.y > 2.1) return -1;
+  const i = Math.round(hit.x / S);
+  if (i < page * PER || i >= page * PER + PER || i >= N || Math.abs(hit.x - i * S) > S * .46) return -1;
+  return i;
+}
+renderer.domElement.addEventListener("pointermove", ev => {
+  if (confirmed) return;
+  const i = slotAt(ev);
+  stage.classList.toggle("hover", i >= 0);
+  if (i >= 0 && i !== cursor) setCursor(i);
+});
+renderer.domElement.addEventListener("click", ev => {
+  if (confirmed) return;
+  const i = slotAt(ev); if (i < 0) return;
+  if (i === picked) confirm(); else { cursor = i; select(i); }
+});
+
+/* ===================== LOOP ===================== */
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.userData.dist = Math.max(3.05 / (2 * t), 7.7 / (2 * t * camera.aspect));
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+
+const clock = new THREE.Clock();
+let hx = cursor * S, dim = 1;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), .05), now = performance.now();
+
+  if (tween) {
+    const t = Math.min(1, (now - tween.t0) / tween.dur);
+    camX = tween.from + (tween.to - tween.from) * ease(t);
+    if (t >= 1) tween = null;
+  }
+  const k = 1 - Math.exp(-dt * 10);
+  hx += (cursor * S - hx) * k;
+  dim += ((confirmed ? .45 : 1) - dim) * (1 - Math.exp(-dt * 5));
+
+  const d = camera.userData.dist;
+  camera.position.set(camX, 1.3, d - 0.2);
+  camera.lookAt(camX, 1.02, 0);
+
+  hemi.intensity = BASE.hemi * dim; fill.intensity = BASE.fill * dim; rim.intensity = BASE.rim * (.6 + .4 * dim);
+  fill.position.set(camX - 3, 2.2, 7); fill.target.position.set(camX, 1, 0);
+  rim.position.set(camX + 2.5, 4.5, -4.5); rim.target.position.set(camX, 1, 0);
+  key.position.set(hx, 5.6, 3.4); key.target.position.set(hx, .9, 0);
+
+  const pulse = .06 + .04 * Math.sin(now / 420);
+  phMat.opacity = pulse;
+  for (const e of entries.values()) {
+    const zt = (picked === e.index) ? STEP_FWD : 0;
+    e.z += (zt - e.z) * (1 - Math.exp(-dt * 7));
+    e.root.position.z = e.z;
+    if (e.mixer && Math.abs(e.root.position.x - camX) < 6.2) e.mixer.update(dt);
+  }
+  renderer.render(scene, camera);
+}
+
+/* ===================== BOOT ===================== */
+await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1200))]);
+buildRoom();
+ui(); pump(); frame();
+window.__lineup = { get state() { return { cursor, picked, confirmed, page, loaded: [...entries.values()].filter(e => e.state === "ready").length, entries: entries.size }; }, renderer, ROSTER };
+</script>
+</body>
+</html>

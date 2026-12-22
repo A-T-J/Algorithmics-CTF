@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ALGO HEIST · home designs</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111214; color: #d8d9dc; font: 13px/1 system-ui, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  nav { display: flex; align-items: stretch; height: 34px; flex: none; border-bottom: 1px solid #2a2c30; overflow-x: auto; }
+  .title { display: flex; align-items: center; padding: 0 14px; font-weight: 600; letter-spacing: .02em; color: #8d9096; border-right: 1px solid #2a2c30; white-space: nowrap; }
+  nav a { display: flex; align-items: center; gap: 7px; padding: 0 12px; color: #a4a7ad; text-decoration: none; border-right: 1px solid #2a2c30; white-space: nowrap; }
+  nav a:hover { color: #fff; background: #1a1b1e; }
+  nav a[aria-current="page"] { color: #fff; background: #1f2124; box-shadow: inset 0 -2px #e6e6e6; }
+  .n { font-variant-numeric: tabular-nums; color: #6c6f75; }
+  nav a[aria-current="page"] .n { color: #e6e6e6; }
+  .gap { width: 10px; flex: none; border-right: 1px solid #2a2c30; }
+  .spacer { flex: 1; }
+  #alone { border-right: 0; border-left: 1px solid #2a2c30; }
+  iframe { flex: 1; width: 100%; border: 0; display: block; background: #000; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="title">Home designs</span>
+  <span id="tabs" style="display:contents"></span>
+  <span class="spacer"></span>
+  <a id="alone" target="_blank">Open alone</a>
+</nav>
+<iframe id="view" title="Design" allow="fullscreen"></iframe>
+<script>
+  // "group" starts a new block of tabs: the six home variants, then the two earlier Claude mockups.
+  const DEMOS = [
+    { n: "01", file: "01-code-first.html",    name: "Code first" },
+    { n: "02", file: "02-split.html",         name: "Split" },
+    { n: "03", file: "03-both-forms.html",    name: "Both forms" },
+    { n: "04", file: "04-python.html",        name: "Python" },
+    { n: "05", file: "05-chat.html",          name: "Chat" },
+    { n: "06", file: "06-setup-utility.html", name: "Setup utility" },
+    { n: "A",  file: "../claude-design/home.html",        name: "First mockup", group: true },
+    { n: "B",  file: "../claude-design/home-office.html", name: "3D office" },
+  ];
+  const tabs = document.getElementById("tabs"), view = document.getElementById("view"), alone = document.getElementById("alone");
+  tabs.innerHTML = DEMOS.map(d => (d.group ? `<span class="gap"></span>` : "") +
+    `<a href="#${d.n}" data-n="${d.n}"><span class="n">${d.n}</span>${d.name}</a>`).join("");
+
+  function show() {
+    const d = DEMOS.find(d => "#" + d.n === location.hash) || DEMOS[0];
+    if (view.getAttribute("src") !== d.file) view.src = d.file;
+    alone.href = d.file;
+    document.title = d.name + " · home designs";
+    for (const a of tabs.querySelectorAll("a")) {
+      if (a.dataset.n === d.n) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+  }
+  addEventListener("hashchange", show);
+  view.addEventListener("load", () => view.focus());   // keys go straight to the design
+  show();
+</script>
+</body>
+</html>

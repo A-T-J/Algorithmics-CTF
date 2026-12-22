@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALGO HEIST home: split</title>
+<!-- Concept: two big doors, Join and Host, each a full half of the screen that lights up when selected, borrowing from the two-choice "select mode" screens of consoles and kiosk menus. -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+:root { --ph:#6dff8e; --ph-hi:#d4ffdd; --ph-dim:#2e8a47; --ph-faint:#164526; --crt:#061008; --display:min(96px,10.5vh); }
+html,body { height:100%; margin:0; background:#000; }
+body { padding:10px; box-sizing:border-box; font:22px/1.2 "VT323",monospace; color:var(--ph);
+       text-shadow:0 0 1px var(--ph),0 0 8px rgb(109 255 142/.28); }
+@media (max-height:820px) { body { font-size:20px; } }
+[hidden] { display:none !important; }
+.screen { position:relative; height:100%; display:grid; grid-template-rows:auto 1fr auto; gap:14px;
+          overflow:hidden; border-radius:18px; background:var(--crt); padding:12px 16px; box-sizing:border-box; }
+.screen::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:5;
+                  background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0/.3) 2px 3px); }
+.screen::after  { content:""; position:absolute; inset:0; pointer-events:none; z-index:6;
+                  background:radial-gradient(ellipse at 50% 45%,transparent 62%,rgb(0 0 0/.55) 100%); }
+.inverse { background:var(--ph); color:var(--crt); text-shadow:none; box-shadow:0 0 10px rgb(109 255 142/.28); }
+::selection { background:var(--ph); color:var(--crt); }
+
+button, input { font:inherit; color:inherit; text-shadow:inherit; }
+.dim { color:var(--ph-dim); }
+.err { color:var(--ph-hi); min-height:1.2em; margin:0; }
+
+/* title bar and key bar */
+.titlebar { white-space:pre; display:flex; justify-content:space-between; padding:0 1ch; }
+.brand { letter-spacing:.2ch; }
+.keybar { display:flex; gap:3ch; }
+.key { display:inline-block; padding:0 1ch; margin-right:1ch; }
+
+/* the split */
+.content { display:grid; min-height:0; }
+.split { display:grid; grid-template-columns:1fr 2px 1fr; min-height:0; }
+.rule { background:var(--ph-faint); }
+.half { display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+        padding:0 6vw 8vh; border:0; border-radius:0; background:none; text-align:left; cursor:pointer; outline:none; }
+.half.selected { background:var(--ph); color:var(--crt); text-shadow:none; box-shadow:0 0 10px rgb(109 255 142/.28); }
+.hero { font-size:var(--display); line-height:1; }
+
+/* flow panel */
+.stage { display:grid; place-items:center; min-height:0; }
+.panel { position:relative; box-sizing:border-box; width:min(640px,100%); border:2px solid var(--ph-dim); padding:28px 28px 22px; }
+.panel-name { position:absolute; top:0; left:2ch; transform:translateY(-50%); background:var(--crt); padding:0 1ch; }
+.panel form { display:grid; gap:12px; }
+.field { width:100%; box-sizing:border-box; background:transparent; border:2px solid var(--ph-faint); padding:4px 1ch; outline:none; border-radius:0; text-transform:uppercase; }
+.field.plain { text-transform:none; }
+.field:focus { border-color:var(--ph); }
+.row { display:flex; flex-wrap:wrap; gap:0 3ch; }
+.btn { justify-self:start; background:none; border:0; padding:0; cursor:pointer; outline:none; }
+.btn:hover, .btn:focus-visible { background:var(--ph); color:var(--crt); text-shadow:none; }
+.radio { cursor:pointer; }
+.radio input { position:absolute; opacity:0; pointer-events:none; }
+.radio span::before { content:"( ) "; }
+.radio input:checked + span::before { content:"(*) "; }
+.radio:hover span, .radio input:focus-visible + span { background:var(--ph); color:var(--crt); text-shadow:none; }
+.code { margin:6px 0 4px; letter-spacing:.1ch; }
+p { margin:0; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="titlebar inverse"><span><span class="brand">ALGO HEIST</span>   <span id="where">home</span></span><span>omar</span></div>
+
+  <div class="content">
+    <div class="split" id="split">
+      <button class="half selected" data-door="join" type="button">
+        <span class="hero">Join</span>
+        <span>Enter the code your teacher gives you.</span>
+      </button>
+      <div class="rule"></div>
+      <button class="half" data-door="host" type="button">
+        <span class="hero">Host</span>
+        <span>Make a code and run an event for your class.</span>
+      </button>
+    </div>
+
+    <div class="stage" id="join" hidden>
+      <div class="panel">
+        <span class="panel-name">join</span>
+        <form id="code-step" novalidate>
+          <label for="code" class="dim">Event code</label>
+          <input class="field" id="code" autocomplete="off" spellcheck="false" maxlength="12">
+          <p class="err" role="alert"></p>
+          <button class="btn" type="submit">&lt; Next &gt;</button>
+        </form>
+        <form id="team-step" novalidate hidden>
+          <p class="dim event-line"></p>
+          <label for="team" class="dim">Team name</label>
+          <input class="field plain" id="team" autocomplete="off" spellcheck="false" maxlength="24">
+          <p class="err" role="alert"></p>
+          <button class="btn" type="submit">&lt; Join &gt;</button>
+        </form>
+        <div id="in-step" style="display:grid;gap:12px" hidden>
+          <p>You're in.</p>
+          <p class="dim event-line"></p>
+          <p id="in-team"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage" id="host" hidden>
+      <div class="panel">
+        <span class="panel-name">host</span>
+        <form id="host-form" novalidate>
+          <div>
+            <p class="dim">Group</p>
+            <div class="row">
+              <label class="radio"><input type="radio" name="group" value="S1" data-label="Senior 1" checked><span>Senior 1</span></label>
+              <label class="radio"><input type="radio" name="group" value="L2" data-label="Level 2"><span>Level 2</span></label>
+            </div>
+          </div>
+          <div>
+            <p class="dim">Players</p>
+            <div class="row">
+              <label class="radio"><input type="radio" name="players" value="solo" checked><span>solo</span></label>
+              <label class="radio"><input type="radio" name="players" value="teams of 2"><span>teams of 2</span></label>
+              <label class="radio"><input type="radio" name="players" value="teams of 3"><span>teams of 3</span></label>
+              <label class="radio"><input type="radio" name="players" value="teams of 4"><span>teams of 4</span></label>
+            </div>
+          </div>
+          <label for="minutes" class="dim">Minutes</label>
+          <input class="field plain" id="minutes" inputmode="numeric" autocomplete="off" value="60" maxlength="3" style="width:10ch">
+          <p class="err" role="alert"></p>
+          <button class="btn" type="submit">&lt; Create event &gt;</button>
+        </form>
+        <div id="host-result" style="display:grid;gap:8px" hidden>
+          <p class="dim">Event code</p>
+          <p class="hero code" id="host-code"></p>
+          <p id="host-line"></p>
+          <p class="dim">Students pick Join on the home screen and type this code.</p>
+          <button class="btn" id="end" type="button">&lt; End event &gt;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="keybar" id="keybar"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const doors = [...document.querySelectorAll('.half')];
+const panels = { join: $('join'), host: $('host') };
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const KEYS = {
+  split: [['Enter', 'Choose'], ['Left/Right', 'Move']],
+  form:  [['Enter', 'Next'], ['Esc', 'Back']],
+  done:  [['Esc', 'Back']],
+};
+
+let selected = 0;   // 0 = Join, 1 = Host
+let step = 'split'; // split, code, team, in, form, result
+let event = null;   // the event the student typed a code for
+let endTimer = 0;
+
+const flow = () => doors[selected].dataset.door;
+const formatEnd = (d) => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ` +
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const eventLine = (e) => `${e.group} · ${e.players} · open until ${e.until}`;
+
+function select(i) {
+  selected = i;
+  doors.forEach((d, n) => d.classList.toggle('selected', n === i));
+}
+
+function show(next) {
+  step = next;
+  const inFlow = next !== 'split';
+  $('split').hidden = inFlow;
+  panels.join.hidden = !(inFlow && flow() === 'join');
+  panels.host.hidden = !(inFlow && flow() === 'host');
+  $('code-step').hidden = next !== 'code';
+  $('team-step').hidden = next !== 'team';
+  $('in-step').hidden = next !== 'in';
+  $('host-form').hidden = next !== 'form';
+  $('host-result').hidden = next !== 'result';
+  $('where').textContent = inFlow ? flow() : 'home';
+
+  const keys = next === 'split' ? KEYS.split : ['in', 'result'].includes(next) ? KEYS.done : KEYS.form;
+  $('keybar').innerHTML = keys.map(([k, label]) => `<span><span class="key inverse">${k}</span>${label}</span>`).join('');
+
+  const focusTarget = { split: doors[selected], code: $('code'), team: $('team'), form: $('minutes'), result: $('end') }[next];
+  if (focusTarget) focusTarget.focus();
+}
+
+function back() {
+  clearTimeout(endTimer);
+  $('end').textContent = '< End event >';
+  const previous = { code: 'split', team: 'code', in: 'team', form: 'split', result: 'form' }[step];
+  if (previous) show(previous);
+}
+
+/* join */
+$('code-step').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = $('code').value.toUpperCase().replace(/\s/g, '');
+  const err = e.target.querySelector('.err');
+  if (code.length < 4) { err.textContent = 'Enter the code your teacher gave you.'; return; }
+  err.textContent = '';
+  $('code').value = code;
+  const level2 = code.startsWith('L2');
+  event = level2
+    ? { group: 'Level 2', players: 'teams of 3', until: 'Sun 21 Dec, 12:00', team: true }
+    : { group: 'Senior 1', players: 'solo', until: 'Sat 20 Dec, 18:00', team: false };
+  document.querySelectorAll('.event-line').forEach((p) => { p.textContent = eventLine(event); });
+  $('in-team').hidden = !event.team;
+  show(event.team ? 'team' : 'in');
+});
+
+$('team').addEventListener('input', () => {
+  const name = $('team').value.trim().toLowerCase();
+  $('team-step').querySelector('.err').textContent = '';
+  $('in-team').textContent = name === 'loop legends' ? "You're joining omar and lina." : 'This starts a new team.';
+});
+
+$('team-step').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!$('team').value.trim()) { e.target.querySelector('.err').textContent = 'Enter a team name.'; return; }
+  $('team').dispatchEvent(new Event('input'));
+  show('in');
+});
+
+/* host */
+$('host-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const minutes = Number($('minutes').value.trim());
+  const err = e.target.querySelector('.err');
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 600) { err.textContent = 'Enter a number of minutes, 5 to 600.'; return; }
+  err.textContent = '';
+  const group = e.target.querySelector('[name=group]:checked');
+  const players = e.target.querySelector('[name=players]:checked').value;
+  const suffix = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+  const until = formatEnd(new Date(Date.now() + minutes * 60000));
+  $('host-code').textContent = `${group.value}-${suffix}`;
+  $('host-line').textContent = eventLine({ group: group.dataset.label, players, until });
+  show('result');
+});
+
+$('end').addEventListener('click', () => {
+  if (endTimer) { clearTimeout(endTimer); endTimer = 0; $('end').textContent = '< End event >'; show('form'); return; }
+  $('end').textContent = '< Press again to end >';
+  endTimer = setTimeout(() => { endTimer = 0; $('end').textContent = '< End event >'; }, 3000);
+});
+
+/* the split: hover and focus select, click or Enter chooses */
+doors.forEach((d, i) => {
+  d.addEventListener('mouseenter', () => { select(i); d.focus(); });
+  d.addEventListener('focus', () => select(i));
+  d.addEventListener('click', () => show(step === 'split' ? (i === 0 ? 'code' : 'form') : step));
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { back(); return; }
+  if (step !== 'split') return;
+  const key = e.key.toLowerCase();
+  if (key === 'arrowleft' || key === 'j') { select(0); doors[0].focus(); }
+  else if (key === 'arrowright' || key === 'h') { select(1); doors[1].focus(); }
+  else if (key === 'enter') { e.preventDefault(); doors[selected].click(); }
+});
+
+show('split');
+</script>
+</body>
+</html>

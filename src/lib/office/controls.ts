@@ -9,8 +9,13 @@ export function createControls(el: HTMLElement) {
   const locked = () => document.pointerLockElement === el;
   const onClick = () => { if (!locked()) Promise.resolve(el.requestPointerLock()).catch(() => {}); };
   const onMouse = (e: MouseEvent) => { if (locked()) { moved.dx += e.movementX; moved.dy += e.movementY; } };
+  // typing into the CTF's editor (or any field) is not walking: no keys held, Space not swallowed
+  const typing = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+  };
   const onDown = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts alone
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;   // leave browser shortcuts and text fields alone
     keys.add(e.code);
     if (e.code === "Space") e.preventDefault();
   };
@@ -33,6 +38,8 @@ export function createControls(el: HTMLElement) {
       moved.dx = moved.dy = moved.wheel = 0;
       return out;
     },
+    /** give the mouse back (sitting down at the PC) */
+    release() { if (locked()) document.exitPointerLock(); },
     dispose() {
       if (locked()) document.exitPointerLock();
       el.removeEventListener("click", onClick);

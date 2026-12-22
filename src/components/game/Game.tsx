@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { emptyLock, TASKS, type LockState } from "@/lib/game/tasks";
-import { clearCode, usePlayer } from "@/lib/storage";
+import { clearCode } from "@/lib/storage";
 import CameraMonitor from "./CameraMonitor";
 import CodeEditor from "./CodeEditor";
 import GameFooter from "./GameFooter";
 import GameHeader from "./GameHeader";
 import LockPanel from "./LockPanel";
-import Panel from "./Panel";
+import Panel from "@/components/crt/Panel";
+import Screen from "@/components/crt/Screen";
 
 /** In development every room can be opened from the key bar, to work on any of them. */
 const ALL_OPEN = process.env.NODE_ENV !== "production";
 
-/** The heist, on the fired dev's green screen: Python on the left, Artificialslop's cameras on the right. */
-export default function Game() {
-  const player = usePlayer();
+/** The heist, on the fired dev's green screen: Python on the left, Artificialslop's cameras on the right.
+ *  Embedded in the office (PlayScreen): `active` false hides its keys and cameras, `onLeave` adds the key that stands up. */
+export default function Game({ active = true, onLeave }: { active?: boolean; onLeave?: () => void }) {
   const [current, setCurrent] = useState(0);
   const [cracked] = useState<boolean[]>(() => TASKS.map(() => false));
   const [locks] = useState<LockState[]>(() => TASKS.map(emptyLock));
@@ -45,15 +46,6 @@ export default function Game() {
     return () => clearTimeout(t);
   }, [resetArmed]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F5") { e.preventDefault(); run(); }        // instead of reloading the page
-      else if (e.key === "F8") { e.preventDefault(); reset(); }
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [run, reset]);
-
   function open(i: number) {
     if (i === current) return;
     setCurrent(i);
@@ -62,50 +54,47 @@ export default function Game() {
   }
 
   return (
-    <div className="h-dvh bg-black p-2.5 font-terminal text-[22px] leading-[1.2] text-ph phosphor short:text-[20px]">
-      <div className="relative grid h-full grid-rows-[auto_1fr_auto] gap-3.5 overflow-hidden rounded-[18px] bg-crt px-4 py-3">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] scanlines" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6] bg-[radial-gradient(ellipse_at_50%_45%,transparent_62%,rgb(0_0_0/.55)_100%)]" />
+    <Screen>
+      <GameHeader task={task} index={current} total={TASKS.length} />
 
-        <GameHeader task={task} index={current} total={TASKS.length} player={player} />
-
-        <main className="grid min-h-0 grid-cols-[47fr_53fr] gap-[2ch]">
-          <div className="grid min-h-0 grid-rows-[1fr_minmax(110px,28%)] gap-[18px]">
-            <Panel name={task.file} active>
-              <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
-                <CodeEditor key={`${task.file}:${resets}`} file={task.file} starter={task.starter} onRun={run} />
-              </div>
-            </Panel>
-            <Panel name="output">
-              <pre aria-live="polite" className="absolute inset-x-[2ch] top-[18px] bottom-2.5 overflow-auto font-[inherit] whitespace-pre-wrap">
-                {[...output, "$ "].map((line, i) => (
-                  <span key={i}>
-                    {line.startsWith("$") ? <><span className="text-ph-dim">$</span>{line.slice(1)}</> : line}
-                    {"\n"}
-                  </span>
-                ))}
-              </pre>
-            </Panel>
-          </div>
-
-          {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
-          <Panel name={task.room.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
-            <CameraMonitor room={current} cracked={cracked} />
-            <LockPanel task={task} lock={locks[current]} />
+      <main className="grid min-h-0 grid-cols-[47fr_53fr] gap-[2ch]">
+        <div className="grid min-h-0 grid-rows-[1fr_minmax(110px,28%)] gap-[18px]">
+          <Panel name={task.file} active>
+            <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
+              <CodeEditor key={`${task.file}:${resets}`} file={task.file} starter={task.starter} onRun={run} />
+            </div>
           </Panel>
-        </main>
+          <Panel name="output">
+            <pre aria-live="polite" className="absolute inset-x-[2ch] top-[18px] bottom-2.5 overflow-auto font-[inherit] whitespace-pre-wrap">
+              {[...output, "$ "].map((line, i) => (
+                <span key={i}>
+                  {line.startsWith("$") ? <><span className="text-ph-dim">$</span>{line.slice(1)}</> : line}
+                  {"\n"}
+                </span>
+              ))}
+            </pre>
+          </Panel>
+        </div>
 
-        <GameFooter
-          keys={[
-            { key: "F5", label: "Run", onPress: run },
-            { key: "F8", label: resetArmed ? "Press again to reset" : "Reset", onPress: reset },
-          ]}
-          current={current}
-          cracked={cracked}
-          canOpen={canOpen}
-          onOpen={open}
-        />
-      </div>
-    </div>
+        {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
+        <Panel name={task.room.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
+          <CameraMonitor room={current} cracked={cracked} active={active} />
+          <LockPanel task={task} lock={locks[current]} />
+        </Panel>
+      </main>
+
+      <GameFooter
+        active={active}
+        keys={[
+          { key: "F5", label: "Run", onPress: run },
+          { key: "F8", label: resetArmed ? "Press again to reset" : "Reset", onPress: reset },
+          ...(onLeave ? [{ key: "F9", label: "Leave PC", onPress: onLeave }] : []),
+        ]}
+        current={current}
+        cracked={cracked}
+        canOpen={canOpen}
+        onOpen={open}
+      />
+    </Screen>
   );
 }

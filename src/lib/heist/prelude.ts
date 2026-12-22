@@ -1,0 +1,573 @@
+/*
+ * The heist runtime, both halves:
+ *  - PRELUDE: the Python that runs once at worker start-up (vault, robot, sandbox, run_student).
+ *  - createHeistRun(): the JavaScript half of one run. It makes the secrets and counts the tries
+ *    in a closure, and its `api` is what Python sees as the `_heist` module.
+ * No runtime imports, so the worker and a plain Node test can both load this file.
+ */
+import type { Face, Gesture, LockSpec, RobotCall, RunEvent, RunSpec } from "./protocol";
+
+export const MAX_CHECKS = 20_000;
+export const MAX_ROBOT_CALLS = 200;
+export const MAX_JUMPS = 5_000_000;
+
+const GESTURES: readonly Gesture[] = ["wave", "dance", "jump", "yes", "no", "thumbs_up", "punch", "sit", "fall", "turn_left", "turn_right"];
+const FACES: readonly Face[] = ["normal", "angry", "sad", "surprised"];
+
+/** A uniform random index in [0, n), from crypto.getRandomValues with rejection sampling. */
+export function randomIndex(n: number): number {
+  if (!(n >= 1)) throw new Error("randomIndex: empty range");
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < limit) return buf[0] % n;
+  }
+}
+
+/** A fresh secret for one lock, as an array of characters (code points). */
+export function makeSecret(lock: LockSpec, pick: (n: number) => number = randomIndex): string[] {
+  if (lock.secret.kind === "pool") {
+    const pool = lock.secret.pool;
+    if (!pool.length) throw new Error("lock has an empty sentence pool");
+    return Array.from(pool[pick(pool.length)]);
+  }
+  const cs = Array.from(lock.secret.charset);
+  const out: string[] = [];
+  for (let i = 0; i < lock.length; i++) out.push(cs[pick(cs.length)]);
+  return out;
+}
+
+/** What Python's `_heist` module exposes. Only plain strings and numbers cross the bridge. */
+export interface HeistApi {
+  /** JSON: { multi, words, locks: [{ length, alphabet, maxTries }] } */
+  info(): string;
+  /** "1011..." one digit per place, or "alarm:N", "limit" or "len" */
+  check(lock: number, guess: string): string;
+  tries(lock: number): number;
+  robot(kind: string, arg?: unknown): void;
+}
+
+export interface HeistOutcome {
+  allOpen: boolean;
+  /** the alarm went off (even if Python swallowed the exception) */
+  dead: boolean;
+  /** checks that cost a try */
+  checks: number;
+}
+
+export interface HeistRun {
+  api: HeistApi;
+  outcome(): HeistOutcome;
+}
+
+/** One run's vault: secrets and counters live only in this closure. */
+export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick: (n: number) => number = randomIndex): HeistRun {
+  const locks = spec.locks.map((l) => {
+    const chars = makeSecret(l, pick);
+    return { chars, max: l.maxTries, tries: 0, open: false, found: chars.map(() => false) };
+  });
+  let dead = false;
+  let deadTries = 0;
+  let checks = 0;
+  let robotCalls = 0;
+
+  const api: HeistApi = {
+    info() {
+      return JSON.stringify({
+        multi: spec.multi,
+        words: spec.words ?? null,
+        locks: spec.locks.map((l, i) => ({ length: locks[i].chars.length, alphabet: l.alphabet, maxTries: l.maxTries })),
+      });
+    },
+    check(n, guess) {
+      const L = locks[n];
+      if (!L) return "len";
+      if (dead) return `alarm:${deadTries}`;
+      if (L.open) return "1".repeat(L.chars.length);
+      const g = Array.from(String(guess));
+      if (g.length !== L.chars.length) return "len";
+      if (checks >= MAX_CHECKS) return "limit";
+      if (L.max !== null && L.tries + 1 > L.max) {
+        dead = true;
+        deadTries = L.tries;
+        emit({ k: "alarm", lock: n, tries: L.tries });
+        return `alarm:${deadTries}`;
+      }
+      L.tries++;
+      checks++;
+      const right = g.map((c, i) => c === L.chars[i]);
+      let opened: boolean;
+      if (spec.sticky) {
+        right.forEach((r, i) => { if (r) L.found[i] = true; });
+        opened = L.found.every(Boolean);
+      } else {
+        opened = right.every(Boolean);
+      }
+      if (opened) L.open = true;
+      emit({ k: "check", lock: n, guess: g.join(""), right, tries: L.tries, opened });
+      return right.map((r) => (r ? "1" : "0")).join("");
+    },
+    tries(n) {
+      return locks[n]?.tries ?? 0;
+    },
+    robot(kind, arg) {
+      if (robotCalls >= MAX_ROBOT_CALLS) return;
+      let call: RobotCall;
+      if (kind === "say") call = { kind: "say", text: String(arg ?? "").slice(0, 120) };
+      else if (kind === "face" && (FACES as readonly string[]).includes(String(arg))) call = { kind: "face", name: String(arg) as Face };
+      else if (kind === "walk" && Number.isInteger(arg) && Math.abs(arg as number) <= 20) call = { kind: "walk", steps: arg as number };
+      else if ((GESTURES as readonly string[]).includes(kind)) call = { kind: kind as Gesture };
+      else return;
+      robotCalls++;
+      emit({ k: "robot", call });
+    },
+  };
+
+  return {
+    api,
+    outcome: () => ({ allOpen: locks.length > 0 && locks.every((l) => l.open), dead, checks }),
+  };
+}
+
+/** The Python prelude. Runs once per worker; run_student(src, file) runs one program. */
+export const PRELUDE: string = String.raw`
+import sys, types, json, linecache, traceback, builtins, difflib
+import _heist
+
+
+class AlarmTriggered(BaseException):
+    """The alarm went off. A BaseException, so 'except Exception' can't catch it."""
+
+
+class TooManySteps(BaseException):
+    """A runaway loop."""
+
+
+class RobotError(Exception):
+    """A friendly mistake: shown as 'Line N: message' with no traceback."""
+
+
+for _c in (AlarmTriggered, TooManySteps, RobotError):
+    _c.__module__ = "builtins"
+
+_STEPS_MSG = ("Stopped: your loop went round 5,000,000 times without finishing. "
+              "Does something inside the loop change, so the loop can end?")
+_LIMIT_MSG = ("Stopped: your program checked the vault 20,000 times without finishing. "
+              "Does something inside the loop change, so the loop can end?")
+_ALARM_MSG = "ALARM! The alarm went off after {} tries. Fix your code and press F5."
+_IMPORT_MSG = "AlgoBot only packed random, string, math and time."
+_INPUT_MSG = ("AlgoBot can't hear you: there's no keyboard inside the vault. "
+              "Put the value in a variable instead.")
+
+_run = {"file": "", "alarm": None}
+# set once the alarm or the check limit trips: every later loop step raises it again,
+# so a bare except inside a loop cannot keep the program going
+_halt = []
+
+
+def _flush():
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
+def _student_line():
+    f = sys._getframe(1)
+    while f is not None:
+        if f.f_code.co_filename == _run["file"]:
+            return f.f_lineno
+        f = f.f_back
+    return None
+
+
+# ---------------------------------------------------------------- the vault
+
+_LOCK_NAMES = ["LENGTH", "ALPHABET", "MAX_TRIES", "tries", "check", "WORDS"]
+
+
+class Lock:
+    """A keypad. Type help(vault) to see how it works."""
+    __slots__ = ("_n", "LENGTH", "ALPHABET", "MAX_TRIES", "WORDS")
+
+    def __init__(self, n, info, words):
+        s = object.__setattr__
+        s(self, "_n", n)
+        s(self, "LENGTH", info["length"])
+        s(self, "ALPHABET", list(info["alphabet"]))
+        s(self, "MAX_TRIES", info["maxTries"])
+        if words is not None:
+            s(self, "WORDS", list(words))
+
+    @property
+    def tries(self):
+        return _heist.tries(self._n)
+
+    def check(self, guess=None, *extra, **kw):
+        _flush()
+        if extra or kw:
+            raise TypeError('vault.check() takes one guess, like vault.check("AB12").')
+        if isinstance(guess, str):
+            text = guess
+        elif isinstance(guess, (list, tuple)) and all(isinstance(c, str) and len(c) == 1 for c in guess):
+            text = "".join(guess)
+        else:
+            raise TypeError('vault.check() wants text like "AB12", or a list of single characters.')
+        n = self.LENGTH
+        if len(text) != n:
+            raise ValueError(f"The keypad has {n} places; your guess has {len(text)}.")
+        r = _heist.check(self._n, text)
+        if r.startswith("alarm"):
+            msg = _ALARM_MSG.format(r.split(":")[1])
+            if _run["alarm"] is None:
+                _run["alarm"] = (_student_line(), msg)
+                _halt.append((AlarmTriggered, msg))
+            raise AlarmTriggered(msg)
+        if r == "limit":
+            if not _halt:
+                _halt.append((TooManySteps, _LIMIT_MSG))
+            raise TooManySteps(_LIMIT_MSG)
+        if r == "len":
+            raise ValueError(f"The keypad has {n} places; your guess has {len(text)}.")
+        return [c == "1" for c in r]
+
+    def __setattr__(self, name, value):
+        raise AttributeError("The vault's settings can't be changed from Python.")
+
+    def __getattr__(self, name):
+        if name == "WORDS":
+            raise AttributeError("This vault has no WORDS list.")
+        close = difflib.get_close_matches(name, _LOCK_NAMES, n=1, cutoff=0.6)
+        hint = f" Did you mean vault.{close[0]}?" if close else " Type help(vault) to see what it has."
+        raise AttributeError(f'The vault has no "{name}".{hint}')
+
+    def __dir__(self):
+        return [x for x in _LOCK_NAMES if x != "WORDS" or hasattr(self, "WORDS")]
+
+    def __repr__(self):
+        return f"<keypad: {self.LENGTH} places, type help(vault) to see how it works>"
+
+    __str__ = __repr__
+
+
+class Vault:
+    """A vault with several locks, in vault.LOCKS."""
+    __slots__ = ("LOCKS", "WORDS")
+
+    def __init__(self, locks, words):
+        object.__setattr__(self, "LOCKS", locks)
+        if words is not None:
+            object.__setattr__(self, "WORDS", list(words))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("The vault's settings can't be changed from Python.")
+
+    def __getattr__(self, name):
+        if name == "WORDS":
+            raise AttributeError("This vault has no WORDS list.")
+        if name in _LOCK_NAMES:
+            raise AttributeError(f"This vault has {len(self.LOCKS)} locks, so it has no {name} of its own. "
+                                 f"Use vault.LOCKS[0].{name}, one lock at a time.")
+        raise AttributeError(f'The vault has no "{name}". Type help(vault) to see what it has.')
+
+    def __dir__(self):
+        return ["LOCKS"] + (["WORDS"] if hasattr(self, "WORDS") else [])
+
+    def __repr__(self):
+        return f"<vault: {len(self.LOCKS)} locks, type help(vault) to see how it works>"
+
+    __str__ = __repr__
+
+
+def _make_vault(info):
+    words = info["words"]
+    locks = [Lock(i, l, words) for i, l in enumerate(info["locks"])]
+    if info["multi"]:
+        return Vault(locks, words)
+    return locks[0]
+
+
+def _vault_manual(v):
+    if isinstance(v, Vault):
+        lines = [
+            f"This vault has {len(v.LOCKS)} locks, in vault.LOCKS.",
+            "Each lock works like a one-lock vault:",
+            "  lock = vault.LOCKS[0]",
+            "  lock.LENGTH      places on its keypad",
+            "  lock.ALPHABET    the characters it can use",
+            "  lock.MAX_TRIES   tries before the alarm",
+            "  lock.tries       tries used so far",
+            "  lock.check(guess)",
+            "      one True/False per place,",
+            "      like [True, False, True]",
+        ]
+    else:
+        mt = "no limit" if v.MAX_TRIES is None else v.MAX_TRIES
+        lines = [
+            "The vault's keypad:",
+            f"  vault.LENGTH      places on the keypad: {v.LENGTH}",
+            f"  vault.ALPHABET    characters it can use: {len(v.ALPHABET)}",
+            f"  vault.MAX_TRIES   tries before the alarm: {mt}",
+            "  vault.tries       tries used so far",
+            "  vault.check(guess)",
+            "      one True/False per place,",
+            "      like [True, False, True]",
+        ]
+    if hasattr(v, "WORDS"):
+        lines.append("  vault.WORDS       words ADAM uses, most used first")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- the robot
+
+_GESTURES = ["wave", "dance", "jump", "yes", "no", "thumbs_up", "punch", "sit", "fall",
+             "turn_left", "turn_right"]
+_FACES = ["normal", "angry", "sad", "surprised"]
+_ROBOT_NAMES = _GESTURES + ["say", "face", "walk"]
+
+_ROBOT_MANUAL = "\n".join([
+    "AlgoBot can do these things:",
+    "  robot.wave()         robot.dance()",
+    "  robot.jump()         robot.sit()",
+    "  robot.yes()          robot.no()",
+    "  robot.thumbs_up()    robot.punch()",
+    "  robot.fall()",
+    "  robot.turn_left()    robot.turn_right()",
+    "  robot.walk(3)        steps, from -20 to 20",
+    '  robot.say("Hi!")     a speech bubble',
+    '  robot.face("sad")    normal, angry, sad, surprised',
+])
+
+
+def _send(kind, arg=None):
+    _flush()
+    _heist.robot(kind, arg)
+
+
+def _gesture(name):
+    def move(self, *args, **kwargs):
+        if args or kwargs:
+            raise RobotError(f"robot.{name}() doesn't need anything in the brackets.")
+        _send(name)
+    move.__name__ = move.__qualname__ = name
+    return move
+
+
+class AlgoBot:
+    """AlgoBot, the robot you are programming. Type help(robot) to see what he can do."""
+    __slots__ = ()
+
+    def walk(self, *args, **kwargs):
+        base = "robot.walk() needs a whole number of steps, like robot.walk(3)."
+        if kwargs or len(args) != 1:
+            raise RobotError(base)
+        a = args[0]
+        if isinstance(a, str):
+            raise RobotError(base + " Numbers go without quotes.")
+        if isinstance(a, float):
+            raise RobotError(base + f" {a} is not a whole number.")
+        if type(a) is not int:
+            raise RobotError(base)
+        if not -20 <= a <= 20:
+            raise RobotError(f"robot.walk() can go from -20 to 20 steps; you asked for {a}.")
+        _send("walk", a)
+
+    def say(self, *args, **kwargs):
+        if kwargs or len(args) != 1:
+            raise RobotError('robot.say() needs one thing to say, like robot.say("Hello").')
+        _send("say", str(args[0])[:120])
+
+    def face(self, *args, **kwargs):
+        name = str(args[0]).strip().lower() if len(args) == 1 and not kwargs else ""
+        if name not in _FACES:
+            raise RobotError('robot.face() knows these faces: "normal", "angry", "sad", "surprised". '
+                             'Like robot.face("angry").')
+        _send("face", name)
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        close = difflib.get_close_matches(name.lower(), _ROBOT_NAMES, n=1, cutoff=0.6)
+        hint = f" Did you mean robot.{close[0]}()?" if close else " Type help(robot) to see what he can do."
+        raise RobotError(f'AlgoBot doesn\'t know how to "{name}".{hint}')
+
+    def __setattr__(self, name, value):
+        raise RobotError("AlgoBot's parts can't be changed from Python. Use his functions, like robot.dance().")
+
+    def __dir__(self):
+        return list(_ROBOT_NAMES)
+
+    def __repr__(self):
+        return "<AlgoBot: type help(robot) to see what he can do>"
+
+    __str__ = __repr__
+
+
+for _g in _GESTURES:
+    setattr(AlgoBot, _g, _gesture(_g))
+
+
+# ---------------------------------------------------------------- the sandbox
+
+_ALLOWED = frozenset({"random", "string", "math", "time", "itertools", "collections"})
+_real_import = builtins.__import__
+
+
+def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level != 0 or name.split(".")[0] not in _ALLOWED:
+        raise ImportError(_IMPORT_MSG)
+    return _real_import(name, globals, locals, fromlist, level)
+
+
+def _no_input(*args, **kwargs):
+    raise RuntimeError(_INPUT_MSG)
+
+
+def _make_help(robot, vault):
+    def help(thing=None, *args, **kwargs):
+        _flush()
+        if isinstance(thing, AlgoBot):
+            print(_ROBOT_MANUAL)
+        elif isinstance(thing, (Lock, Vault)):
+            print(_vault_manual(thing))
+        elif thing is None:
+            print("Try help(robot) or help(vault).")
+        else:
+            real = getattr(builtins, "help", None)
+            try:
+                real(thing)
+            except BaseException:
+                print("No manual for that. Try help(robot) or help(vault).")
+    return help
+
+
+# ---------------------------------------------------------------- errors
+
+def _keep_student(tb, fn):
+    frames = []
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == fn:
+            frames.append(tb)
+        tb = tb.tb_next
+    new = None
+    for t in reversed(frames):
+        new = types.TracebackType(new, t.tb_frame, t.tb_lasti, t.tb_lineno)
+    return new
+
+
+def _clean_chain(e, fn, seen=None):
+    seen = seen if seen is not None else set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        e.__traceback__ = _keep_student(e.__traceback__, fn)
+        if e.__cause__ is not None:
+            _clean_chain(e.__cause__, fn, seen)
+        e = e.__context__
+
+
+def _last_line(tb, fn):
+    line = None
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == fn:
+            line = tb.tb_lineno
+        tb = tb.tb_next
+    return line
+
+
+_FRIENDLY = (RobotError, AlarmTriggered, TooManySteps)
+
+
+def _report(e):
+    fn = _run["file"]
+    if isinstance(e, SyntaxError):
+        line = e.lineno if e.filename == fn else None
+        message = e.msg
+    elif isinstance(e, AlarmTriggered) and _run["alarm"] is not None:
+        line, message = _run["alarm"]
+    else:
+        line = _last_line(e.__traceback__, fn)
+        message = str(e)
+    if isinstance(e, TooManySteps):
+        kind = "steps"
+    elif isinstance(e, AlarmTriggered):
+        kind = "alarm"
+    else:
+        kind = "error"
+    _flush()
+    if isinstance(e, _FRIENDLY):
+        sys.stderr.write((f"Line {line}: {message}" if line else message) + "\n")
+    else:
+        _clean_chain(e, fn)
+        sys.stderr.write("".join(traceback.format_exception(e)))
+    sys.stderr.flush()
+    return {"type": type(e).__name__, "message": message, "line": line, "kind": kind}
+
+
+# ---------------------------------------------------------------- running
+
+_M = sys.monitoring
+_TOOL = _M.PROFILER_ID
+try:
+    _M.use_tool_id(_TOOL, "algoheist")
+except ValueError:
+    pass
+
+
+def run_student(src, fn, max_jumps=5_000_000):
+    """Runs one program. Returns "" or a JSON error {type, message, line, kind}."""
+    _run["file"] = fn
+    _run["alarm"] = None
+    _halt.clear()
+    linecache.cache[fn] = (len(src), None, src.splitlines(True), fn)
+    vault = _make_vault(json.loads(_heist.info()))
+    robot = AlgoBot()
+    safe = dict(vars(builtins))
+    safe.update(__import__=_guarded_import, input=_no_input, help=_make_help(robot, vault))
+    ns = {"__name__": "__main__", "__builtins__": safe, "vault": vault, "robot": robot}
+    result = None
+    try:
+        try:
+            code = compile(src, fn, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as e:
+            result = _report(e)
+            return json.dumps(result)
+
+        jumps = 0
+
+        def on_jump(code_obj, src_offset, dst_offset):
+            nonlocal jumps
+            if code_obj.co_filename != fn:
+                return _M.DISABLE
+            jumps += 1
+            if jumps > max_jumps:
+                raise TooManySteps(_STEPS_MSG)
+            if _halt:
+                raise _halt[0][0](_halt[0][1])
+
+        _M.register_callback(_TOOL, _M.events.JUMP, on_jump)
+        _M.set_events(_TOOL, _M.events.JUMP)
+        try:
+            exec(code, ns)
+        except SystemExit:
+            pass
+        except BaseException as e:
+            result = _report(e)
+        finally:
+            _M.set_events(_TOOL, 0)
+            _M.register_callback(_TOOL, _M.events.JUMP, None)
+
+        if _run["alarm"] is not None and (result is None or result["kind"] != "alarm"):
+            # the program swallowed the alarm; it still went off
+            line, msg = _run["alarm"]
+            _flush()
+            sys.stderr.write((f"Line {line}: {msg}" if line else msg) + "\n")
+            result = {"type": "AlarmTriggered", "message": msg, "line": line, "kind": "alarm"}
+        return json.dumps(result) if result else ""
+    finally:
+        _flush()
+        try:
+            sys.stderr.flush()
+        except Exception:
+            pass
+`;

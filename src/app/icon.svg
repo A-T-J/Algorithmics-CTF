@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<clipPath id="c"><path d="M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z"/></clipPath>
+<linearGradient id="s" gradientUnits="userSpaceOnUse" x1="-74" y1="36" x2="20" y2="-45"><stop offset="0" stop-color="#fff" stop-opacity=".05"/><stop offset=".55" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient>
+<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="-75" y1="20" x2="15" y2="-55"><stop offset="0" stop-color="#c91c2b"/><stop offset=".55" stop-color="#ef2e3e"/><stop offset="1" stop-color="#ff5a5f"/></linearGradient>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="-75" y1="20" x2="15" y2="-55"><stop offset="0" stop-color="#008a42"/><stop offset=".55" stop-color="#0fb95e"/><stop offset="1" stop-color="#3ae07f"/></linearGradient>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="-75" y1="20" x2="15" y2="-55"><stop offset="0" stop-color="#ea8f00"/><stop offset=".55" stop-color="#ffbc0a"/><stop offset="1" stop-color="#ffe14d"/></linearGradient>
+<linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="-75" y1="20" x2="15" y2="-55"><stop offset="0" stop-color="#0047b8"/><stop offset=".55" stop-color="#0080eb"/><stop offset="1" stop-color="#33b5ff"/></linearGradient>
+</defs>
+<g transform="translate(100 100)">
+<g><path d="M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z" fill="url(#g0)"/><circle cx="0" cy="40" r="94" fill="url(#s)" clip-path="url(#c)"/></g>
+<g transform="rotate(90)"><path d="M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z" fill="url(#g1)"/><circle cx="0" cy="40" r="94" fill="url(#s)" clip-path="url(#c)"/></g>
+<g transform="rotate(180)"><path d="M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z" fill="url(#g2)"/><circle cx="0" cy="40" r="94" fill="url(#s)" clip-path="url(#c)"/></g>
+<g transform="rotate(270)"><path d="M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z" fill="url(#g3)"/><circle cx="0" cy="40" r="94" fill="url(#s)" clip-path="url(#c)"/></g>
+</g>
+</svg>

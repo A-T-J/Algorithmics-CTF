@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artificialslop HR: Former employees</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+  :root {
+    --navy: #10203d; --corp: #1f5fd6; --corp-dark: #184fb5;
+    --ink: #1b2433; --muted: #5d6676; --line: #c4cbd6; --rule: #e7eaef;
+    --bad: #c62828; --paper: #f3f5f8;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 400 14px/1.4 var(--sans); color: var(--ink); background: var(--paper); overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid rgba(31,95,214,.45); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-rows: 52px 1fr; height: 100vh; min-height: 560px; }
+
+  /* header */
+  header { display: flex; align-items: center; gap: 9px; padding: 0 22px; background: #fff; border-bottom: 1px solid var(--line); font-weight: 700; color: var(--navy); }
+  header svg { width: 22px; height: 22px; flex: none; }
+  header .sub { margin-left: 2px; padding-left: 11px; border-left: 1px solid #d7dce4; font-weight: 500; color: var(--muted); }
+  header .count { margin-left: auto; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  main { display: grid; grid-template-columns: 330px minmax(0, 1fr) 330px; min-height: 0; }
+
+  /* left: list */
+  .side { display: flex; flex-direction: column; min-height: 0; background: #fff; border-right: 1px solid var(--line); }
+  .tools { padding: 16px 16px 12px; border-bottom: 1px solid var(--rule); }
+  .tools h1 { margin: 0 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--corp); }
+  .search { width: 100%; height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .search:focus { outline: none; border-color: var(--corp); box-shadow: 0 0 0 3px rgba(31,95,214,.18); }
+  .search::placeholder { color: #8a93a3; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { height: 32px; border: 0; border-left: 1px solid var(--line); background: #fff; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer; }
+  .seg button:first-child { border-left: 0; }
+  .seg button:hover { background: var(--paper); }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .seg small { font-weight: 500; opacity: .7; margin-left: 3px; font-variant-numeric: tabular-nums; }
+
+  .list { flex: 1; min-height: 0; margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; outline: none; }
+  .row { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; cursor: pointer; border-left: 3px solid transparent; }
+  .row:hover { background: var(--paper); }
+  .row[aria-selected="true"] { background: #eaf0fb; border-left-color: var(--corp); }
+  .face { position: relative; width: 44px; height: 44px; flex: none; overflow: hidden; border-radius: 4px; background: #e6eaf0; }
+  .face img { position: absolute; width: 300px; max-width: none; left: -128px; top: -12px; }
+  .row b { display: block; font-weight: 600; line-height: 1.25; }
+  .row span { display: block; font-size: 12px; color: var(--muted); line-height: 1.25; }
+  .none { padding: 24px 16px; color: var(--muted); }
+  .keys { padding: 10px 16px; border-top: 1px solid var(--rule); font-size: 12px; color: #8a93a3; }
+
+  /* centre: stage */
+  .stage { position: relative; min-width: 0; min-height: 0; background: #e6eaf0; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #view.drag { cursor: grabbing; }
+  .state { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: var(--muted); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .state.on { opacity: 1; }
+  .hint { position: absolute; left: 0; right: 0; top: 16px; text-align: center; font-size: 12px; color: var(--muted); pointer-events: none; }
+
+  /* right: badge */
+  .badge-col { display: flex; flex-direction: column; min-height: 0; padding: 22px 22px 20px; background: #fff; border-left: 1px solid var(--line); overflow-y: auto; }
+  .badge { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(16,32,61,.08); }
+  .badge .top { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--navy); color: #fff; font-weight: 700; }
+  .badge .top svg { width: 18px; height: 18px; }
+  .badge .top span { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; opacity: .75; }
+  .id { display: flex; gap: 14px; padding: 16px 16px 14px; }
+  .photo { width: 112px; height: 140px; flex: none; border: 1px solid var(--line); background: #dfe5ee; display: grid; place-items: center; overflow: hidden; }
+  .photo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .photo em { font-style: normal; font-size: 11px; color: #8a93a3; text-align: center; padding: 0 8px; }
+  .who { min-width: 0; }
+  .who h2 { margin: 0; font-size: 22px; line-height: 1.12; font-weight: 800; letter-spacing: -.01em; color: var(--navy); overflow-wrap: anywhere; }
+  .who p { margin: 6px 0 0; color: var(--muted); }
+  dl { margin: 0; padding: 0 16px; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule); }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  dd.term { color: var(--bad); letter-spacing: .06em; }
+  .why { margin: 4px 16px 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .why small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8a93a3; }
+  .why p { margin: 3px 0 0; font-weight: 600; color: var(--ink); }
+  .actions { margin-top: auto; padding-top: 18px; }
+  .btn { width: 100%; height: 46px; border: 0; border-radius: 6px; background: var(--corp); color: #fff; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--corp-dark); }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.ghost:hover { background: var(--paper); }
+  .actions small { display: block; margin-top: 9px; text-align: center; font-size: 12px; color: #8a93a3; }
+  .foot { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12px; color: #8a93a3; }
+
+  /* final state */
+  .final { display: none; flex-direction: column; justify-content: center; padding: 0 28px 60px; background: #fff; border-right: 1px solid var(--line); }
+  .final p { margin: 0; color: var(--muted); }
+  .final h1 { margin: 6px 0 14px; font-size: 36px; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; color: var(--navy); }
+  .final .btn { margin-top: 22px; }
+  .final .btn + .btn { margin-top: 8px; }
+  .done .side { display: none; }
+  .done .final { display: flex; }
+  .done .actions .go { display: none; }
+
+  @media (max-width: 1100px) { main { grid-template-columns: 290px minmax(0, 1fr) 300px; } .badge-col { padding: 16px; } }
+  @media (max-height: 700px) { .row { height: 50px; } .face { width: 38px; height: 38px; } .face img { width: 260px; left: -111px; top: -10px; } .tools { padding: 12px 16px 10px; } .photo { width: 96px; height: 120px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <svg id="logo" viewBox="0 0 200 200" aria-hidden="true"></svg>
+    Artificialslop
+    <span class="sub">People Records</span>
+    <span class="count" id="count"></span>
+  </header>
+
+  <main>
+    <section class="side" aria-label="Former employees">
+      <div class="tools">
+        <h1>Former employees</h1>
+        <input class="search" id="search" type="search" placeholder="Search name or department" autocomplete="off" spellcheck="false" aria-label="Search former employees">
+        <div class="seg" id="seg" role="group" aria-label="Filter"></div>
+      </div>
+      <ul class="list" id="list" role="listbox" aria-label="Records" tabindex="0"></ul>
+      <div class="keys">Up and Down to browse. Enter to choose. Just start typing to search.</div>
+    </section>
+
+    <section class="final" aria-live="polite">
+      <p>Record accepted.</p>
+      <h1 id="finalName"></h1>
+      <p id="finalLine"></p>
+      <button class="btn" id="start" type="button">Start the heist</button>
+      <button class="btn ghost" id="back" type="button">Pick someone else</button>
+    </section>
+
+    <section class="stage" aria-label="Selected employee, 3D view">
+      <canvas id="view" aria-label="3D model of the selected employee. Drag to turn, arrow keys left and right also turn."></canvas>
+      <div class="hint">Drag to turn</div>
+      <div class="state" id="state" role="status"></div>
+    </section>
+
+    <aside class="badge-col" aria-label="Employee badge">
+      <article class="badge">
+        <div class="top"><svg id="logo2" viewBox="0 0 200 200" aria-hidden="true"></svg>Artificialslop<span>Staff ID</span></div>
+        <div class="id">
+          <div class="photo" id="photo"><em>Photo pending</em></div>
+          <div class="who"><h2 id="bName"></h2><p id="bDept"></p></div>
+        </div>
+        <dl>
+          <div><dt>Employee no.</dt><dd id="bNo"></dd></div>
+          <div><dt>Status</dt><dd class="term">TERMINATED</dd></div>
+          <div><dt>Replaced by</dt><dd>ADAM</dd></div>
+        </dl>
+        <div class="why"><small>Fired for</small><p id="bWhy"></p></div>
+      </article>
+      <div class="actions">
+        <button class="btn go" id="confirm" type="button">Rehire (unofficially)</button>
+        <small class="go">Enter</small>
+      </div>
+      <p class="foot">© Artificialslop Corporation · Powered by ADAM™</p>
+    </aside>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const LOCAL = location.protocol !== "file:";
+const AVATAR = id => LOCAL ? `../../public/assets/models/rocketbox/${id}.mid.glb` : `https://ch-bas.github.io/rocketbox-threejs/${id}.mid.glb`;
+const THUMB = id => `https://ch-bas.github.io/rocketbox-threejs/thumbs/${id}.webp`;
+const CLIPS = g => `https://ch-bas.github.io/rocketbox-threejs/animations/rocketbox-anims-${g}.glb`;
+
+/* ---------------------------------------------------------------------------------------------
+   THE RECORDS. Edit freely. Each row: [model id, display name, department, "fired for" reason].
+   Employee numbers are made up from the row position (add a 5th item to set one yourself).
+   Business_* ids count as "Suits", everything else as "Casual".
+--------------------------------------------------------------------------------------------- */
+const RECORDS = [
+  ["Business_Female_01", "Helena Voss",       "Legal",          "Fired for: reading the terms ADAM wrote"],
+  ["Business_Female_02", "Priya Raman",       "Finance",        "Fired for: double-checking ADAM's sums"],
+  ["Business_Female_03", "Claudia Brandt",    "Compliance",     "Fired for: filing a ticket against ADAM"],
+  ["Business_Female_04", "Noor Haddad",       "Strategy",       "Fired for: a 40-slide plan ADAM did in four seconds"],
+  ["Business_Male_01",   "Gregory Pell",      "Management",     "Fired for: scheduling a meeting about meetings"],
+  ["Business_Male_02",   "Tomas Albrecht",    "Sales",          "Fired for: underselling ADAM to a customer"],
+  ["Business_Male_03",   "Omar Benali",       "Operations",     "Fired for: unplugging ADAM to charge his phone"],
+  ["Business_Male_04",   "Victor Lindqvist",  "Finance",        "Fired for: an expense report with one sandwich"],
+  ["Business_Male_05",   "Desmond Okafor",    "Legal",          "Fired for: asking who ADAM signs contracts as"],
+  ["Business_Male_06",   "Ivan Kessler",      "Security",       "Fired for: using the password 'password2'"],
+  ["Business_Male_07",   "Laurent Mercier",   "Marketing",      "Fired for: calling ADAM 'a tool'"],
+
+  ["Female_Adult_01",    "Mina Sato",         "Frontend",       "Fired for: centering a div by hand"],
+  ["Female_Adult_02",    "Rosa Delgado",      "Backend",        "Fired for: writing tests nobody asked for"],
+  ["Female_Adult_03",    "Amira Khalil",      "Quality",        "Fired for: finding a bug in ADAM"],
+  ["Female_Adult_04",    "Joanna Wick",       "Data",           "Fired for: asking ADAM a follow-up question"],
+  ["Female_Adult_05",    "Leila Amrani",      "DevOps",         "Fired for: restarting the server that was fine"],
+  ["Female_Adult_07",    "Sofia Marchetti",   "Design",         "Fired for: rejecting ADAM's logo (it was fine)"],
+  ["Female_Adult_08",    "Tess Holloway",     "Support",        "Fired for: answering a ticket in under a week"],
+  ["Female_Adult_09",    "Yuki Tanabe",       "Mobile",         "Fired for: refusing to say 'synergy'"],
+  ["Female_Adult_11",    "Ines Carvalho",     "Infrastructure", "Fired for: naming a server after her cat"],
+  ["Female_Adult_12",    "Karin Olsen",       "Human Resources","Fired for: reading the severance policy aloud"],
+  ["Female_Adult_13",    "Zainab Idrissi",    "Security",       "Fired for: locking ADAM out of the break room"],
+  ["Female_Adult_14",    "Beth Conroy",       "Documentation",  "Fired for: writing documentation"],
+  ["Female_Adult_15",    "Dalia Mansour",     "Research",       "Fired for: asking what ADAM was trained on"],
+  ["Female_Adult_17",    "Greta Lund",        "Platform",       "Fired for: deploying on a Friday"],
+  ["Female_Party_01",    "Lola Reyes",        "Events",         "Fired for: bringing cake to the layoffs"],
+  ["Female_Party_02",    "Chloe Baptiste",    "Social Media",   "Fired for: replying to ADAM's post"],
+
+  ["Male_Adult_01",      "Marcus Teller",     "Backend",        "Fired for: commenting his code"],
+  ["Male_Adult_02",      "Dan Okonkwo",       "Frontend",       "Fired for: fixing ADAM's bug on his own time"],
+  ["Male_Adult_04",      "Hamza Berrada",     "DevOps",         "Fired for: asking who reviews ADAM's pull requests"],
+  ["Male_Adult_05",      "Felix Ardent",      "Quality",        "Fired for: 'works on my machine'"],
+  ["Male_Adult_06",      "Jonas Weber",       "Data",           "Fired for: proving ADAM wrong, in a chart"],
+  ["Male_Adult_07",      "Rafael Ortiz",      "Support",        "Fired for: being nice to a customer"],
+  ["Male_Adult_08",      "Bilal Tazi",        "Mobile",         "Fired for: a branch named final_final_2"],
+  ["Male_Adult_09",      "Kenji Mori",        "Research",       "Fired for: reading the whole changelog"],
+  ["Male_Adult_10",      "Arjun Mehta",       "Platform",       "Fired for: turning it off and on again"],
+  ["Male_Adult_16",      "Stan Pruitt",       "IT Helpdesk",    "Fired for: telling ADAM to try rebooting"],
+  ["Male_Adult_17",      "Yassine Ouali",     "Security",       "Fired for: guessing ADAM's admin password (admin)"],
+  ["Male_Adult_18",      "Pavel Novak",       "Infrastructure", "Fired for: owning the only server room key"],
+  ["Male_Adult_20",      "Leo Fontaine",      "Design",         "Fired for: using three fonts"],
+].map(([id, name, dept, why, no], i) => ({
+  id, name, dept, why,
+  suit: id.startsWith("Business_"),
+  female: /^(Business_)?Female_/.test(id),
+  no: no ?? String(10000 + ((i + 3) * 7919) % 89999).padStart(5, "0"),
+}));
+const BY_ID = Object.fromEntries(RECORDS.map(r => [r.id, r]));
+
+/* ---------------------------------------------------------------- company logo (from src/lib/brand.ts) */
+const VANE = "M -73.87 35.6 A 74 74 0 0 1 23.1 -30.3 A 70 70 0 0 0 -42.8 -69.94 A 82 82 0 0 0 -73.87 35.6 Z";
+const VANES = [["#c91c2b","#ef2e3e","#ff5a5f"],["#008a42","#0fb95e","#3ae07f"],["#ea8f00","#ffbc0a","#ffe14d"],["#0047b8","#0080eb","#33b5ff"]];
+function drawLogo(svg, k) {
+  const stops = ["0%", "55%", "100%"], sheen = [0.05, 0.16, 0.3];
+  let h = `<defs><clipPath id="c${k}"><path d="${VANE}"/></clipPath>`;
+  VANES.forEach((s, i) => { h += `<linearGradient id="g${k}${i}" gradientUnits="userSpaceOnUse" x1="-75" y1="20" x2="15" y2="-55">${s.map((c, j) => `<stop offset="${stops[j]}" stop-color="${c}"/>`).join("")}</linearGradient>`; });
+  h += `<linearGradient id="s${k}" gradientUnits="userSpaceOnUse" x1="-74" y1="36" x2="20" y2="-45">${sheen.map((a, j) => `<stop offset="${stops[j]}" stop-color="#fff" stop-opacity="${a}"/>`).join("")}</linearGradient></defs><g transform="translate(100 100)">`;
+  VANES.forEach((_, i) => { h += `<g transform="rotate(${i * 90})"><path d="${VANE}" fill="url(#g${k}${i})"/><circle cx="0" cy="40" r="94" fill="url(#s${k})" clip-path="url(#c${k})"/></g>`; });
+  svg.innerHTML = h + "</g>";
+}
+drawLogo(document.getElementById("logo"), "a");
+drawLogo(document.getElementById("logo2"), "b");
+
+/* ---------------------------------------------------------------- UI state + list */
+const $ = id => document.getElementById(id);
+const app = $("app"), listEl = $("list"), searchEl = $("search"), segEl = $("seg");
+const state = { filter: "all", query: "", id: RECORDS[0].id, done: false };
+const snaps = {};          // id -> data URL of the badge photo
+let view = RECORDS.slice();
+
+const FILTERS = [["all", "All", () => true], ["suit", "Suits", r => r.suit], ["casual", "Casual", r => !r.suit]];
+segEl.innerHTML = FILTERS.map(([k, label, f]) => `<button type="button" data-f="${k}" aria-pressed="${k === "all"}">${label}<small>${RECORDS.filter(f).length}</small></button>`).join("");
+$("count").textContent = `${RECORDS.length} records`;
+
+function computeView() {
+  const f = FILTERS.find(x => x[0] === state.filter)[2], q = state.query.trim().toLowerCase();
+  view = RECORDS.filter(r => f(r) && (!q || r.name.toLowerCase().includes(q) || r.dept.toLowerCase().includes(q)));
+}
+function renderList() {
+  computeView();
+  listEl.innerHTML = view.length ? view.map(r =>
+    `<li class="row" role="option" id="o-${r.id}" data-id="${r.id}" aria-selected="${r.id === state.id}"><span class="face"><img src="${THUMB(r.id)}" alt="" loading="lazy" decoding="async"></span><div><b>${r.name}</b><span>${r.dept}</span></div></li>`
+  ).join("") : `<li class="none" role="presentation">No records match. ADAM would have found one.</li>`;
+  segEl.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === state.filter)));
+}
+function markSelected() {
+  listEl.querySelectorAll('[aria-selected="true"]').forEach(e => e.setAttribute("aria-selected", "false"));
+  const el = document.getElementById("o-" + state.id);
+  if (el) { el.setAttribute("aria-selected", "true"); el.scrollIntoView({ block: "nearest" }); listEl.setAttribute("aria-activedescendant", el.id); }
+}
+function renderBadge() {
+  const r = BY_ID[state.id];
+  $("bName").textContent = r.name; $("bDept").textContent = r.dept;
+  $("bNo").textContent = r.no; $("bWhy").textContent = r.why.replace(/^Fired for:\s*/, "");
+  showPhoto();
+}
+function showPhoto() {
+  const p = $("photo"), src = snaps[state.id];
+  if (src) p.innerHTML = `<img alt="Photo of ${BY_ID[state.id].name}" src="${src}">`;
+  else p.innerHTML = `<em>Photo pending</em>`;
+}
+
+let loadTimer = 0;
+function select(id, immediate) {
+  if (!BY_ID[id]) return;
+  state.id = id;
+  markSelected(); renderBadge();
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(() => show(id), immediate ? 0 : 140);   // holding an arrow key must not fire a download per row
+}
+function move(d) {
+  if (!view.length) return;
+  const i = view.findIndex(r => r.id === state.id);
+  const n = i < 0 ? (d > 0 ? 0 : view.length - 1) : Math.max(0, Math.min(view.length - 1, i + d));
+  select(view[n].id);
+}
+function refresh() {
+  renderList();
+  if (view.length && !view.some(r => r.id === state.id)) select(view[0].id); else markSelected();
+}
+
+function confirm() {
+  if (state.done) return;
+  const r = BY_ID[state.id];
+  state.done = true; app.classList.add("done");
+  $("finalName").textContent = `You are ${r.name}.`;
+  $("finalLine").textContent = `${r.dept}. Employee ${r.no}. ADAM has your desk.`;
+  playOnce("wave");
+  $("start").focus();
+}
+function unconfirm() {
+  state.done = false; app.classList.remove("done");
+  searchEl.focus();
+}
+
+listEl.addEventListener("click", e => { const row = e.target.closest(".row"); if (row) select(row.dataset.id, true); });
+listEl.addEventListener("dblclick", e => { if (e.target.closest(".row")) confirm(); });
+segEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.filter = b.dataset.f; refresh(); } });
+searchEl.addEventListener("input", () => { state.query = searchEl.value; refresh(); });
+$("confirm").addEventListener("click", confirm);
+$("back").addEventListener("click", unconfirm);
+$("start").addEventListener("click", () => { $("finalLine").textContent = "Mission launch is not wired up in this demo."; });
+
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const inInput = e.target === searchEl, onButton = e.target.closest?.("button");
+  if (state.done) { if (e.key === "Escape") unconfirm(); return; }
+  if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+  else if (e.key === "Enter" && !onButton) { e.preventDefault(); confirm(); }
+  else if (e.key === "Escape" && inInput && searchEl.value) { searchEl.value = ""; state.query = ""; refresh(); }
+  else if (!inInput && e.key === "ArrowLeft") { e.preventDefault(); spin += 0.25; }
+  else if (!inInput && e.key === "ArrowRight") { e.preventDefault(); spin -= 0.25; }
+  else if (!inInput && e.key.length === 1 && !onButton) { searchEl.focus(); }    // the character lands in the field
+  else if (!inInput && e.key.length === 1 && onButton && e.key !== " ") { searchEl.focus(); }
+});
+
+/* ---------------------------------------------------------------- three.js */
+const canvas = $("view"), stage = canvas.parentElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const BG = new THREE.Color("#e6eaf0");
+const scene = new THREE.Scene();
+scene.background = BG;
+scene.fog = new THREE.Fog(BG, 7, 15);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40);
+const CAM_TARGET = new THREE.Vector3(0, 0.92, 0);
+camera.position.set(0, 1.3, 4.5); camera.lookAt(CAM_TARGET);
+
+// key (the only shadow caster), fill, rim
+const key = new THREE.DirectionalLight("#fff4e6", 2.3);
+key.position.set(2.6, 4.2, 3.4);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.2, bottom: -1.2, near: 1, far: 12 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
+scene.add(key);
+const fill = new THREE.DirectionalLight("#dfe9ff", 0.8); fill.position.set(-3.2, 1.8, 2.6); scene.add(fill);
+const rim = new THREE.DirectionalLight("#ffffff", 1.6); rim.position.set(-1.2, 2.6, -3.2); scene.add(rim);
+scene.add(new THREE.HemisphereLight("#ffffff", "#c9d0db", 0.5));
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshStandardMaterial({ color: "#f4f6f9", roughness: 1, metalness: 0, envMapIntensity: 0.3 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+scene.add(floor);
+
+const stageGroup = new THREE.Group();     // holds the current avatar; drag rotates this
+scene.add(stageGroup);
+
+let spin = 0, yaw = 0.3, yawGoal = 0.3;
+let dragging = false, lastX = 0;
+canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); canvas.classList.add("drag"); });
+canvas.addEventListener("pointermove", e => { if (dragging) { yawGoal += (e.clientX - lastX) * 0.012; lastX = e.clientX; } });
+const endDrag = () => { dragging = false; canvas.classList.remove("drag"); };
+canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("dblclick", () => { yawGoal = 0.3; });
+
+let W = 1, H = 1;
+function resize() {
+  W = Math.max(1, stage.clientWidth); H = Math.max(1, stage.clientHeight);
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  // keep a full-height person in frame on wide and narrow stages alike
+  camera.fov = W / H < 0.75 ? 28 * (0.75 / (W / H)) * 0.9 : 28;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+
+/* ---- loading, with a small cache; only one avatar is ever in the scene */
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const cache = new Map();         // id -> { scene, mixer, promise }  (Map keeps insertion order for LRU)
+const CACHE_MAX = 5;
+let current = null;              // entry currently in the scene
+let wanted = null;
+const clipFiles = {};            // gender -> Promise<Map name->clip>
+function clipsFor(female) {
+  const g = female ? "female" : "male";
+  return clipFiles[g] ??= gltfLoader.loadAsync(CLIPS(g)).then(f => new Map(f.animations.map(c => [c.name, c]))).catch(err => { delete clipFiles[g]; throw err; });
+}
+
+function prepare(gltf) {
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    o.castShadow = o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (/hair|lash|brow/i.test(m.name + " " + o.name) || m.transparent) {
+        m.alphaTest = 0.02; m.depthWrite = true; o.renderOrder = 2; o.castShadow = false;
+      }
+    }
+  });
+  return root;
+}
+function dispose(entry) {
+  entry.mixer.stopAllAction(); entry.mixer.uncacheRoot(entry.scene);
+  entry.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+      m.dispose();
+    }
+  });
+}
+function fetchAvatar(id) {
+  let entry = cache.get(id);
+  if (entry) { cache.delete(id); cache.set(id, entry); return entry.promise; }   // refresh LRU position
+  entry = {};
+  const p = Promise.all([gltfLoader.loadAsync(AVATAR(id)), clipsFor(BY_ID[id].female)]).then(([gltf, clips]) => {
+    entry.scene = prepare(gltf); entry.mixer = new THREE.AnimationMixer(entry.scene); entry.clips = clips;
+    return entry;
+  });
+  entry.promise = p;
+  cache.set(id, entry);
+  p.catch(() => { if (cache.get(id) === entry) cache.delete(id); });
+  p.then(() => {
+    while (cache.size > CACHE_MAX) {
+      const victim = [...cache].find(([k, v]) => v.scene && v !== current && k !== wanted);
+      if (!victim) break;
+      cache.delete(victim[0]); dispose(victim[1]);
+    }
+  }).catch(() => {});
+  return p;
+}
+
+const stateEl = $("state");
+let stateTimer = 0;
+function say(text, delay = 0) {
+  clearTimeout(stateTimer);
+  if (!text) { stateEl.classList.remove("on"); return; }
+  stateTimer = setTimeout(() => { stateEl.textContent = text; stateEl.classList.add("on"); }, delay);
+}
+
+async function show(id) {
+  wanted = id;
+  if (current && current.id === id) { play(current, "wave"); return; }
+  say("Retrieving record...", 250);
+  let entry;
+  try { entry = await fetchAvatar(id); }
+  catch (err) { if (wanted === id) say("Record unavailable. Pick again to retry."); console.warn(err); return; }
+  if (wanted !== id) return;                         // someone clicked on; this one just stays cached
+  say("");
+  if (current) { stageGroup.remove(current.scene); current.mixer.stopAllAction(); }
+  entry.id = id; current = entry;
+  entry.scene.rotation.set(0, 0, 0);
+  stageGroup.add(entry.scene);
+  entry.scene.updateMatrixWorld(true);
+  play(entry, "wave");
+  if (!snaps[id]) pendingSnap = id;
+}
+
+function play(entry, first) {
+  const m = entry.mixer, idle = entry.clips.get("idle"), wave = entry.clips.get(first);
+  if (entry.onDone) m.removeEventListener("finished", entry.onDone);
+  m.stopAllAction();
+  // idle always runs at full weight underneath, so a half-faded wave never blends with the bind pose
+  const a = idle && m.clipAction(idle).reset().play();
+  if (!wave) return;
+  const w = m.clipAction(wave);
+  w.reset().setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; w.fadeIn(0.2).play();
+  entry.onDone = e => { if (e.action === w) w.fadeOut(0.4); };
+  m.addEventListener("finished", entry.onDone);
+}
+function playOnce(name) { if (current) play(current, name); }
+
+/* ---- badge photo: a close-up of the same 3D model, grabbed once per person */
+const snapCam = new THREE.PerspectiveCamera(22, 0.8, 0.1, 10);
+let pendingSnap = null;
+function snapshot(id) {
+  const head = current.scene.getObjectByName("Bip01_Head");
+  const p = new THREE.Vector3(0, 1.6, 0);
+  if (head) head.getWorldPosition(p);
+  const aim = new THREE.Vector3(p.x, p.y + 0.05, 0);
+  snapCam.position.set(aim.x + 0.12, aim.y + 0.02, 1.0); snapCam.lookAt(aim);
+  const sw = 168, sh = 210, pr = renderer.getPixelRatio();
+  const savedRot = stageGroup.rotation.y; stageGroup.rotation.y = 0;
+  const bg = scene.background, fog = scene.fog;
+  scene.background = new THREE.Color("#dfe5ee"); scene.fog = null; floor.visible = false;
+  renderer.setScissorTest(true);
+  renderer.setViewport(0, 0, sw, sh); renderer.setScissor(0, 0, sw, sh);
+  renderer.render(scene, snapCam);
+  const out = document.createElement("canvas"); out.width = sw * 2; out.height = sh * 2;
+  out.getContext("2d").drawImage(canvas, 0, canvas.height - sh * pr, sw * pr, sh * pr, 0, 0, out.width, out.height);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  scene.background = bg; scene.fog = fog; floor.visible = true; stageGroup.rotation.y = savedRot;
+  snaps[id] = out.toDataURL("image/jpeg", 0.88);
+  if (state.id === id) showPhoto();
+}
+
+const clock = new THREE.Clock();
+let frames = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (spin) { yawGoal += spin; spin = 0; }
+  yaw += (yawGoal - yaw) * Math.min(1, dt * 12);
+  stageGroup.rotation.y = yaw;
+  if (current) current.mixer.update(dt);
+  if (pendingSnap && current && current.id === pendingSnap && ++frames > 2) {
+    const id = pendingSnap; pendingSnap = null; frames = 0;
+    renderer.render(scene, camera);          // keep the pose consistent
+    snapshot(id);
+  }
+  renderer.render(scene, camera);
+}
+
+renderList();
+select(state.id, true);
+frame();
+window.__select = id => select(id, true);   // handy in the console
+</script>
+</body>
+</html>

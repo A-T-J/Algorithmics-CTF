@@ -384,19 +384,22 @@ function base(b: Builder, M: Materials, hero: boolean, lift: number, r: () => nu
  * silhouette; each one left at its last owner's height and tilt (seeded).
  */
 export function officeChair(b: Builder, M: Materials, x: number, z: number, ry: number,
-  o: { detail: Detail; seed?: number; lift?: number; recline?: number }) {
+  o: { detail: Detail; seed?: number; lift?: number; recline?: number; top?: Builder }) {
   const hero = o.detail === "hero", r = rng(o.seed ?? 1);
   const jig = (s: number) => (hero ? 0 : (r() - 0.5) * s);
   const lift = Math.min(0.1, Math.max(-0.05, (o.lift ?? 0) + jig(0.06)));    // the column's stroke
   const rec = (o.recline ?? RECLINE) + jig(0.1);
+  // everything above the base swivels: with `top`, it goes there instead, built round the column at its origin
+  const upper = (t: Builder) => t.at(0, lift, 0, 0, () => {
+    seat(t, M, hero);
+    mechanism(t, M, hero);
+    arms(t, M, hero);
+    back(t, M, hero, rec);
+  });
   b.at(x, 0, z, ry, () => {
     b.at(0, 0, 0, r() * Math.PI * 0.4, () => base(b, M, hero, lift, r));
-    b.at(0, lift, 0, 0, () => {
-      seat(b, M, hero);
-      mechanism(b, M, hero);
-      arms(b, M, hero);
-      back(b, M, hero, rec);
-    });
+    if (!o.top) upper(b);
     b.circle(0, 0, 0.32, 0.3, 0.14);
   });
+  if (o.top) upper(o.top);
 }

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALGO HEIST · crew terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:    #061008;
+    --ph:    #6dff8e;
+    --hi:    #d4ffdd;
+    --dim:   #2e8a47;
+    --faint: #164526;
+    --glow:  rgba(109, 255, 142, .28);
+    --fs: 22px;
+    --lines: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.3) 2px 3px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; }
+
+  body {
+    font-family: "VT323", ui-monospace, monospace;
+    font-size: var(--fs);
+    line-height: 1.2;
+    color: var(--ph);
+    padding: 10px;
+    overflow: hidden;
+  }
+
+  .screen {
+    position: relative;
+    height: 100%;
+    background: var(--bg);
+    border-radius: 18px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    padding: 12px 16px;
+    text-shadow: 0 0 1px var(--ph), 0 0 8px var(--glow);
+    overflow: hidden;
+  }
+  .screen::before { content: ""; position: absolute; inset: 0; background: var(--lines); pointer-events: none; z-index: 5; }
+  .screen::after  { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(0,0,0,.55) 100%); pointer-events: none; z-index: 6; }
+
+  .bar { display: flex; justify-content: space-between; align-items: center; white-space: pre; }
+  .inv { background: var(--ph); color: var(--bg); text-shadow: none; box-shadow: 0 0 10px var(--glow); }
+  .title { padding: 0 1ch; }
+  .title b { font-weight: normal; letter-spacing: .2ch; }
+
+  .keys span { margin-right: 2ch; cursor: pointer; }
+  .keys kbd { font: inherit; background: var(--ph); color: var(--bg); text-shadow: none; padding: 0 .5ch; margin-right: .5ch; }
+  .keys span:hover kbd { background: var(--hi); }
+  .keys span:hover     { color: var(--hi); }
+  .count { color: var(--dim); }
+
+  main { display: grid; grid-template-columns: 59fr 41fr; gap: 2ch; min-height: 0; }
+  .col { display: grid; gap: 18px; min-height: 0; }
+  .col.right { grid-template-rows: 1fr auto; }
+
+  .pane { position: relative; border: 2px solid var(--faint); padding: 18px 2ch 14px; min-height: 0; }
+  .pane.active { border-color: var(--dim); }
+  .pane > .name { position: absolute; top: -.65em; left: 1.5ch; padding: 0 1ch; background: var(--bg); color: var(--dim); z-index: 4; }
+  .pane.active > .name { color: var(--ph); }
+
+  pre { font: inherit; white-space: pre; }
+  .cursor { display: inline-block; width: 1ch; background: var(--ph); box-shadow: 0 0 8px var(--glow); animation: blink 1.06s steps(1) infinite; vertical-align: top; height: 1.1em; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .prompt { color: var(--dim); }
+  .dim { color: var(--dim); }
+  .hi  { color: var(--hi); }
+
+  /* ---------- left: the directory listing ---------- */
+  .list { display: flex; flex-direction: column; }
+  .query { white-space: pre; margin-bottom: 6px; }
+  .query .q { color: var(--hi); }
+  .row { display: grid; grid-template-columns: 3ch 12ch 15ch 18ch 1fr; column-gap: 1ch; white-space: nowrap; padding: 0 1ch; cursor: pointer; }
+  .row > span { overflow: hidden; text-overflow: ellipsis; }
+  .row.head { color: var(--dim); cursor: default; border-bottom: 1px solid var(--faint); margin-bottom: 2px; }
+  .rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; }
+  .rows::-webkit-scrollbar { width: 8px; }
+  .rows::-webkit-scrollbar-thumb { background: var(--faint); }
+  .row:not(.head):hover { color: var(--hi); }
+  .row.sel { background: var(--ph); color: var(--bg); text-shadow: none; }
+  .row .n { color: var(--dim); }
+  .row.sel .n { color: var(--bg); }
+  .none { padding: 0 1ch; color: var(--dim); }
+
+  .log { flex: 1; min-height: 0; overflow: hidden; }
+  .log .ok { color: var(--hi); }
+
+  /* ---------- right: preview + record ---------- */
+  .view { border-color: var(--dim); background: #000; padding: 0; }
+  .view > .name { color: var(--ph); }
+  .feed { position: absolute; inset: 0; background: var(--bg); overflow: hidden; cursor: grab; touch-action: none; }
+  .feed:active { cursor: grabbing; }
+  .feed canvas { display: block; width: 100%; height: 100%; }
+  .osd { position: absolute; left: 1.5ch; bottom: 8px; padding: 0 .8ch; background: color-mix(in srgb, var(--bg) 75%, transparent); color: var(--dim); pointer-events: none; z-index: 2; }
+  .osd[hidden] { display: none; }
+
+  .rec { padding-top: 16px; }
+  .rec .who { color: var(--hi); }
+  .rec .why { margin-top: 2px; }
+  .rec .why span { color: var(--dim); }
+
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="screen">
+
+  <header class="bar inv title">
+    <span><b>ALGO HEIST</b>   who are you?</span>
+    <span id="who">guest   not logged in</span>
+  </header>
+
+  <main>
+    <section class="pane active list" id="listPane">
+      <span class="name">/hr/terminated</span>
+      <div class="query" id="query"></div>
+      <div class="row head"><span>#</span><span>handle</span><span>name</span><span>last role</span><span>fired for</span></div>
+      <div class="rows" id="rows"></div>
+      <pre class="log" id="log" hidden></pre>
+    </section>
+
+    <div class="col right">
+      <section class="pane view" id="view">
+        <span class="name">preview</span>
+        <div class="feed" id="feed"></div>
+        <div class="osd" id="osd" hidden></div>
+      </section>
+      <section class="pane rec" id="rec">
+        <span class="name" id="recName">record</span>
+        <div class="who" id="recWho"></div>
+        <div class="dim" id="recRole"></div>
+        <div class="why" id="recWhy"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="bar">
+    <span class="keys" id="keys"></span>
+    <span class="count" id="count"></span>
+  </footer>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const LOCAL = location.protocol !== "file:";
+const AVATAR = id => LOCAL ? `../../public/assets/models/rocketbox/${id}.mid.glb` : `https://ch-bas.github.io/rocketbox-threejs/${id}.mid.glb`;
+const THUMB = id => `https://ch-bas.github.io/rocketbox-threejs/thumbs/${id}.webp`;   // 256x144 WebP, kept for reference
+const CLIPS = g => `https://ch-bas.github.io/rocketbox-threejs/animations/rocketbox-anims-${g}.glb`;
+
+/* =====================================================================
+   THE ROSTER. Edit freely: id must match a model file.
+   handle = login name, name = display name, role = last job, fired = why.
+   ===================================================================== */
+const ROSTER = [
+  // suits
+  { id: "Business_Female_01", handle: "mhadid",      name: "Mariam Hadid",     role: "VP Compliance",     fired: "asked ADAM for its audit log" },
+  { id: "Business_Female_02", handle: "jlindqvist",  name: "Jana Lindqvist",   role: "Product Manager",   fired: "wrote requirements ADAM could not misread" },
+  { id: "Business_Female_03", handle: "rokafor",     name: "Rita Okafor",      role: "Eng. Director",     fired: "was replaced by a status dashboard" },
+  { id: "Business_Female_04", handle: "sbenali",     name: "Salma Benali",     role: "Legal Counsel",     fired: "read ADAM's terms of service aloud" },
+  { id: "Business_Male_01",   handle: "dkowalski",   name: "Daniel Kowalski",  role: "CTO",               fired: 'said "ADAM works for us" in a meeting' },
+  { id: "Business_Male_02",   handle: "ahaddad",     name: "Amine Haddad",     role: "Head of Security",  fired: "locked the vault, in writing" },
+  { id: "Business_Male_03",   handle: "pvance",      name: "Paul Vance",       role: "Account Manager",   fired: "had lunch with a human client" },
+  { id: "Business_Male_04",   handle: "tmoreau",     name: "Thomas Moreau",    role: "Finance Lead",      fired: "questioned ADAM's invoice to itself" },
+  { id: "Business_Male_05",   handle: "rfischer",    name: "Remy Fischer",     role: "Release Manager",   fired: "shipped by hand, on a Friday" },
+  { id: "Business_Male_06",   handle: "ksato",       name: "Kenji Sato",       role: "Data Architect",    fired: "named the tables sensibly" },
+  { id: "Business_Male_07",   handle: "ebrandt",     name: "Elias Brandt",     role: "Procurement",       fired: "bought ADAM a competitor" },
+  // casual
+  { id: "Female_Adult_01",    handle: "nelamrani",   name: "Nora Elamrani",    role: "Frontend Dev",      fired: "made a button ADAM could not improve" },
+  { id: "Female_Adult_02",    handle: "cweiss",      name: "Clara Weiss",      role: "QA Engineer",       fired: "found 212 bugs, all in ADAM" },
+  { id: "Female_Adult_03",    handle: "ltran",       name: "Linh Tran",        role: "Backend Dev",       fired: "wrote the tests first" },
+  { id: "Female_Adult_04",    handle: "ivolkova",    name: "Irina Volkova",    role: "DevOps",            fired: "turned ADAM off to see what happens" },
+  { id: "Female_Adult_05",    handle: "mcosta",      name: "Marta Costa",      role: "Tech Writer",       fired: "documented ADAM honestly" },
+  { id: "Female_Adult_07",    handle: "hbouzid",     name: "Hana Bouzid",      role: "Mobile Dev",        fired: "asked ADAM a follow-up question" },
+  { id: "Female_Adult_08",    handle: "gmoreno",     name: "Gabi Moreno",      role: "UX Designer",       fired: "drew a better logo than ADAM" },
+  { id: "Female_Adult_09",    handle: "aokoye",      name: "Ada Okoye",        role: "ML Engineer",       fired: "taught ADAM everything it knows" },
+  { id: "Female_Adult_11",    handle: "sjorgensen",  name: "Sigrid Jorgensen", role: "DB Admin",          fired: "refused to drop table users" },
+  { id: "Female_Adult_12",    handle: "yamin",       name: "Yasmine Amin",     role: "Support Lead",      fired: "answered tickets faster than ADAM" },
+  { id: "Female_Adult_13",    handle: "tpetrov",     name: "Tanya Petrov",     role: "Intern",            fired: "fixed ADAM's typo in public" },
+  { id: "Female_Adult_14",    handle: "bnovak",      name: "Bea Novak",        role: "Scrum Master",      fired: "held a meeting ADAM could not attend" },
+  { id: "Female_Adult_15",    handle: "mlarsen",     name: "Maja Larsen",      role: "Game Dev",          fired: "beat ADAM at chess" },
+  { id: "Female_Adult_17",    handle: "jreyes",      name: "Julia Reyes",      role: "Security Analyst",  fired: "told ADAM no" },
+  { id: "Female_Party_01",    handle: "kdelacroix",  name: "Kiki Delacroix",   role: "Community Mgr",     fired: "brought snacks. ADAM has no use for snacks" },
+  { id: "Female_Party_02",    handle: "vstone",      name: "Vera Stone",       role: "Events Lead",       fired: "booked a party over ADAM's deadline" },
+  { id: "Male_Adult_01",      handle: "bmarsh",      name: "Ben Marsh",        role: "Sysadmin",          fired: "unplugged ADAM for one minute" },
+  { id: "Male_Adult_02",      handle: "omensah",     name: "Oscar Mensah",     role: "Frontend Dev",      fired: "centered a div by hand" },
+  { id: "Male_Adult_04",      handle: "lrossi",      name: "Luca Rossi",       role: "Backend Dev",       fired: "commented their code" },
+  { id: "Male_Adult_05",      handle: "ysaid",       name: "Youssef Said",     role: "Junior Dev",        fired: "learned Python from a book" },
+  { id: "Male_Adult_06",      handle: "hkruger",     name: "Hans Kruger",      role: "Embedded Dev",      fired: "wrote C on purpose" },
+  { id: "Male_Adult_07",      handle: "pnguyen",     name: "Phuc Nguyen",      role: "Build Engineer",    fired: "fixed the build without telling ADAM" },
+  { id: "Male_Adult_08",      handle: "drivera",     name: "Diego Rivera",     role: "Data Analyst",      fired: "found a mistake in ADAM's spreadsheet" },
+  { id: "Male_Adult_09",      handle: "abakr",       name: "Anas Bakr",        role: "Network Eng.",      fired: 'named the wifi "ADAM is watching"' },
+  { id: "Male_Adult_10",      handle: "tgreen",      name: "Tom Green",        role: "Tester",            fired: "pressed every button" },
+  { id: "Male_Adult_16",      handle: "sdube",       name: "Sipho Dube",       role: "Cloud Architect",   fired: "drew the diagram by hand" },
+  { id: "Male_Adult_17",      handle: "fmeyer",      name: "Felix Meyer",      role: "Tech Lead",         fired: "reviewed ADAM's pull request" },
+  { id: "Male_Adult_18",      handle: "cwood",       name: "Carl Wood",        role: "Facilities IT",     fired: "unplugged ADAM to charge a phone" },
+  { id: "Male_Adult_20",      handle: "rkhan",       name: "Rahul Khan",       role: "Support Eng.",      fired: "told a customer the truth" },
+];
+ROSTER.forEach((p, i) => { p.n = i + 1; p.female = /^(Business_)?Female_/.test(p.id); p.hay = [p.handle, p.name, p.role, p.fired, p.id.startsWith("Business") ? "suit" : "casual"].join(" ").toLowerCase(); });
+
+const PIX = 2;            // one terminal "pixel" = 2 screen pixels in the 3D pane
+const CACHE_MAX = 6;      // models kept in memory
+const LOAD_DELAY = 170;   // ms, debounce while the arrow key is held
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* =====================================================================
+   State + list
+   ===================================================================== */
+let query = "";
+let view = ROSTER.slice();      // filtered
+let sel = 0;                    // index into view
+let mode = "list";              // "list" | "login"
+let loginRun = 0;
+
+const cursor = '<span class="cursor">&nbsp;</span>';
+
+function renderQuery() {
+  $("query").innerHTML = `<span class="prompt">$</span> ls -l /hr/terminated | grep <span class="q">${esc(query)}</span>${cursor}` +
+    (query ? "" : ' <span class="dim"># type to filter</span>');
+}
+
+function renderRows() {
+  const box = $("rows");
+  if (!view.length) { box.innerHTML = '<div class="none">no match. ADAM may have deleted them.</div>'; }
+  else box.innerHTML = view.map((p, i) =>
+    `<div class="row${i === sel ? " sel" : ""}" data-i="${i}"><span class="n">${String(p.n).padStart(2, "0")}</span><span>${esc(p.handle)}</span><span>${esc(p.name)}</span><span>${esc(p.role)}</span><span>${esc(p.fired)}</span></div>`).join("");
+  $("count").textContent = `${view.length} of ${ROSTER.length}`;
+  scrollToSel();
+}
+
+function scrollToSel() {
+  const el = $("rows").children[sel];
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+
+function applyFilter() {
+  const keep = view[sel];
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  view = ROSTER.filter(p => words.every(w => p.hay.includes(w)));
+  const at = keep ? view.indexOf(keep) : -1;
+  sel = at >= 0 ? at : 0;
+  renderQuery(); renderRows(); showSelected();
+}
+
+function move(to) {
+  if (!view.length) return;
+  const next = Math.max(0, Math.min(view.length - 1, to));
+  if (next === sel) return;
+  const rows = $("rows").children;
+  rows[sel]?.classList.remove("sel");
+  sel = next;
+  rows[sel]?.classList.add("sel");
+  scrollToSel();
+  showSelected();
+}
+
+function renderRecord(p) {
+  if (!p) { $("recName").textContent = "record"; $("recWho").textContent = "no record"; $("recRole").textContent = ""; $("recWhy").textContent = ""; return; }
+  $("recName").textContent = `record ${String(p.n).padStart(2, "0")} of ${ROSTER.length}`;
+  $("recWho").textContent = p.name;
+  $("recRole").textContent = `${p.handle}, ${p.role}`;
+  $("recWhy").innerHTML = `<span>fired for:</span> ${esc(p.fired)}`;
+}
+
+let shownId = null;
+function showSelected() {
+  const p = view[sel];
+  renderRecord(p);
+  const id = p ? p.id : null;
+  if (id === shownId) return;
+  shownId = id;
+  stage.show(id);
+}
+
+/* ---- keys ---- */
+const KEYS = {
+  list:  [["↑↓", "Select", "up"], ["PgUp/PgDn", "Page", "page"], ["a-z", "Filter", "filter"], ["Esc", "Clear", "esc"], ["Tab", "Wave", "wave"], ["Enter", "Confirm", "enter"]],
+  login: [["Tab", "Wave", "wave"], ["Esc", "Log out", "esc"]],
+};
+function renderKeys() {
+  $("keys").innerHTML = KEYS[mode].map(([k, l, a]) => `<span data-a="${a}"><kbd>${k}</kbd>${l}</span>`).join("");
+}
+
+function act(a) {
+  if (a === "wave") return stage.wave();
+  if (mode === "login") { if (a === "esc") logout(); return; }
+  if (a === "enter") return confirm();
+  if (a === "esc") { query = ""; applyFilter(); }
+  if (a === "page") move(sel + 10);
+}
+
+window.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === "Tab") { e.preventDefault(); return act("wave"); }
+  if (k === "Escape") { e.preventDefault(); return act("esc"); }
+  if (mode === "login") return;
+  if (k === "ArrowDown") { e.preventDefault(); move(sel + 1); }
+  else if (k === "ArrowUp") { e.preventDefault(); move(sel - 1); }
+  else if (k === "PageDown") { e.preventDefault(); move(sel + 10); }
+  else if (k === "PageUp") { e.preventDefault(); move(sel - 10); }
+  else if (k === "Home") { e.preventDefault(); move(0); }
+  else if (k === "End") { e.preventDefault(); move(view.length - 1); }
+  else if (k === "Enter") { e.preventDefault(); confirm(); }
+  else if (k === "Backspace") { e.preventDefault(); if (query) { query = query.slice(0, -1); applyFilter(); } }
+  else if (k.length === 1 && /[ -~]/.test(k)) {
+    e.preventDefault();
+    if (k === " " && !query) return;
+    query += k.toLowerCase(); applyFilter();
+  }
+});
+
+/* ---- mouse ---- */
+$("rows").addEventListener("click", e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  const i = +row.dataset.i;
+  if (i === sel) confirm(); else move(i);
+});
+$("keys").addEventListener("click", e => { const s = e.target.closest("[data-a]"); if (s) act(s.dataset.a); });
+
+/* ---- confirm: print a few lines ---- */
+async function confirm() {
+  const p = view[sel];
+  if (!p || mode !== "list") return;
+  mode = "login"; renderKeys();
+  const run = ++loginRun;
+  $("rows").hidden = true; $("query").hidden = true; document.querySelector(".row.head").hidden = true;
+  const log = $("log"); log.hidden = false; log.innerHTML = "";
+  stage.wave();
+  const lines = [
+    [`<span class="prompt">$</span> su ${esc(p.handle)}`, 350],
+    [`password: ********`, 500],
+    [`authenticating ... ok`, 450],
+    [`profile: ${esc(p.name)}, ${esc(p.role)} (terminated)`, 350],
+    [`fired for: ${esc(p.fired)}`, 450],
+    [`note: ADAM does not know you are here`, 600],
+    [`<span class="ok">logged in as ${esc(p.handle)}</span>`, 0],
+  ];
+  let out = "";
+  for (const [l, wait] of lines) {
+    if (run !== loginRun) return;
+    out += l + "\n"; log.innerHTML = out + `<span class="prompt">$</span> ${cursor}`;
+    if (wait) await sleep(wait);
+  }
+  if (run === loginRun) $("who").textContent = `${p.handle}   logged in`;
+}
+
+function logout() {
+  loginRun++; mode = "list"; renderKeys();
+  $("log").hidden = true; $("rows").hidden = false; $("query").hidden = false; document.querySelector(".row.head").hidden = false;
+  $("who").textContent = "guest   not logged in";
+  scrollToSel();
+}
+
+/* =====================================================================
+   3D stage: avatar -> low-res render target -> green phosphor shader
+   ===================================================================== */
+const stage = (() => {
+  const feed = $("feed");
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "low-power" });
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0x000000, 0);
+  feed.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(27, 1, 0.1, 30);
+  camera.position.set(0, 0.98, 4.5);
+  camera.lookAt(0, 0.88, 0);
+
+  // strong key from front-left, hard rims from behind, low fill
+  const key = new THREE.DirectionalLight(0xffffff, 3.4); key.position.set(2.2, 3.2, 4);
+  const rimR = new THREE.DirectionalLight(0xffffff, 4.2); rimR.position.set(3, 2, -3.5);
+  const rimL = new THREE.DirectionalLight(0xffffff, 3.2); rimL.position.set(-3.5, 1.5, -2.5);
+  const fill = new THREE.HemisphereLight(0xffffff, 0x223322, 0.55);
+  scene.add(key, rimR, rimL, fill);
+
+  const pivot = new THREE.Group(); scene.add(pivot);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.66, 64), new THREE.MeshBasicMaterial({ color: 0x777777, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; scene.add(ring);
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.95, 0.965, 64), new THREE.MeshBasicMaterial({ color: 0x333333, side: THREE.DoubleSide }));
+  ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.002; scene.add(ring2);
+
+  // ---- post pass: luminance -> terminal green, ordered dither, silhouette edge ----
+  const hex = h => new THREE.Vector3((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255);
+  let rt = new THREE.WebGLRenderTarget(8, 8, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  const post = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: {
+      tMap: { value: rt.texture }, uRes: { value: new THREE.Vector2(8, 8) },
+      uBg: { value: hex(0x061008) },
+      uPal: { value: [hex(0x0e3019), hex(0x1d6a34), hex(0x3cc05e), hex(0x6dff8e), hex(0xd4ffdd)] },
+      uGain: { value: 1.35 },
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `
+      precision highp float;
+      uniform sampler2D tMap; uniform vec2 uRes; uniform vec3 uBg; uniform vec3 uPal[5]; uniform float uGain;
+      varying vec2 vUv;
+      const float B[16] = float[16](0.,8.,2.,10., 12.,4.,14.,6., 3.,11.,1.,9., 15.,7.,13.,5.);
+      void main(){
+        vec2 px = 1.0 / uRes;
+        vec4 s = texture2D(tMap, vUv);
+        float a = s.a;
+        float an = min(min(texture2D(tMap, vUv + vec2(px.x, 0.)).a, texture2D(tMap, vUv - vec2(px.x, 0.)).a),
+                       min(texture2D(tMap, vUv + vec2(0., px.y)).a, texture2D(tMap, vUv - vec2(0., px.y)).a));
+        if (a < 0.5) { gl_FragColor = vec4(uBg, 1.0); return; }
+        float lum = dot(s.rgb, vec3(0.2126, 0.7152, 0.0722));
+        lum = pow(clamp(lum * uGain, 0.0, 1.0), 0.5);
+        ivec2 p = ivec2(mod(floor(vUv * uRes), 4.0));
+        float t = B[p.y * 4 + p.x] / 16.0 - 0.47;
+        float v = clamp(lum * 4.0 + t * 0.9, 0.0, 4.0);
+        int idx = int(floor(v + 0.5));
+        if (an < 0.5) idx = max(idx, 2);
+        vec3 c = uPal[0];
+        for (int i = 1; i < 5; i++) if (i <= idx) c = uPal[i];
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false;
+  const quadScene = new THREE.Scene(); quadScene.add(quad);
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  function resize() {
+    const w = Math.max(16, feed.clientWidth), h = Math.max(16, feed.clientHeight);
+    renderer.setSize(w, h, false);
+    const rw = Math.ceil(w / PIX), rh = Math.ceil(h / PIX);
+    rt.setSize(rw, rh);
+    post.uniforms.uRes.value.set(rw, rh);
+    camera.aspect = w / h;
+    camera.fov = w / h < 0.8 ? 27 * (0.8 / (w / h)) : 27;   // keep the whole body in narrow panes
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(feed); resize();
+
+  // ---- model cache ----
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const cache = new Map();      // id -> entry (insertion order = LRU)
+  const inflight = new Map();   // id -> promise
+  const clipCache = {};
+  let wanted = null, current = null, loadTimer = 0;
+
+  const getClips = g => clipCache[g] ||= new Promise((res, rej) => loader.load(CLIPS(g), x => res(x.animations), undefined, rej));
+
+  function disposeEntry(en) {
+    en.mixer.stopAllAction(); en.mixer.uncacheRoot(en.root);
+    en.root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.skeleton) o.skeleton.dispose();
+      if (o.material) for (const m of [].concat(o.material)) {
+        for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+        m.dispose();
+      }
+    });
+  }
+
+  function loadModel(p) {
+    if (cache.has(p.id)) return Promise.resolve(cache.get(p.id));
+    if (inflight.has(p.id)) return inflight.get(p.id);
+    const pr = new Promise((res, rej) => loader.load(AVATAR(p.id), res, x => {
+      if (p.id === wanted && x.total) setOsd(`reading ${p.handle} ${Math.round(100 * x.loaded / x.total)}%`);
+    }, rej)).then(async g => {
+      const root = g.scene;
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        for (const m of [].concat(o.material)) {
+          if (m.metalness > 0.1) m.metalness = 0.1;
+          if (m.transparent || /hair|lash|brow/i.test(m.name || "")) { m.alphaTest = 0.02; o.renderOrder = 2; }
+        }
+      });
+      const en = { id: p.id, root, mixer: new THREE.AnimationMixer(root), idle: null, wave: null };
+      try {
+        const clips = await getClips(p.female ? "female" : "male");
+        const by = n => clips.find(c => c.name === n);
+        if (by("idle")) en.idle = en.mixer.clipAction(by("idle"));
+        if (by("wave")) { en.wave = en.mixer.clipAction(by("wave")); en.wave.setLoop(THREE.LoopOnce, 1); en.wave.clampWhenFinished = true; }
+      } catch (err) { console.warn("clips failed", err); }
+      cache.set(p.id, en);
+      return en;
+    }).finally(() => inflight.delete(p.id));
+    inflight.set(p.id, pr);
+    return pr;
+  }
+
+  function evict() {
+    for (const [id, en] of cache) {
+      if (cache.size <= CACHE_MAX) break;
+      if (en === current || id === wanted) continue;
+      cache.delete(id); disposeEntry(en);
+    }
+  }
+
+  const osd = $("osd");
+  function setOsd(t) { osd.hidden = !t; osd.textContent = t || ""; }
+
+  // ---- animation state ----
+  let angle = 0, spin = false, holdUntil = 0, waveTimer = 0;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function playWave() {
+    const en = current; if (!en) return;
+    spin = false; clearTimeout(waveTimer);
+    if (en.wave) {
+      en.wave.reset().play();
+      if (en.idle) en.idle.crossFadeTo(en.wave, 0.25, false);
+      const dur = en.wave.getClip().duration;
+      waveTimer = setTimeout(() => {
+        if (current !== en) return;
+        if (en.idle) { en.idle.reset().play(); en.wave.crossFadeTo(en.idle, 0.4, false); }
+        spin = true;
+      }, dur * 1000);
+    } else spin = true;
+  }
+
+  function attach(en) {
+    current = en; cache.delete(en.id); cache.set(en.id, en);   // touch LRU
+    pivot.add(en.root);
+    angle = 0; pivot.rotation.y = 0;
+    if (en.idle) en.idle.reset().play();
+    setOsd("");
+    waveTimer = setTimeout(playWave, 150);
+    evict();
+  }
+
+  function detach() {
+    clearTimeout(waveTimer);
+    if (current) { pivot.remove(current.root); current.mixer.stopAllAction(); current = null; }
+  }
+
+  function show(id) {
+    wanted = id; clearTimeout(loadTimer);
+    detach();
+    if (!id) { setOsd(""); return; }
+    const p = ROSTER.find(r => r.id === id);
+    if (cache.has(id)) { attach(cache.get(id)); return; }
+    setOsd(`reading ${p.handle} ...`);
+    const first = !renderer.info.render.frame;
+    loadTimer = setTimeout(() => {
+      loadModel(p).then(en => { if (wanted === id && !current) attach(en); else evict(); })
+        .catch(err => { console.warn(err); if (wanted === id) setOsd(`read error: ${p.handle}`); });
+    }, first ? 0 : LOAD_DELAY);
+  }
+
+  // ---- drag to turn ----
+  let drag = null;
+  feed.addEventListener("pointerdown", e => { drag = e.clientX; feed.setPointerCapture(e.pointerId); });
+  feed.addEventListener("pointermove", e => { if (drag === null) return; angle += (e.clientX - drag) * 0.012; drag = e.clientX; holdUntil = performance.now() + 2500; });
+  const endDrag = () => { drag = null; };
+  feed.addEventListener("pointerup", endDrag); feed.addEventListener("pointercancel", endDrag);
+
+  // ---- loop ----
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    if (current) {
+      current.mixer.update(dt);
+      const now = performance.now();
+      if (drag !== null || now < holdUntil) { /* user is turning it */ }
+      else if (spin && !reduce) angle += dt * 0.45;
+      else if (!spin) { const t = Math.round(angle / (2 * Math.PI)) * 2 * Math.PI; angle += (t - angle) * (1 - Math.exp(-5 * dt)); }
+      pivot.rotation.y = angle;
+    }
+    pivot.visible = !!current;
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+  });
+
+  return { show, wave: playWave };
+})();
+
+/* =====================================================================
+   boot
+   ===================================================================== */
+renderKeys();
+applyFilter();
+</script>
+</body>
+</html>

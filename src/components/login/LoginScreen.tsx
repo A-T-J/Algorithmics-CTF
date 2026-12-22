@@ -60,10 +60,10 @@ export default function LoginScreen({ explore = false }: { explore?: boolean }) 
   // on his screen: Enter starts the heist, Esc goes back to the office
   useEffect(() => {
     if (mode === "office") return;
-    router.prefetch("/play");
+    router.prefetch("/home");
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); office.current?.signOut(); }
-      else if (e.key === "Enter" && mode === "desk") { e.preventDefault(); router.push("/play"); }
+      else if (e.key === "Enter" && mode === "desk") { e.preventDefault(); router.push("/home"); }
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);

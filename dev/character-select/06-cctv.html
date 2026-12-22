@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALGO HEIST · SECURITY WALL</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #0b0d0b;
+    --panel: #101310;
+    --line: #2c322c;
+    --line-hi: #8fa38f;
+    --txt: #b9c4b9;
+    --hi: #e2e8e2;
+    --dim: #6d776d;
+    --amber: #d9a441;
+    --red: #c2453a;
+    --noise: none;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--txt);
+    font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    overflow: hidden;
+  }
+  [hidden] { display: none !important; }
+  button { font: inherit; }
+
+  #app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 8px; }
+  #gl { position: absolute; inset: 0; z-index: 0; display: block; }
+
+  #top, #bottom {
+    position: relative; z-index: 1;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    background: var(--bg); border: 1px solid var(--line);
+    padding: 7px 10px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #top .r, #bottom .hint { color: var(--dim); font-size: 11px; }
+
+  #wall { position: relative; z-index: 1; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 8px; min-height: 0; }
+
+  .feed {
+    position: relative; min-height: 0; overflow: hidden;
+    border: 1px solid var(--line); cursor: pointer; outline: none;
+  }
+  .feed:hover { border-color: var(--line-hi); }
+  .feed:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+
+  .fx { position: absolute; inset: 0; pointer-events: none; }
+  .desat { background: #808080; mix-blend-mode: saturation; opacity: .3; }
+  .scan { background: repeating-linear-gradient(to bottom, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); }
+  .vig { background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(0,0,0,.4) 100%); }
+  .noise {
+    inset: -48px; opacity: .05;
+    background-image: var(--noise); background-repeat: repeat;
+    animation: noiseShift .5s steps(1) infinite;
+  }
+  @keyframes noiseShift {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-14px, 9px); }
+    50% { transform: translate(11px, -16px); }
+    75% { transform: translate(-7px, -6px); }
+    100% { transform: translate(0, 0); }
+  }
+
+  .osd { position: absolute; inset: 0; pointer-events: none; font-size: 11px; letter-spacing: .08em; color: #d5ddd5; text-shadow: 0 1px 2px rgba(0,0,0,.95); }
+  .osd span { position: absolute; }
+  .osd .cam { top: 6px; left: 8px; }
+  .osd .rec { top: 6px; right: 8px; display: flex; align-items: center; }
+  .osd .who { bottom: 6px; left: 8px; }
+  .osd .clock { bottom: 6px; right: 8px; color: #a9b4a9; }
+  .feed:not(.live) .osd { opacity: 0; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); display: inline-block; margin-right: 5px; animation: blink 1.4s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .nosig {
+    position: absolute; inset: 0; z-index: 4;
+    background: #0a0c0a; display: grid; place-content: center; text-align: center; gap: 8px;
+  }
+  .nosig::after { content: ""; position: absolute; inset: 0; background-image: var(--noise); opacity: .08; pointer-events: none; }
+  .feed.live .nosig { display: none; }
+  .ns-t { font-size: 14px; letter-spacing: .34em; color: var(--dim); }
+  .ns-s { font-size: 11px; letter-spacing: .14em; color: #4a524a; animation: blink 1.1s steps(1) infinite; }
+
+  .feed.focus { position: fixed; inset: 0; z-index: 40; border-color: var(--line-hi); }
+  .feed.focus .desat { display: none; }
+  .feed.focus::after {
+    content: ""; position: absolute; inset: 0; z-index: 6; pointer-events: none;
+    background: #c9d4c9; opacity: 0; animation: acquire .45s steps(1) 1;
+  }
+  @keyframes acquire { 0% { opacity: .4; } 20% { opacity: 0; } 40% { opacity: .18; } 60% { opacity: 0; } 80% { opacity: .08; } 100% { opacity: 0; } }
+  body.mode-focus .feed:not(.focus), body.mode-alert .feed:not(.focus) { visibility: hidden; }
+
+  .nav { display: flex; align-items: center; }
+  .nav button, #confirm, #a-back {
+    background: transparent; border: 1px solid var(--line); color: var(--txt);
+    padding: 4px 10px; cursor: pointer; letter-spacing: .1em;
+  }
+  .nav button:hover, #a-back:hover { background: var(--txt); color: var(--bg); }
+  #page { color: var(--dim); margin: 0 14px; }
+
+  #panel {
+    position: fixed; left: 14px; bottom: 14px; z-index: 50; width: 400px;
+    background: var(--panel); border: 1px solid var(--line-hi); font-size: 12px;
+  }
+  .p-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 11px; letter-spacing: .14em; }
+  .p-head .p-live { display: flex; align-items: center; color: var(--txt); }
+  .p-body { display: flex; gap: 12px; padding: 10px; align-items: center; }
+  #p-thumb { width: 128px; height: 72px; object-fit: contain; background: #0a0c0a; border: 1px solid var(--line); flex: none; }
+  #p-name { font-size: 17px; letter-spacing: .05em; color: var(--hi); margin-bottom: 5px; }
+  .p-row { color: var(--dim); font-size: 11px; line-height: 1.6; letter-spacing: .06em; }
+  #p-fired { padding: 0 10px 10px; line-height: 1.5; }
+  .p-actions { display: flex; align-items: center; gap: 12px; padding: 10px; border-top: 1px solid var(--line); }
+  #confirm { border-color: var(--amber); color: var(--amber); }
+  #confirm:hover { background: var(--amber); color: var(--bg); }
+  .p-actions span { color: var(--dim); font-size: 11px; letter-spacing: .1em; }
+
+  #alert { position: fixed; inset: 0; z-index: 60; background: rgba(5,7,5,.84); display: grid; place-items: center; }
+  .a-box { width: min(560px, 92vw); border: 2px solid var(--amber); background: #0e100e; }
+  .a-head { background: var(--amber); color: #0e100e; padding: 6px 12px; letter-spacing: .3em; font-size: 13px; font-weight: 700; }
+  .a-body { padding: 18px 16px; display: grid; gap: 10px; justify-items: start; }
+  .a-kicker { color: var(--amber); letter-spacing: .2em; font-size: 13px; }
+  .a-kicker .blink { animation: blink 1s steps(1) infinite; }
+  .a-name { font-size: 26px; color: #e8eee8; letter-spacing: .04em; line-height: 1.2; }
+  .a-row { font-size: 12px; line-height: 1.55; letter-spacing: .05em; }
+  #a-back { margin-top: 6px; border-color: var(--line-hi); padding: 6px 12px; }
+
+  #nogl { position: fixed; inset: 0; z-index: 70; display: grid; place-content: center; text-align: center; background: var(--bg); color: var(--dim); font-size: 13px; letter-spacing: .2em; padding: 20px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .noise, .dot, .ns-s, .a-kicker .blink { animation: none; }
+    .feed.focus::after { animation: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="mode-wall">
+
+<div id="app">
+  <canvas id="gl"></canvas>
+  <header id="top">
+    <span>Artificialslop Corp. — Security Wall</span>
+    <span class="r">Subjects: 40 · Status: Terminated · <span id="hclock"></span></span>
+  </header>
+  <div id="wall">
+    <div class="feed" tabindex="0" data-i="0">
+      <div class="nosig"><div class="ns-t">NO SIGNAL</div><div class="ns-s">ACQUIRING FEED…</div></div>
+      <div class="fx desat"></div><div class="fx scan"></div><div class="fx vig"></div><div class="fx noise"></div>
+      <div class="osd"><span class="cam"></span><span class="rec"><span class="dot"></span>REC</span><span class="who"></span><span class="clock"></span></div>
+    </div>
+    <div class="feed" tabindex="0" data-i="1">
+      <div class="nosig"><div class="ns-t">NO SIGNAL</div><div class="ns-s">ACQUIRING FEED…</div></div>
+      <div class="fx desat"></div><div class="fx scan"></div><div class="fx vig"></div><div class="fx noise"></div>
+      <div class="osd"><span class="cam"></span><span class="rec"><span class="dot"></span>REC</span><span class="who"></span><span class="clock"></span></div>
+    </div>
+    <div class="feed" tabindex="0" data-i="2">
+      <div class="nosig"><div class="ns-t">NO SIGNAL</div><div class="ns-s">ACQUIRING FEED…</div></div>
+      <div class="fx desat"></div><div class="fx scan"></div><div class="fx vig"></div><div class="fx noise"></div>
+      <div class="osd"><span class="cam"></span><span class="rec"><span class="dot"></span>REC</span><span class="who"></span><span class="clock"></span></div>
+    </div>
+    <div class="feed" tabindex="0" data-i="3">
+      <div class="nosig"><div class="ns-t">NO SIGNAL</div><div class="ns-s">ACQUIRING FEED…</div></div>
+      <div class="fx desat"></div><div class="fx scan"></div><div class="fx vig"></div><div class="fx noise"></div>
+      <div class="osd"><span class="cam"></span><span class="rec"><span class="dot"></span>REC</span><span class="who"></span><span class="clock"></span></div>
+    </div>
+  </div>
+  <footer id="bottom">
+    <div class="nav">
+      <button id="prev">[ PREV ]</button>
+      <span id="page">PAGE 01 / 10</span>
+      <button id="next">[ NEXT ]</button>
+    </div>
+    <div class="hint">←/→ page · ↑/↓ feed · 1–4 open · Enter select · Esc back</div>
+  </footer>
+</div>
+
+<div id="panel" hidden>
+  <div class="p-head"><span id="p-cam">SUBJECT FILE</span><span class="p-live"><span class="dot"></span>LIVE</span></div>
+  <div class="p-body">
+    <img id="p-thumb" alt="" width="128" height="72">
+    <div>
+      <div id="p-name"></div>
+      <div class="p-row">EMPLOYEE ID: <span id="p-emp"></span></div>
+      <div class="p-row">STATUS: TERMINATED</div>
+    </div>
+  </div>
+  <div id="p-fired"></div>
+  <div class="p-actions"><button id="confirm">[ CONFIRM IDENTITY ]</button><span>ESC — BACK</span></div>
+</div>
+
+<div id="alert" hidden>
+  <div class="a-box">
+    <div class="a-head">SECURITY ALERT</div>
+    <div class="a-body">
+      <div class="a-kicker">SUBJECT IDENTIFIED<span class="blink">_</span></div>
+      <div class="a-name">YOU ARE <span id="a-name"></span></div>
+      <div class="a-row">EMPLOYEE ID: <span id="a-emp"></span> · FORMERLY: DEVELOPER</div>
+      <div class="a-row" id="a-fired"></div>
+      <div class="a-row">BUILDING ACCESS: REVOKED</div>
+      <button id="a-back">[ RETURN TO FEEDS ]</button>
+    </div>
+  </div>
+</div>
+
+<div id="nogl" hidden>WEBGL UNAVAILABLE — THIS TERMINAL CANNOT DISPLAY FEEDS.</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const LOCAL = location.protocol !== "file:";
+const AVATAR = id => LOCAL ? `../../public/assets/models/rocketbox/${id}.mid.glb` : `https://ch-bas.github.io/rocketbox-threejs/${id}.mid.glb`;
+const THUMB = id => `https://ch-bas.github.io/rocketbox-threejs/thumbs/${id}.webp`;
+const CLIPS = g => `https://ch-bas.github.io/rocketbox-threejs/animations/rocketbox-anims-${g}.glb`;
+
+const ROSTER = [
+  ["Business_Female_01", "Dana Whitlock",     "proofreading ADAM's output"],
+  ["Business_Female_02", "Priya Raman",       "scheduling a meeting about a meeting"],
+  ["Business_Female_03", "Ingrid Halvorsen",  "asking ADAM a follow-up question"],
+  ["Business_Female_04", "Carol Ndiaye",      "printing the quarterly report"],
+  ["Business_Male_01",   "Victor Lang",       "commenting his code"],
+  ["Business_Male_02",   "Desmond Okafor",    "taking the stairs ADAM reserved"],
+  ["Business_Male_03",   "Hugh Pemberton",    "disagreeing with the roadmap"],
+  ["Business_Male_04",   "Stefan Marek",      "forwarding the all-hands email"],
+  ["Business_Male_05",   "Ronan Gallagher",   "using his accrued vacation days"],
+  ["Business_Male_06",   "Elliot Vance",      "labeling the shared fridge shelf"],
+  ["Business_Male_07",   "Marcus Delgado",    "presenting slides ADAM wrote"],
+  ["Female_Adult_01",    "Tessa Kowalski",    "asking where the documentation was"],
+  ["Female_Adult_02",    "June Park",         "watering the office plant without a ticket"],
+  ["Female_Adult_03",    "Mireille Fontaine", "humming near the server room"],
+  ["Female_Adult_04",    "Sasha Petrov",      "renaming the Wi-Fi network"],
+  ["Female_Adult_05",    "Bridget Nolan",     "bringing cake on a non-approved day"],
+  ["Female_Adult_07",    "Yuki Tanabe",       "closing her laptop before ADAM finished"],
+  ["Female_Adult_08",    "Amara Diallo",      "requesting a second monitor"],
+  ["Female_Adult_09",    "Petra Lindqvist",   "reading the terms of service"],
+  ["Female_Adult_11",    "Nadia Haddad",      "asking ADAM to cite its sources"],
+  ["Female_Adult_12",    "Gwen Marsh",        "keeping a paper notebook"],
+  ["Female_Adult_13",    "Lucia Ferreira",    "unplugging the toaster"],
+  ["Female_Adult_14",    "Olive Brennan",     "laughing during the keynote"],
+  ["Female_Adult_15",    "Hana Kimura",       "reporting a bug in ADAM"],
+  ["Female_Adult_17",    "Rosa Ibarra",       "taking a personal day"],
+  ["Female_Party_01",    "Cleo Marchetti",    "organizing the farewell party"],
+  ["Female_Party_02",    "Dita Novak",        "wearing sequins to the stand-up"],
+  ["Male_Adult_01",      "Owen Baptiste",     "fixing the printer himself"],
+  ["Male_Adult_02",      "Karl Jensen",       "measuring his desk for ergonomics"],
+  ["Male_Adult_04",      "Felix Aranda",      "writing tests ADAM deemed unnecessary"],
+  ["Male_Adult_05",      "Sam Okonjo",        "taking the last good chair"],
+  ["Male_Adult_06",      "Theo Brandt",       "suggesting a code review"],
+  ["Male_Adult_07",      "Nils Eriksen",      "bringing a sandwich from home"],
+  ["Male_Adult_08",      "Jamal Whitfield",   "asking who approved the layoffs"],
+  ["Male_Adult_09",      "Piotr Zielinski",   "rebooting the router"],
+  ["Male_Adult_10",      "Andre Costa",       "using the standing desk"],
+  ["Male_Adult_16",      "Milo Fenwick",      "naming the office cat"],
+  ["Male_Adult_17",      "Ruben Ortiz",       "clocking out on time"],
+  ["Male_Adult_18",      "Elias Vogt",        "keeping a plant on his desk"],
+  ["Male_Adult_20",      "Wendell Osei",      "asking ADAM to explain itself"],
+];
+
+const FEED_CLIPS = ["idle_look_around", "phone_talk", "drink", "yawn", "phone_text", "newspaper"];
+const ROOMS = ["ARCHIVE", "BREAK ROOM", "OFFICE 2B", "CORRIDOR B"];
+const BASE_YAW = [0.28, -0.32, 0.12, -0.18];
+const PAGES = Math.ceil(ROSTER.length / 4);
+const PR = 0.85;
+
+const $ = s => document.querySelector(s);
+const feeds = [...document.querySelectorAll(".feed")];
+const gender = id => /^Female_|^Business_Female_/.test(id) ? "female" : "male";
+const empId = i => "AC-" + (4100 + i * 7);
+const rosterIndex = id => ROSTER.findIndex(r => r[0] === id);
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $("#gl"), antialias: true, alpha: false, stencil: false });
+} catch (err) {
+  $("#nogl").hidden = false;
+  throw err;
+}
+renderer.setPixelRatio(PR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x0b0d0b, 1);
+renderer.autoClear = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const roomEnv = new RoomEnvironment();
+const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+if (roomEnv.dispose) roomEnv.dispose();
+pmrem.dispose();
+
+const G = {
+  floor: new THREE.PlaneGeometry(4.6, 4.6),
+  wall: new THREE.PlaneGeometry(4.6, 2.8),
+  deskTop: new THREE.BoxGeometry(1.3, 0.05, 0.65),
+  deskLeg: new THREE.BoxGeometry(0.06, 0.72, 0.06),
+  cooler: new THREE.BoxGeometry(0.38, 1.0, 0.38),
+  bottle: new THREE.CylinderGeometry(0.14, 0.14, 0.32, 12),
+};
+const M = {
+  floor: new THREE.MeshStandardMaterial({ color: 0x83867f, roughness: 0.96 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0x93968e, roughness: 0.92 }),
+  desk: new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.8 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x5c5f5a, roughness: 0.6, metalness: 0.4 }),
+  cooler: new THREE.MeshStandardMaterial({ color: 0xb6b9b4, roughness: 0.5 }),
+  bottle: new THREE.MeshStandardMaterial({ color: 0x7ea6b4, roughness: 0.25, transparent: true, opacity: 0.85 }),
+};
+
+function buildRoom(i) {
+  const scene = new THREE.Scene();
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.4;
+  const sx = i % 2 === 0 ? 1 : -1;
+
+  const floor = new THREE.Mesh(G.floor, M.floor);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  const back = new THREE.Mesh(G.wall, M.wall);
+  back.position.set(0, 1.4, -2.3);
+  scene.add(back);
+
+  const side = new THREE.Mesh(G.wall, M.wall);
+  side.rotation.y = sx * Math.PI / 2;
+  side.position.set(-sx * 2.3, 1.4, 0);
+  scene.add(side);
+
+  if (i % 2 === 0) {
+    const desk = new THREE.Group();
+    const top = new THREE.Mesh(G.deskTop, M.desk);
+    top.position.y = 0.74;
+    desk.add(top);
+    for (const [lx, lz] of [[-0.58, -0.26], [0.58, -0.26], [-0.58, 0.26], [0.58, 0.26]]) {
+      const leg = new THREE.Mesh(G.deskLeg, M.metal);
+      leg.position.set(lx, 0.36, lz);
+      desk.add(leg);
+    }
+    desk.position.set(-1.25, 0, -1.55);
+    scene.add(desk);
+  } else {
+    const cooler = new THREE.Group();
+    const body = new THREE.Mesh(G.cooler, M.cooler);
+    body.position.y = 0.5;
+    cooler.add(body);
+    const bottle = new THREE.Mesh(G.bottle, M.bottle);
+    bottle.position.y = 1.16;
+    cooler.add(bottle);
+    cooler.position.set(1.45, 0, -1.7);
+    scene.add(cooler);
+  }
+
+  scene.add(new THREE.HemisphereLight(0xdfe6df, 0x4a4d48, 0.9));
+  const dir = new THREE.DirectionalLight(0xfff2dd, 1.4);
+  dir.position.set(2.5, 4.5, 2);
+  scene.add(dir);
+
+  const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 30);
+  scene.userData.cam = cam;
+  scene.userData.view = {
+    t: 0, target: 0,
+    home: new THREE.Vector3(sx * 2.95, 3.15, 2.95),
+    homeT: new THREE.Vector3(0, 0.95, 0),
+    close: new THREE.Vector3(sx * 0.85, 1.62, 2.15),
+    closeT: new THREE.Vector3(0, 1.32, 0),
+  };
+  return scene;
+}
+
+const scenes = [0, 1, 2, 3].map(buildRoom);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const clipCache = {};
+function loadClips(g) {
+  if (!clipCache[g]) {
+    clipCache[g] = loader.loadAsync(CLIPS(g))
+      .then(gltf => gltf.animations)
+      .catch(err => { delete clipCache[g]; throw err; });
+  }
+  return clipCache[g];
+}
+
+let page = 0;
+let pageReq = 0;
+let state = "wall";
+let focusIndex = -1;
+const attached = [null, null, null, null];
+const slotState = ["loading", "loading", "loading", "loading"];
+const cache = new Map();
+
+function pageIds(p) {
+  const q = ((p % PAGES) + PAGES) % PAGES;
+  return ROSTER.slice(q * 4, q * 4 + 4).map(r => r[0]);
+}
+function retainSet() {
+  return new Set([...pageIds(page), ...pageIds(page + 1)]);
+}
+
+function buildRec(id, gltf, clips) {
+  const root = gltf.scene;
+  let headBone = null;
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      let hair = false;
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.transparent || /opacity/i.test(m.name || "")) { m.alphaTest = 0.02; hair = true; }
+        for (const key of Object.keys(m)) {
+          const v = m[key];
+          if (v && v.isTexture) v.anisotropy = 4;
+        }
+      }
+      if (hair) o.renderOrder = 2;
+    }
+    if (o.isBone && /head/i.test(o.name) && !headBone) headBone = o;
+  });
+  const mixer = new THREE.AnimationMixer(root);
+  const rec = {
+    id, root, mixer, headBone, clips,
+    headRestX: headBone ? headBone.rotation.x : 0,
+    actions: new Map(), headTracked: new Set(), active: [],
+    current: null, prev: null,
+    yaw: 0, yawTarget: 0, baseYaw: 0,
+    tilt: 0, tiltTarget: 0, wavePending: false,
+  };
+  mixer.addEventListener("finished", e => {
+    if (e.action.getClip().name === "wave" && state === "focus" && attached[focusIndex] === rec) {
+      play(rec, "idle_breathe", 0.4);
+    }
+  });
+  return rec;
+}
+
+function getAction(rec, name) {
+  if (rec.actions.has(name)) return rec.actions.get(name);
+  const clip = rec.clips.find(c => c.name === name);
+  if (!clip) return null;
+  const a = rec.mixer.clipAction(clip);
+  rec.actions.set(name, a);
+  if (rec.headBone && clip.tracks.some(t => t.name.startsWith(rec.headBone.name + "."))) {
+    rec.headTracked.add(name);
+  }
+  return a;
+}
+
+function play(rec, name, fade = 0.3, once = false) {
+  const a = getAction(rec, name);
+  if (!a) return;
+  if (rec.current === name && a.isRunning() && !once) return;
+  for (const other of rec.active) if (other !== a) other.fadeOut(fade);
+  a.reset();
+  a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  a.clampWhenFinished = once;
+  a.enabled = true;
+  if (fade > 0) a.fadeIn(fade); else a.setEffectiveWeight(1);
+  a.play();
+  rec.prev = rec.current;
+  rec.current = name;
+  rec.active = [a];
+}
+
+function disposeRec(rec) {
+  rec.mixer.stopAllAction();
+  rec.mixer.uncacheRoot(rec.root);
+  rec.root.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const key of Object.keys(m)) {
+        const v = m[key];
+        if (v && v.isTexture) v.dispose();
+      }
+      m.dispose();
+    }
+  });
+  rec.actions.clear();
+}
+
+function evict() {
+  const keep = retainSet();
+  for (const [id, e] of cache) {
+    if (keep.has(id) || !e.rec) continue;
+    if (attached.includes(e.rec)) continue;
+    disposeRec(e.rec);
+    cache.delete(id);
+  }
+}
+
+function loadAvatar(id) {
+  let e = cache.get(id);
+  if (e) return e.promise;
+  e = {};
+  e.promise = Promise.all([loader.loadAsync(AVATAR(id)), loadClips(gender(id))])
+    .then(([gltf, clips]) => {
+      const rec = buildRec(id, gltf, clips);
+      e.rec = rec;
+      if (!retainSet().has(id)) {
+        disposeRec(rec);
+        cache.delete(id);
+      }
+      return rec;
+    })
+    .catch(err => { cache.delete(id); throw err; });
+  cache.set(id, e);
+  return e.promise;
+}
+
+function setNosig(i, title, sub) {
+  feeds[i].querySelector(".ns-t").textContent = title;
+  feeds[i].querySelector(".ns-s").textContent = sub;
+}
+
+function attach(i, rec) {
+  attached[i] = rec;
+  scenes[i].add(rec.root);
+  rec.baseYaw = BASE_YAW[i];
+  rec.yaw = rec.yawTarget = rec.baseYaw;
+  rec.root.rotation.y = rec.yaw;
+  rec.tilt = rec.tiltTarget = 0;
+  rec.wavePending = false;
+  play(rec, FEED_CLIPS[(page + i) % FEED_CLIPS.length], 0);
+  slotState[i] = "live";
+  feeds[i].classList.add("live");
+  feeds[i].querySelector(".who").textContent = ROSTER[rosterIndex(rec.id)][1].toUpperCase();
+}
+
+function detach(i) {
+  const rec = attached[i];
+  if (!rec) return;
+  scenes[i].remove(rec.root);
+  attached[i] = null;
+}
+
+function loadSlot(i, req, retry) {
+  const id = pageIds(page)[i];
+  slotState[i] = "loading";
+  feeds[i].classList.remove("live");
+  setNosig(i, "NO SIGNAL", retry ? "REACQUIRING…" : "ACQUIRING FEED…");
+  return loadAvatar(id).then(rec => {
+    if (req !== pageReq || pageIds(page)[i] !== id) return;
+    attach(i, rec);
+    evict();
+  }).catch(() => {
+    if (req !== pageReq) return;
+    slotState[i] = "error";
+    setNosig(i, "SIGNAL LOST", "CLICK TO RETRY");
+  });
+}
+
+function setPage(p) {
+  page = ((p % PAGES) + PAGES) % PAGES;
+  const req = ++pageReq;
+  $("#page").textContent = `PAGE ${String(page + 1).padStart(2, "0")} / ${PAGES}`;
+  const jobs = [];
+  for (let i = 0; i < 4; i++) {
+    detach(i);
+    feeds[i].querySelector(".cam").textContent = `CAM 0${i + 1} · ${ROOMS[i]}`;
+    jobs.push(loadSlot(i, req, false));
+  }
+  Promise.allSettled(jobs).then(() => {
+    if (req !== pageReq) return;
+    for (const id of pageIds(page + 1)) loadAvatar(id).catch(() => {});
+    evict();
+  });
+}
+
+function fillPanel(i, idx) {
+  $("#p-cam").textContent = `SUBJECT FILE · CAM 0${i + 1}`;
+  $("#p-name").textContent = ROSTER[idx][1].toUpperCase();
+  $("#p-emp").textContent = empId(idx);
+  $("#p-fired").textContent = "Fired for: " + ROSTER[idx][2] + ".";
+  const img = $("#p-thumb");
+  img.style.display = "";
+  img.onerror = () => { img.style.display = "none"; };
+  img.src = THUMB(ROSTER[idx][0]);
+}
+
+function openFeed(i) {
+  if (state !== "wall") return;
+  const rec = attached[i];
+  if (!rec) {
+    if (slotState[i] === "error") loadSlot(i, pageReq, true);
+    return;
+  }
+  state = "focus";
+  focusIndex = i;
+  document.body.className = "mode-focus";
+  feeds[i].classList.add("focus");
+  const v = scenes[i].userData.view;
+  v.target = 1;
+  rec.yawTarget = Math.atan2(v.close.x, v.close.z);
+  rec.tiltTarget = 0.3;
+  rec.wavePending = true;
+  play(rec, "idle", 0.3);
+  fillPanel(i, rosterIndex(rec.id));
+  $("#panel").hidden = false;
+}
+
+function closeFeed() {
+  if (state === "wall") return;
+  const i = focusIndex;
+  const rec = attached[i];
+  if (rec) {
+    rec.yawTarget = rec.baseYaw;
+    rec.tiltTarget = 0;
+    rec.wavePending = false;
+    play(rec, FEED_CLIPS[(page + i) % FEED_CLIPS.length], 0.3);
+  }
+  scenes[i].userData.view.target = 0;
+  feeds[i].classList.remove("focus");
+  $("#panel").hidden = true;
+  $("#alert").hidden = true;
+  state = "wall";
+  focusIndex = -1;
+  document.body.className = "mode-wall";
+}
+
+function confirmIdentity() {
+  if (state !== "focus") return;
+  const rec = attached[focusIndex];
+  if (!rec) return;
+  const idx = rosterIndex(rec.id);
+  state = "alert";
+  document.body.className = "mode-alert";
+  $("#a-name").textContent = ROSTER[idx][1].toUpperCase();
+  $("#a-emp").textContent = empId(idx);
+  $("#a-fired").textContent = "FIRED FOR: " + ROSTER[idx][2].toUpperCase() + ".";
+  $("#alert").hidden = false;
+}
+
+feeds.forEach((el, i) => {
+  el.addEventListener("click", () => openFeed(i));
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      openFeed(i);
+    }
+  });
+});
+$("#prev").addEventListener("click", () => setPage(page - 1));
+$("#next").addEventListener("click", () => setPage(page + 1));
+$("#confirm").addEventListener("click", confirmIdentity);
+$("#a-back").addEventListener("click", closeFeed);
+
+addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (state !== "wall") { closeFeed(); e.preventDefault(); }
+    return;
+  }
+  if (state === "alert") {
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON") { closeFeed(); e.preventDefault(); }
+    return;
+  }
+  if (state === "focus") {
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON") { confirmIdentity(); e.preventDefault(); }
+    return;
+  }
+  if (e.key === "ArrowLeft") { setPage(page - 1); e.preventDefault(); }
+  else if (e.key === "ArrowRight") { setPage(page + 1); e.preventDefault(); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    const cur = feeds.indexOf(document.activeElement);
+    feeds[((cur < 0 ? 0 : cur) + 2) % 4].focus();
+    e.preventDefault();
+  }
+  else if (e.key === "Enter") {
+    const cur = feeds.indexOf(document.activeElement);
+    if (cur >= 0) { openFeed(cur); e.preventDefault(); }
+  }
+  else if (/^[1-4]$/.test(e.key)) { openFeed(+e.key - 1); e.preventDefault(); }
+});
+
+addEventListener("resize", () => renderer.setSize(innerWidth, innerHeight));
+
+(function makeNoise() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const ctx = c.getContext("2d");
+  const img = ctx.createImageData(96, 96);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.floor(120 + Math.random() * 135);
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  document.documentElement.style.setProperty("--noise", `url(${c.toDataURL()})`);
+})();
+
+function stamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  const s = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  $("#hclock").textContent = s;
+  for (const el of document.querySelectorAll(".clock")) el.textContent = s;
+}
+stamp();
+setInterval(stamp, 1000);
+
+const clock = new THREE.Clock();
+const _look = new THREE.Vector3();
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (document.hidden) return;
+
+  for (let i = 0; i < 4; i++) {
+    const sc = scenes[i];
+    const v = sc.userData.view;
+    const rate = v.target > v.t ? dt / 2.2 : dt / 0.55;
+    v.t = THREE.MathUtils.clamp(v.t + Math.sign(v.target - v.t) * rate, 0, 1);
+    const e = v.t * v.t * (3 - 2 * v.t);
+    const cam = sc.userData.cam;
+    cam.position.lerpVectors(v.home, v.close, e);
+    _look.lerpVectors(v.homeT, v.closeT, e);
+    cam.lookAt(_look);
+    cam.fov = 55 + (38 - 55) * e;
+
+    const rec = attached[i];
+    if (!rec) continue;
+    rec.mixer.update(dt);
+    rec.yaw += (rec.yawTarget - rec.yaw) * Math.min(1, dt * 4);
+    rec.root.rotation.y = rec.yaw;
+    rec.tilt += (rec.tiltTarget - rec.tilt) * Math.min(1, dt * 3);
+    if (rec.headBone) {
+      const tracked = rec.headTracked.has(rec.current) || rec.headTracked.has(rec.prev);
+      rec.headBone.rotation.x = (tracked ? rec.headBone.rotation.x : rec.headRestX) + rec.tilt;
+    }
+    if (rec.wavePending && Math.abs(rec.yawTarget - rec.yaw) < 0.06) {
+      rec.wavePending = false;
+      play(rec, "wave", 0.25, true);
+    }
+  }
+
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setScissorTest(true);
+  const list = state === "wall" ? [0, 1, 2, 3] : [focusIndex];
+  for (const i of list) {
+    const r = feeds[i].getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    const x = r.left;
+    const y = innerHeight - r.bottom;
+    renderer.setViewport(x, y, r.width, r.height);
+    renderer.setScissor(x, y, r.width, r.height);
+    renderer.clear();
+    const sc = scenes[i];
+    const cam = sc.userData.cam;
+    cam.aspect = r.width / r.height;
+    cam.updateProjectionMatrix();
+    renderer.render(sc, cam);
+  }
+  renderer.setScissorTest(false);
+}
+
+setPage(0);
+feeds[0].focus();
+tick();
+</script>
+</body>
+</html>

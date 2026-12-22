@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALGO HEIST - home</title>
+<!-- Both forms, live, side by side: a two-pane file manager like Midnight Commander, where Tab and F6 move between panes and the active pane's border is brighter. -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+:root { --ph:#6dff8e; --ph-hi:#d4ffdd; --ph-dim:#2e8a47; --ph-faint:#164526; --crt:#061008; --display:min(96px,10.5vh); }
+html,body { height:100%; margin:0; background:#000; }
+body { padding:10px; box-sizing:border-box; font:22px/1.2 "VT323",monospace; color:var(--ph);
+       text-shadow:0 0 1px var(--ph),0 0 8px rgb(109 255 142/.28); }
+@media (max-height:820px) { body { font-size:20px; } }
+.screen { position:relative; height:100%; display:grid; grid-template-rows:auto 1fr auto; gap:14px;
+          overflow:hidden; border-radius:18px; background:var(--crt); padding:12px 16px; box-sizing:border-box; }
+.screen::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:5;
+                  background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0/.3) 2px 3px); }
+.screen::after  { content:""; position:absolute; inset:0; pointer-events:none; z-index:6;
+                  background:radial-gradient(ellipse at 50% 45%,transparent 62%,rgb(0 0 0/.55) 100%); }
+.inverse { background:var(--ph); color:var(--crt); text-shadow:none; box-shadow:0 0 10px rgb(109 255 142/.28); }
+::selection { background:var(--ph); color:var(--crt); }
+
+.title { white-space:pre; display:flex; justify-content:space-between; padding:0 1ch; }
+.title b { font-weight:normal; letter-spacing:.2ch; }
+.keys span { margin-right:2ch; }
+.keys kbd { font:inherit; background:var(--ph); color:var(--crt); text-shadow:none; padding:0 .5ch; margin-right:.5ch; }
+
+.panes { align-self:center; justify-self:center; width:min(100%,116ch); display:grid; grid-template-columns:1fr 1fr; gap:3ch; }
+.pane { position:relative; display:flex; flex-direction:column; border:2px solid var(--ph-faint); padding:18px 2ch 14px; }
+.pane:focus-within { border-color:var(--ph-dim); }
+.name { position:absolute; top:-.7em; left:1.5ch; padding:0 1ch; background:var(--crt); color:var(--ph-dim); }
+.pane:focus-within .name { color:var(--ph); }
+
+.views { flex:1; display:grid; }
+.view { grid-area:1/1; display:flex; flex-direction:column; gap:14px; }
+.off { visibility:hidden; }
+.lbl { color:var(--ph-dim); display:block; }
+.field { display:block; }
+.field input { display:block; box-sizing:border-box; width:100%; margin-top:4px; padding:2px 1ch; font:inherit; color:var(--ph);
+               text-shadow:inherit; background:transparent; border:2px solid var(--ph-faint); border-radius:0; outline:none; caret-color:var(--ph); }
+.field input:focus { border-color:var(--ph); }
+.field.short input { width:9ch; }
+.opts { display:flex; flex-wrap:wrap; gap:0 2ch; margin-top:4px; }
+.opt { cursor:pointer; white-space:pre; }
+.opt input { position:absolute; clip-path:inset(50%); width:1px; height:1px; }
+.opt span::before { content:"( ) "; }
+.opt input:checked + span::before { content:"(*) "; }
+.opt:hover, .opt:has(input:focus-visible) { background:var(--ph); color:var(--crt); text-shadow:none; }
+.hint { color:var(--ph-dim); min-height:1.2em; }
+.error { color:var(--ph-hi); min-height:1.2em; }
+.actions { margin-top:auto; display:flex; justify-content:flex-end; }
+button { font:inherit; color:var(--ph); text-shadow:inherit; background:none; border:0; padding:0 .5ch; cursor:pointer; outline:none; white-space:pre; }
+button:hover, button:focus-visible { background:var(--ph); color:var(--crt); text-shadow:none; }
+.big { font-size:var(--display); line-height:1; color:var(--ph-hi); letter-spacing:.05ch; }
+.dim { color:var(--ph-dim); }
+.hi { color:var(--ph-hi); }
+.event { margin:0; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="title inverse"><span><b>ALGO HEIST</b>   home</span><span>omar</span></div>
+
+  <main class="panes">
+    <section class="pane" id="join">
+      <span class="name">join</span>
+      <div class="views">
+        <form class="view" id="join-form" autocomplete="off" novalidate>
+          <label class="field"><span class="lbl">Event code from your teacher</span>
+            <input id="code" autofocus spellcheck="false" maxlength="12"></label>
+          <label class="field off" id="team-field"><span class="lbl">Team name</span>
+            <input id="team" spellcheck="false" maxlength="24"></label>
+          <div class="hint" id="team-hint"></div>
+          <div class="error" id="join-error" role="alert"></div>
+          <div class="actions"><button type="submit">&lt; Join &gt;</button></div>
+        </form>
+        <div class="view off" id="join-done">
+          <div class="hi">You're in.</div>
+          <p class="event" id="join-event"></p>
+          <p class="event" id="join-team"></p>
+          <div class="actions"><button type="button" id="join-back">&lt; Back &gt;</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" id="host">
+      <span class="name">host an event</span>
+      <div class="views">
+        <form class="view" id="host-form" autocomplete="off" novalidate>
+          <div><span class="lbl" id="g-lbl">Group</span>
+            <div class="opts" role="radiogroup" aria-labelledby="g-lbl">
+              <label class="opt"><input type="radio" name="group" value="S1" checked><span>Senior 1</span></label>
+              <label class="opt"><input type="radio" name="group" value="L2"><span>Level 2</span></label>
+            </div></div>
+          <div><span class="lbl" id="p-lbl">Players</span>
+            <div class="opts" role="radiogroup" aria-labelledby="p-lbl">
+              <label class="opt"><input type="radio" name="players" value="solo" checked><span>solo</span></label>
+              <label class="opt"><input type="radio" name="players" value="teams of 2"><span>teams of 2</span></label>
+              <label class="opt"><input type="radio" name="players" value="teams of 3"><span>teams of 3</span></label>
+              <label class="opt"><input type="radio" name="players" value="teams of 4"><span>teams of 4</span></label>
+            </div></div>
+          <label class="field short"><span class="lbl">Minutes</span>
+            <input id="minutes" value="60" inputmode="numeric" maxlength="3"></label>
+          <div class="error" id="host-error" role="alert"></div>
+          <div class="actions"><button type="submit">&lt; Create event &gt;</button></div>
+        </form>
+        <div class="view off" id="host-done">
+          <div><span class="lbl">Event code</span><div class="big" id="host-code"></div></div>
+          <p class="event" id="host-event"></p>
+          <p class="event dim">Students pick Join on the home screen and type this code.</p>
+          <div class="actions"><button type="button" id="end">&lt; End event &gt;</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="keys"><span><kbd>Tab</kbd>Next field</span><span><kbd>F6</kbd>Other side</span><span><kbd>Esc</kbd>Back</span></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const EVENTS = {
+  S1: { group: "Senior 1", players: "solo", until: "Sat 20 Dec, 18:00" },
+  L2: { group: "Level 2", players: "teams of 3", until: "Sun 21 Dec, 12:00" },
+};
+const describe = e => `${e.group} · ${e.players} · open until ${e.until}`;
+const show = (id, done) => {
+  $(id + "-form").classList.toggle("off", done);
+  $(id + "-done").classList.toggle("off", !done);
+};
+const focusFirst = pane => pane.querySelector(".view:not(.off) :is(input,button)").focus();
+const cleanCode = () => $("code").value.toUpperCase().replace(/\s/g, "");
+const isTeamEvent = () => cleanCode().startsWith("L2");
+const teamText = () => $("team").value.trim().replace(/\s+/g, " ");
+const teamLine = () => teamText().toLowerCase() === "loop legends" ? "You're joining omar and lina." : "This starts a new team.";
+
+function syncTeam() {
+  const team = isTeamEvent();
+  $("team-field").classList.toggle("off", !team);
+  $("team-hint").textContent = team && teamText() ? teamLine() : "";
+}
+$("code").addEventListener("input", syncTeam);
+$("team").addEventListener("input", syncTeam);
+
+$("join-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const error = $("join-error");
+  error.textContent = "";
+  if (cleanCode().length < 4) { error.textContent = "Enter the code your teacher gave you."; $("code").focus(); return; }
+  if (isTeamEvent() && !teamText()) { error.textContent = "Enter a team name."; $("team").focus(); return; }
+  const team = isTeamEvent();
+  $("join-event").textContent = describe(EVENTS[team ? "L2" : "S1"]);
+  $("join-team").textContent = team ? `Team ${teamText()}. ${teamLine()}` : "";
+  show("join", true);
+  $("join-back").focus();
+});
+$("join-back").addEventListener("click", () => { show("join", false); $("code").focus(); });
+
+$("host-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const error = $("host-error");
+  const text = $("minutes").value.trim();
+  const minutes = Number(text);
+  if (!/^\d+$/.test(text) || minutes < 5 || minutes > 600) {
+    error.textContent = "Enter a number of minutes, 5 to 600.";
+    $("minutes").focus();
+    return;
+  }
+  error.textContent = "";
+  const form = e.target;
+  const group = form.group.value;
+  const end = new Date(Date.now() + minutes * 60000);
+  const pad = n => String(n).padStart(2, "0");
+  const until = `${DAYS[end.getDay()]} ${end.getDate()} ${MONTHS[end.getMonth()]}, ${pad(end.getHours())}:${pad(end.getMinutes())}`;
+  let suffix = "";
+  for (let i = 0; i < 4; i++) suffix += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  $("host-code").textContent = `${group}-${suffix}`;
+  $("host-event").textContent = describe({ group: EVENTS[group].group, players: form.players.value, until });
+  show("host", true);
+  $("end").focus();
+});
+
+let endTimer;
+function pressEnd() {
+  const button = $("end");
+  if (endTimer) {
+    clearTimeout(endTimer);
+    endTimer = null;
+    button.textContent = "< End event >";
+    show("host", false);
+    document.querySelector("#host-form input").focus();
+    return;
+  }
+  button.textContent = "< Press again to end >";
+  endTimer = setTimeout(() => { endTimer = null; button.textContent = "< End event >"; }, 3000);
+}
+$("end").addEventListener("click", pressEnd);
+
+document.querySelectorAll(".pane").forEach(pane => pane.addEventListener("mousedown", e => {
+  if (e.target.closest("input,button,label")) return;
+  e.preventDefault();
+  focusFirst(pane);
+}));
+
+document.addEventListener("keydown", e => {
+  const pane = document.activeElement.closest(".pane");
+  if (e.key === "F6") {
+    e.preventDefault();
+    focusFirst($(pane && pane.id === "join" ? "host" : "join"));
+  } else if (e.key === "Escape" && pane) {
+    if (pane.id === "join") {
+      if (!$("join-done").classList.contains("off")) { show("join", false); $("code").focus(); }
+      else if (document.activeElement === $("team")) $("code").focus();
+    } else if (!$("host-done").classList.contains("off")) pressEnd();
+  }
+});
+</script>
+</body>
+</html>

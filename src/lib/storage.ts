@@ -1,30 +1,51 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import type { EventInfo } from "./events";
 
 /* What the browser remembers between pages and visits. There is no backend yet. */
 
 const PLAYER = "algoheist.player";
+const HOSTED = "algoheist.hosted";
 const CODE = "algoheist.code.";
 
 export interface Player { name: string; team: string | null; event: string }
 
-export function savePlayer(p: Player) {
-  localStorage.setItem(PLAYER, JSON.stringify(p));
-}
+// "storage" only fires in other tabs, so writes here tell this tab's hooks themselves
+const listeners = new Set<() => void>();
 
 const subscribe = (cb: () => void) => {
+  listeners.add(cb);
   addEventListener("storage", cb);
-  return () => removeEventListener("storage", cb);
+  return () => { listeners.delete(cb); removeEventListener("storage", cb); };
 };
 
-/** The signed-in player, or null (also during server rendering). */
-export function usePlayer(): Player | null {
-  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(PLAYER), () => null);
-  return useMemo(() => {
-    try { return raw ? (JSON.parse(raw) as Player) : null; } catch { return null; }
-  }, [raw]);
+function write(key: string, value: object | null) {
+  if (value) localStorage.setItem(key, JSON.stringify(value));
+  else localStorage.removeItem(key);
+  listeners.forEach(cb => cb());
 }
+
+function parse<T>(raw: string | null): T | null {
+  try { return raw ? (JSON.parse(raw) as T) : null; } catch { return null; }
+}
+
+function useStored<T>(key: string): T | null {
+  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
+  return useMemo(() => parse<T>(raw), [raw]);
+}
+
+export const savePlayer = (p: Player) => write(PLAYER, p);
+export const clearPlayer = () => write(PLAYER, null);
+/** The signed-in player, or null (also during server rendering). */
+export const usePlayer = () => useStored<Player>(PLAYER);
+
+export const saveHosted = (e: EventInfo) => write(HOSTED, e);
+export const clearHosted = () => write(HOSTED, null);
+/** The event this browser is hosting, or null (also during server rendering). */
+export const useHosted = () => useStored<EventInfo>(HOSTED);
+/** The same, outside React. */
+export const loadHosted = () => (typeof localStorage === "undefined" ? null : parse<EventInfo>(localStorage.getItem(HOSTED)));
 
 /** The student's code for a task file, so a refresh never loses work. */
 export const loadCode = (file: string) => localStorage.getItem(CODE + file);

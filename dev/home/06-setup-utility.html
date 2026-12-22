@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALGO HEIST - setup utility home</title>
+<!-- Concept: the home screen drawn as a PC firmware setup utility, borrowing the tabs, bracketed values, help pane and F10 key of a classic Phoenix/AMI BIOS setup screen, in amber. -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+:root { --ph:#ffb43c; --ph-hi:#ffe3b3; --ph-dim:#a86d16; --ph-faint:#4a300a; --crt:#0f0902;
+        --display:min(96px,10.5vh); --label:26ch; --field:16ch; }
+html,body { height:100%; margin:0; background:#000; }
+body { padding:10px; box-sizing:border-box; font:22px/1.2 "VT323",monospace; color:var(--ph);
+       text-shadow:0 0 1px var(--ph),0 0 8px rgb(255 180 60/.28); }
+@media (max-height:820px) { body { font-size:20px; } }
+.screen { position:relative; height:100%; display:grid; grid-template-rows:auto 1fr auto; gap:14px;
+          overflow:hidden; border-radius:18px; background:var(--crt); padding:12px 16px; box-sizing:border-box; }
+.screen::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:5;
+                  background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0/.3) 2px 3px); }
+.screen::after  { content:""; position:absolute; inset:0; pointer-events:none; z-index:6;
+                  background:radial-gradient(ellipse at 50% 45%,transparent 62%,rgb(0 0 0/.55) 100%); }
+.inverse { background:var(--ph); color:var(--crt); text-shadow:none; box-shadow:0 0 10px rgb(255 180 60/.28); }
+::selection { background:var(--ph); color:var(--crt); }
+.on ::selection { background:var(--crt); color:var(--ph); }
+[hidden] { display:none !important; }
+
+.titlebar { display:flex; justify-content:space-between; padding:0 1ch; }
+.titlebar b { font-weight:normal; letter-spacing:.2ch; }
+
+main { display:flex; flex-direction:column; gap:12px; min-height:0; }
+.tabs { display:flex; gap:3ch; }
+.tab { font:inherit; color:inherit; text-shadow:inherit; background:none; border:0; padding:0 1ch; cursor:pointer; }
+.tab:focus-visible { outline:2px solid var(--ph); outline-offset:2px; }
+
+.panel { flex:1; min-height:0; display:grid; grid-template-columns:2fr 1fr; border:2px solid var(--ph-dim); }
+.settings { padding:14px 0; display:flex; flex-direction:column; min-height:0; }
+.help { border-left:2px solid var(--ph-faint); padding:14px 2ch; }
+.help h2 { font:inherit; margin:0 0 .6em; color:var(--ph-dim); }
+.help p { margin:0; }
+
+.block { padding:0 2ch 10px; }
+.block p { margin:0; }
+.dim { color:var(--ph-dim); }
+.code { font-size:var(--display); line-height:1; margin:.15em 0 .25em; }
+
+.row { display:grid; grid-template-columns:var(--label) auto; padding:2px 2ch; cursor:pointer; }
+.row.action { display:block; }
+.val { display:inline-flex; white-space:pre; }
+.opt { display:inline-block; width:var(--field); }
+.row input { font:inherit; color:inherit; text-shadow:inherit; background:none; border:0; padding:0; margin:0;
+             outline:0; width:var(--field); caret-color:currentColor; }
+.row input.short { width:5ch; }
+.row input.code-in { text-transform:uppercase; }
+
+.msg { margin-top:auto; padding:0 2ch; min-height:2.4em; }
+.msg p { margin:0; }
+.err { color:var(--ph-hi); }
+
+.keys { display:flex; flex-wrap:wrap; gap:0 3ch; padding:0 1ch; }
+.keys kbd { font:inherit; background:var(--ph); color:var(--crt); text-shadow:none; padding:0 .5ch; margin-right:1ch; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="titlebar inverse"><b>ALGO HEIST</b><span>omar</span></div>
+
+  <main>
+    <div class="tabs" role="tablist">
+      <button class="tab" tabindex="-1" data-tab="join" role="tab">Join</button>
+      <button class="tab" tabindex="-1" data-tab="host" role="tab">Host</button>
+    </div>
+    <div class="panel">
+      <section class="settings">
+        <div class="block" id="block" hidden></div>
+        <div id="rows"></div>
+        <div class="msg" id="msg" aria-live="polite"></div>
+      </section>
+      <aside class="help">
+        <h2>Help</h2>
+        <p id="help"></p>
+      </aside>
+    </div>
+  </main>
+
+  <div class="keys" id="keys"></div>
+</div>
+
+<script>
+const GROUPS = ['Senior 1', 'Level 2'];
+const PLAYERS = ['Solo', 'Teams of 2', 'Teams of 3', 'Teams of 4'];
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const s = { tab: 'join', idx: 0, code: '', team: '', group: 0, players: 0, minutes: '60',
+            joined: false, event: null, armed: null, err: '', note: '' };
+
+const ROWS = [
+  { id: 'code', type: 'text', label: 'Event code', max: 12, cls: 'code-in',
+    help: 'The code your teacher shows on the board, like S1-\u20607KQ4. Small letters and spaces are fine.' },
+  { id: 'team', type: 'text', label: 'Team name', max: 24,
+    help: 'Pick a name for your team. If a teammate already used it, you join them. If not, you start a new team.' },
+  { id: 'join', type: 'action', label: 'Join', verb: 'Join',
+    help: 'Join the event with this code. You can also press F10.' },
+  { id: 'leave', type: 'action', label: 'Leave event', verb: 'Leave',
+    help: 'Go back and type a different code.' },
+  { id: 'group', type: 'option', label: 'Group', list: GROUPS,
+    help: 'Which class the event is for. Senior 1 codes start with S1 and Level 2 codes start with L2.' },
+  { id: 'players', type: 'option', label: 'Players', list: PLAYERS,
+    help: 'How many students share one robot. Solo means everyone plays alone. In teams, students type a team name when they join.' },
+  { id: 'minutes', type: 'text', label: 'Length in minutes', max: 4, cls: 'short',
+    help: 'How long the event stays open, from 5 to 600 minutes.' },
+  { id: 'create', type: 'action', label: 'Create event', verb: 'Create',
+    help: 'Make the event code. Show it to the class. You can also press F10.' },
+  { id: 'end', type: 'action', label: 'End event', verb: 'End',
+    help: 'Close the event now. Press it twice, so a stray key cannot end it by accident.' }
+];
+
+const rowsEl = document.getElementById('rows');
+const blockEl = document.getElementById('block');
+const msgEl = document.getElementById('msg');
+const helpEl = document.getElementById('help');
+const keysEl = document.getElementById('keys');
+
+for (const r of ROWS) {
+  r.el = document.createElement('div');
+  r.el.className = 'row ' + r.type;
+  r.el.dataset.id = r.id;
+  const label = '<span>' + r.label + '</span>';
+  if (r.type === 'text') {
+    r.el.innerHTML = label + '<span class="val">[<input class="' + (r.cls || '') + '" maxlength="' + r.max +
+      '" autocomplete="off" spellcheck="false" aria-label="' + r.label + '">]</span>';
+    r.input = r.el.querySelector('input');
+    r.input.addEventListener('input', () => { s[r.id === 'code' ? 'code' : r.id === 'team' ? 'team' : 'minutes'] = r.input.value; s.err = s.note = ''; render(); });
+  } else if (r.type === 'option') {
+    r.el.innerHTML = label + '<span class="val">[<span class="opt"></span>]</span>';
+    r.opt = r.el.querySelector('.opt');
+  } else {
+    r.el.innerHTML = label;
+    r.name = r.el.firstChild;
+  }
+  rowsEl.append(r.el);
+}
+const byId = id => ROWS.find(r => r.id === id);
+
+const norm = v => v.toUpperCase().replace(/\s+/g, '');
+const isL2 = () => norm(s.code).startsWith('L2');
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+function visible() {
+  if (s.tab === 'join') return s.joined ? ['leave'] : ['code', ...(isL2() ? ['team'] : []), 'join'];
+  return s.event ? ['end'] : ['group', 'players', 'minutes', 'create'];
+}
+const current = () => byId(visible()[s.idx]);
+const inStep = () => s.tab === 'join' ? s.joined : !!s.event;
+
+function joinDetails() {
+  return isL2() ? 'Level 2 · teams of 3 · open until Sun 21 Dec, 12:00' : 'Senior 1 · solo · open until Sat 20 Dec, 18:00';
+}
+function teamHint() {
+  return s.team.trim().toLowerCase() === 'loop legends' ? "You're joining omar and lina." : 'This starts a new team.';
+}
+
+function render() {
+  const ids = visible();
+  s.idx = Math.min(s.idx, ids.length - 1);
+  const row = current();
+
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('inverse', t.dataset.tab === s.tab);
+    t.setAttribute('aria-selected', t.dataset.tab === s.tab);
+  });
+
+  for (const r of ROWS) {
+    r.el.hidden = !ids.includes(r.id);
+    r.el.classList.toggle('inverse', r === row);
+  }
+  byId('code').input.value = s.code;
+  byId('team').input.value = s.team;
+  byId('minutes').input.value = s.minutes;
+  byId('group').opt.textContent = GROUPS[s.group];
+  byId('players').opt.textContent = PLAYERS[s.players];
+  byId('end').name.textContent = s.armed ? 'Press again to end' : 'End event';
+
+  renderBlock();
+  renderMessage();
+  helpEl.textContent = row.help;
+  renderKeys(row);
+}
+
+function renderBlock() {
+  blockEl.hidden = !inStep();
+  if (s.tab === 'host' && s.event) {
+    blockEl.innerHTML = '<p class="dim">Event code</p><p class="code">' + s.event.code + '</p><p>' + s.event.details +
+      '</p><p>Students pick Join on the home screen and type this code.</p>';
+  } else if (s.tab === 'join' && s.joined) {
+    blockEl.innerHTML = "<p>You're in.</p><p>" + joinDetails() + '</p>' + (isL2() ? '<p>' + teamHint() + '</p>' : '') +
+      '<p class="dim">The heist opens on the next screen.</p>';
+  }
+}
+
+function renderMessage() {
+  let html = '';
+  if (s.err) html = '<p class="err">' + s.err + '</p>';
+  else if (s.note) html = '<p class="dim">' + s.note + '</p>';
+  else if (s.tab === 'join' && !s.joined && norm(s.code).length >= 4) {
+    html = '<p class="dim">' + joinDetails() + '</p>' + (isL2() && s.team.trim() ? '<p class="dim">' + teamHint() + '</p>' : '');
+  }
+  msgEl.innerHTML = html;
+}
+
+function renderKeys(row) {
+  const enter = row.type === 'option' ? 'Change' : row.type === 'text' ? 'Next' : row.verb;
+  const keys = [['Up/Down', 'Select'], ['Enter', enter]];
+  if (row.type === 'option') keys.push(['Plus/Minus', 'Change']);
+  keys.push(['Left/Right', 'Tab']);
+  if (!inStep()) keys.push(['F10', s.tab === 'join' ? 'Join' : 'Create']);
+  if (inStep()) keys.push(['Esc', 'Back']);
+  keysEl.innerHTML = keys.map(k => '<span><kbd>' + k[0] + '</kbd>' + k[1] + '</span>').join('');
+}
+
+function focusRow() {
+  const row = current();
+  if (row.input) row.input.focus(); else document.activeElement.blur();
+}
+
+function move(d) {
+  s.idx = Math.max(0, Math.min(visible().length - 1, s.idx + d));
+  render();
+  focusRow();
+}
+
+function switchTab(tab) {
+  if (tab === s.tab) return;
+  s.tab = tab;
+  s.idx = 0;
+  s.err = s.note = '';
+  disarm();
+  render();
+  focusRow();
+}
+
+function cycle(d) {
+  const row = current();
+  const key = row.id;
+  s[key] = (s[key] + d + row.list.length) % row.list.length;
+  render();
+}
+
+function disarm() {
+  clearTimeout(s.armed);
+  s.armed = null;
+}
+
+function run(id) {
+  s.err = s.note = '';
+  if (id === 'join') join();
+  else if (id === 'leave') back();
+  else if (id === 'create') create();
+  else if (id === 'end') endEvent();
+  render();
+  focusRow();
+}
+
+function join() {
+  if (norm(s.code).length < 4) { s.err = 'Enter the code your teacher gave you.'; return; }
+  if (isL2() && !s.team.trim()) { s.err = 'Enter a team name.'; return; }
+  s.joined = true;
+  s.idx = 0;
+}
+
+function create() {
+  const m = s.minutes.trim();
+  if (!/^\d+$/.test(m) || +m < 5 || +m > 600) { s.err = 'Enter a number of minutes, 5 to 600.'; return; }
+  let code = (s.group ? 'L2' : 'S1') + '-';
+  for (let i = 0; i < 4; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  const closes = new Date(Date.now() + m * 60000);
+  s.event = { code, details: GROUPS[s.group] + ' · ' + PLAYERS[s.players].toLowerCase() + ' · open until ' + fmt(closes) };
+  s.idx = 0;
+}
+
+function endEvent() {
+  if (!s.armed) {
+    s.armed = setTimeout(() => { s.armed = null; render(); }, 3000);
+    return;
+  }
+  disarm();
+  s.event = null;
+  s.idx = 0;
+  s.note = 'Event ended.';
+}
+
+function back() {
+  if (s.armed) { disarm(); return; }
+  s.joined = false;
+  s.event = null;
+  s.idx = 0;
+}
+
+function main() {
+  if (!inStep()) run(s.tab === 'join' ? 'join' : 'create');
+}
+
+document.addEventListener('keydown', e => {
+  const row = current();
+  const k = e.key;
+  if (k === 'F10') { e.preventDefault(); main(); }
+  else if (k === 'Escape') { if (inStep()) { e.preventDefault(); s.err = s.note = ''; back(); render(); focusRow(); } }
+  else if (k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)) { e.preventDefault(); move(1); }
+  else if (k === 'ArrowUp' || (k === 'Tab' && e.shiftKey)) { e.preventDefault(); move(-1); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    const i = row.input;
+    const atEdge = !i || (i.selectionStart === i.selectionEnd &&
+      (k === 'ArrowLeft' ? i.selectionStart === 0 : i.selectionEnd === i.value.length));
+    if (atEdge) { e.preventDefault(); switchTab(k === 'ArrowLeft' ? 'join' : 'host'); }
+  }
+  else if (k === 'Enter') {
+    e.preventDefault();
+    if (row.type === 'option') cycle(1);
+    else if (row.type === 'text') move(1);
+    else run(row.id);
+  }
+  else if (row.type === 'option' && (k === '+' || k === '=')) { e.preventDefault(); cycle(1); }
+  else if (row.type === 'option' && (k === '-' || k === '_')) { e.preventDefault(); cycle(-1); }
+});
+
+rowsEl.addEventListener('click', e => {
+  const el = e.target.closest('.row');
+  if (!el) return;
+  s.idx = visible().indexOf(el.dataset.id);
+  const row = current();
+  if (row.type === 'option') cycle(1);
+  else if (row.type === 'action') run(row.id);
+  else { render(); focusRow(); }
+});
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+render();
+focusRow();
+</script>
+</body>
+</html>

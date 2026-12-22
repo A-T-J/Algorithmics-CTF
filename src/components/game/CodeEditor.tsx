@@ -3,7 +3,7 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
@@ -35,14 +35,18 @@ const highlight = HighlightStyle.define([
  * loaded on mount and every change is saved right away (the runner reads it from there).
  * Remount it (with a new `key`) to switch files or reset.
  */
-export default function CodeEditor({ file, starter, onRun }: {
+export default function CodeEditor({ file, starter, onRun, extensions }: {
   file: string;
   starter: string;
   onRun: () => void;
+  /** extra CodeMirror extensions (e.g. completion); read when the editor mounts */
+  extensions?: Extension[];
 }) {
   const host = useRef<HTMLDivElement>(null);
   const onRunRef = useRef(onRun);
   useEffect(() => { onRunRef.current = onRun; });
+  const extra = useRef(extensions);
+  useEffect(() => { extra.current = extensions; });
 
   useEffect(() => {
     const doc = loadCode(file) ?? starter;
@@ -53,7 +57,7 @@ export default function CodeEditor({ file, starter, onRun }: {
         extensions: [
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(),
           indentUnit.of("    "), indentOnInput(), bracketMatching(),
-          python(), syntaxHighlighting(highlight), theme,
+          python(), syntaxHighlighting(highlight), theme, ...(extra.current ?? []),
           keymap.of([
             { key: "Mod-Enter", run: () => { onRunRef.current(); return true; } },
             indentWithTab, ...defaultKeymap, ...historyKeymap,

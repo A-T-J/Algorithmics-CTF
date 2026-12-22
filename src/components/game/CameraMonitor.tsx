@@ -14,15 +14,16 @@ const CORNERS = [
  * The security cameras: four rooms on one CRT, the live one labelled in inverse video.
  * three.js loads after the page shows, so the rest of the screen is usable right away.
  */
-export default function CameraMonitor({ room, cracked }: { room: number; cracked: readonly boolean[] }) {
+export default function CameraMonitor({ room, cracked, active = true }: { room: number; cracked: readonly boolean[]; active?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const monitor = useRef<MonitorHandle | null>(null);
-  const latest = useRef({ room, cracked });
+  const latest = useRef({ room, cracked, active });
 
   useEffect(() => {
-    latest.current = { room, cracked };
+    latest.current = { room, cracked, active };
     monitor.current?.show(room, cracked);
-  }, [room, cracked]);
+    monitor.current?.setActive(active);
+  }, [room, cracked, active]);
 
   useEffect(() => {
     const el = host.current;
@@ -32,6 +33,7 @@ export default function CameraMonitor({ room, cracked }: { room: number; cracked
       if (cancelled) return;
       monitor.current = createMonitor(el, { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches });
       monitor.current.show(latest.current.room, latest.current.cracked);
+      monitor.current.setActive(latest.current.active);
     });
     return () => {
       cancelled = true;

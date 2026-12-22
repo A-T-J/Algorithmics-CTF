@@ -12,6 +12,12 @@ def total(invoices):
 print(total(load("march.csv")))
 `;
 
+/** The neutral tube in interact mode: no login, just an invitation. */
+const IDLE = ["ALGO HEIST", "", "ARTIFICIALSLOP OS 3.1", "", "$ PRESS E"];
+/** Typed out while you sit down, inside the band the CTF's page will cover when it takes over the glass. */
+const BOOT = ["ALGO HEIST", "", "> connecting to the vault...", "> cameras online", "", "$ python heist.py"];
+const BOOT_TOP = 104;
+
 const terminal = (name: string) => [
   "ARTIFICIALSLOP OS 3.1",
   "",
@@ -28,8 +34,9 @@ const terminal = (name: string) => [
 /**
  * His screen. `monitor` is the 640x480 picture on the 3D CRT. `desk` is the same terminal at full
  * window size, drawn in the red channel as brightness for the tube shader.
+ * `idle` swaps the typing code for a neutral terminal (the walk-to-PC flow).
  */
-export function createScreens(font: string) {
+export function createScreens(font: string, idle = false) {
   const monitorCanvas = document.createElement("canvas");
   monitorCanvas.width = 640;
   monitorCanvas.height = 480;
@@ -48,14 +55,17 @@ export function createScreens(font: string) {
     g.fillStyle = "#03100a"; g.fillRect(0, 0, w, h);
     g.font = `30px ${font}`; g.textBaseline = "top";
     g.shadowColor = "rgba(109,255,142,.6)"; g.shadowBlur = 6;
-    if (lines) {
-      let left = shown;
-      lines.forEach((l, i) => {
+    const rows = lines ?? (idle ? IDLE : null);
+    if (rows) {
+      let left = lines ? shown : Number.POSITIVE_INFINITY;
+      const x0 = lines === BOOT ? 60 : 44, y0 = lines === BOOT ? BOOT_TOP : 40;
+      rows.forEach((l, i) => {
         const part = l.slice(0, Math.max(0, left)); left -= l.length + 1;
         g.fillStyle = i === 0 ? "#d4ffdd" : "#6dff8e";
-        g.fillText(part, 44, 40 + i * 34);
+        g.fillText(part, x0, y0 + i * 34);
       });
-      if (left >= 0 && blink) { g.fillStyle = "#d4ffdd"; g.fillRect(44 + g.measureText("$ ").width, 40 + 9 * 34 + 2, 13, 26); }
+      const last = rows.length - 1;
+      if (left >= 0 && blink) { g.fillStyle = "#d4ffdd"; g.fillRect(x0 + g.measureText(rows[last]).width, y0 + last * 34 + 2, 13, 26); }
     } else {
       const code = CODE.slice(0, codeN).split("\n");
       code.forEach((l, i) => {
@@ -111,6 +121,10 @@ export function createScreens(font: string) {
     /** switch from his code to the login typing itself out */
     signIn(name: string) { lines = terminal(name); shown = 0; drawMonitor(); drawDesk(); },
     signOut() { lines = null; drawMonitor(); drawDesk(); },
+    /** interact: the boot lines start typing (pass the time to update as `typedSince`) */
+    boot() { lines = BOOT; shown = 0; drawMonitor(); },
+    /** interact: back to the idle invitation */
+    idle() { lines = null; drawMonitor(); },
 
     update(now: number, typedSince: number | null) {
       if (now - blinkAt > 0.53) { blink = !blink; blinkAt = now; drawMonitor(); if (lines) drawDesk(); }
@@ -119,6 +133,7 @@ export function createScreens(font: string) {
         if (n !== shown) { shown = n; drawMonitor(); drawDesk(); }
         return;
       }
+      if (idle) return;                              // interact mode never types his code
       if (now < codeNext) return;
       codeN++;
       if (codeN > CODE.length) { codeN = 0; codeNext = now + 2.5; drawMonitor(); return; }

@@ -22,6 +22,8 @@ export const SCREEN = MONITOR.clone().add(SCREEN_LOCAL);
 const KEYBOARD = V(-(HOME_KEYS.left.x + HOME_KEYS.right.x) / 2, 0.74, -0.15);
 const MOUSE_PAD = V(0.44, 0.74, -0.16);
 const CHAIR_Z = 0.4;
+/** how your chair was left: turned a touch off square (it swivels from here) */
+export const CHAIR_RY = 0.04;
 
 /** Cubicle columns in pairs that share a side panel (1.66 m apart), the main aisle between the pairs. */
 const COLUMNS = [-4.86, -3.2, 0, 1.66];
@@ -105,7 +107,14 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   scene.add(sticky);
   b.at(KEYBOARD.x, KEYBOARD.y, KEYBOARD.z, 0, () => keyboard(b, M, { detail: "hero" }));
   b.at(MOUSE_PAD.x, MOUSE_PAD.y, MOUSE_PAD.z, 0, () => mouse(b, M, K.input, { detail: "hero", ry: -0.12 }));
-  officeChair(b, M, 0, CHAIR_Z, 0.04, { detail: "hero", seed: 1 });
+  // your chair swivels when you sit down and stand up: the base stays with the room, the rest is a group turning on the column
+  const chair = new THREE.Group();
+  chair.position.set(0, 0, CHAIR_Z);
+  chair.rotation.y = CHAIR_RY;
+  const top = new Builder();
+  officeChair(b, M, 0, CHAIR_Z, CHAIR_RY, { detail: "hero", seed: 1, top });
+  top.bake(chair);
+  scene.add(chair);
   const { mug } = heroDesk(b, M, K.clutter, scene);
 
   // pinned to the fabric (its face is 7.5 mm inside the panel centre line), between the desk and the top rail
@@ -116,11 +125,12 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
 
   b.bake(scene);
 
-  /** where he sits: hips ~9 cm over the cushion, fingers on the home row, eyes on the screen */
+  /** where he sits: hips ~9 cm over the cushion, fingers on the home row, eyes on the screen; the chair turns on `pivot` */
   const seat = {
     hip: V(0, CHAIR_SEAT_Y + 0.09, CHAIR_Z + 0.03),
     keys: { left: KEYBOARD.clone().add(HOME_KEYS.left), right: KEYBOARD.clone().add(HOME_KEYS.right) },
     screen: SCREEN,
+    pivot: V(0, 0, CHAIR_Z),
   };
-  return { layout: b.layout, mug, seat };
+  return { layout: b.layout, mug, seat, chair };
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { blendPose, HANDOVER, takePose, type BonePose } from "./bones";
 import type { FloorGrid } from "./collision";
 import type { Controls } from "./controls";
 
@@ -48,6 +49,10 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   let model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, disposed = false;
   const actions = {} as Record<Clip, THREE.AnimationAction>;
   const weight: Record<Clip, number> = { idle: 1, walk: 0, run: 0 };
+  // walking himself somewhere (to the chair, a step away from it): no collision, the path is chosen for him
+  let script: { pts: THREE.Vector3[]; i: number; face: number; done: boolean } | null = null;
+  // a pose handed over from the sitter, blended out
+  let from: BonePose | null = null, fromT = 0;
 
   new GLTFLoader().load(MODEL, gltf => {
     if (disposed) return;
@@ -80,6 +85,42 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
 
+    /** hide him while the seated pose takes over (interact mode) */
+    setVisible(v: boolean) { root.visible = v; blob.visible = v; },
+
+    /**
+     * Stand him at (x, z) facing `face` radians (on the nearest free spot unless `exact`), the boom
+     * reset: behind him, or swung round to `yaw`.
+     */
+    place(x: number, z: number, face: number, o: { yaw?: number; exact?: boolean } = {}) {
+      const spot = o.exact ? { x, z } : grid.nearestFree(x, z, RADIUS);
+      root.position.set(spot.x, 0, spot.z);
+      heading = face;
+      root.rotation.y = face;
+      yaw = o.yaw ?? face + Math.PI; pitch = 0.28; boom = 2.4; shown = boom;
+      speed = 0; shownSpeed = 0;
+      dir.set(Math.sin(face), 0, Math.cos(face));
+      script = null;
+      blob.position.set(spot.x, 0.002, spot.z);
+    },
+
+    /** walk him through `pts` (no collision: the caller picks a clear path), then turn him to `face` */
+    walkTo(pts: THREE.Vector3[], face: number) { script = { pts, i: 0, face, done: false }; },
+    /** he got where walkTo sent him and has turned round */
+    get arrived() { return !!script?.done; },
+
+    /** his pose right now, for the sitter to take over from */
+    takePose: () => (model ? takePose(model) : new Map() as BonePose),
+    /** start from the sitter's pose and blend into his own animation */
+    blendFrom(pose: BonePose) { from = pose; fromT = 0; },
+
+    /** where the boom camera rests: the shot to fly back to when standing up */
+    shot() {
+      pivot.set(root.position.x, PIVOT, root.position.z);
+      arm.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      return { pos: pivot.clone().addScaledVector(arm, boom), look: pivot.clone() };
+    },
+
     /** `driving` is false while someone else has the camera: he just slows to a stop and idles */
     update(dt: number, driving: boolean) {
       want.set(0, 0, 0);
@@ -95,19 +136,40 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
         want.set(-Math.sin(yaw) * f + Math.cos(yaw) * s, 0, -Math.cos(yaw) * f - Math.sin(yaw) * s);
         run = held("ShiftLeft", "ShiftRight");
       }
+      const p = root.position, ox = p.x, oz = p.z;
+      let left = 0;                                  // scripted: how far to the next point
+      if (!driving && script && !script.done) {
+        let to = script.pts[script.i];
+        left = Math.hypot(to.x - p.x, to.z - p.z);
+        if (left < 0.05 && script.i < script.pts.length - 1) { to = script.pts[++script.i]; left = Math.hypot(to.x - p.x, to.z - p.z); }
+        const last = script.i === script.pts.length - 1;
+        if (left > 0.005) want.set(to.x - p.x, 0, to.z - p.z);
+        else if (last) {                             // there: turn round on the spot
+          const turn = wrap(script.face - heading);
+          heading += turn * blend(9, dt);
+          if (Math.abs(turn) < 0.04) { heading = script.face; script.done = true; }
+        }
+      }
       const moving = want.lengthSq() > 0;
       if (moving) dir.copy(want).normalize();
-      speed += ((moving ? (run ? RUN : WALK) : 0) - speed) * blend(10, dt);
+      // scripted, he slows into the last point instead of stopping dead on it
+      const cruise = run ? RUN : script && !driving && script.i === script.pts.length - 1 ? Math.min(WALK, 0.35 + left * 3) : WALK;
+      speed += ((moving ? cruise : 0) - speed) * blend(10, dt);
 
-      // move, then get pushed out of whatever is in the way (sliding along it); stay put if that fails
-      // in steps shorter than his radius, so a slow frame can't carry him through a panel
-      const p = root.position, ox = p.x, oz = p.z;
-      const steps = Math.ceil((speed * dt) / 0.08);
-      for (let i = 0; i < steps; i++) {
-        const sx = p.x, sz = p.z;
-        p.x += (dir.x * speed * dt) / steps;
-        p.z += (dir.z * speed * dt) / steps;
-        if (!grid.resolve(p, RADIUS)) { p.x = sx; p.z = sz; break; }
+      if (!driving && script) {
+        const step = Math.min(speed * dt, left);
+        p.x += dir.x * step;
+        p.z += dir.z * step;
+      } else {
+        // move, then get pushed out of whatever is in the way (sliding along it); stay put if that fails
+        // in steps shorter than his radius, so a slow frame can't carry him through a panel
+        const steps = Math.ceil((speed * dt) / 0.08);
+        for (let i = 0; i < steps; i++) {
+          const sx = p.x, sz = p.z;
+          p.x += (dir.x * speed * dt) / steps;
+          p.z += (dir.z * speed * dt) / steps;
+          if (!grid.resolve(p, RADIUS)) { p.x = sx; p.z = sz; break; }
+        }
       }
       const actual = dt > 0 ? Math.hypot(p.x - ox, p.z - oz) / dt : 0;     // walking into a wall is standing still
       shownSpeed += (actual - shownSpeed) * blend(12, dt);
@@ -126,6 +188,12 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
         actions.walk.timeScale = Math.max(0.5, shownSpeed / CLIP.walk);
         actions.run.timeScale = Math.max(0.6, shownSpeed / CLIP.run);
         mixer.update(dt);
+        if (from && model) {
+          fromT += dt;
+          const k = Math.min(1, fromT / HANDOVER);
+          blendPose(model, from, k * k * (3 - 2 * k));
+          if (k >= 1) from = null;
+        }
       }
 
       if (!driving) return;
