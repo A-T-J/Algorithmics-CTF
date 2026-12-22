@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/crew/avatar";
+import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/crew/avatar";
 import { avatarUrl } from "@/lib/crew/roster";
 import type { FloorGrid } from "./collision";
 import type { Controls } from "./controls";
@@ -23,8 +22,9 @@ const LOOK = 0.0022;                          // radians per pixel of mouse
 /** Who walks: a crew member's avatar, or X Bot. */
 export interface Crew { id: string; female: boolean }
 
-type Loco = "idle" | "walk" | "run";
-export type Act = "sit" | "stand";
+const LOCOS = ["idle", "walk", "run"] as const, ACTS = ["sit", "stand"] as const;
+type Loco = (typeof LOCOS)[number];
+export type Act = (typeof ACTS)[number];
 interface Gait { walk: number; run: number; clip: { walk: number; run: number } }
 // m/s on foot, and the ground speed each clip was animated at. The crew have no run: they hurry, the walk sped up.
 const GAIT: Record<"xbot" | "crew", Gait> = {
@@ -83,16 +83,15 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
     });
-    model.visible = root.visible;
     root.add(model);
     mixer = new THREE.AnimationMixer(model);
-    for (const name of ["idle", "walk", "run"] as Loco[]) {
+    for (const name of LOCOS) {
       const clip = clips[name];                      // no run clip: he hurries on the walk, sped up
       if (!clip) continue;
       loco[name] = mixer.clipAction(clip, model).play();
       loco[name].setEffectiveWeight(weight[name]);
     }
-    for (const name of ["sit", "stand"] as Act[]) {
+    for (const name of ACTS) {
       const c = chair?.[name];
       if (!c) continue;
       const action = mixer.clipAction(c.clip, model);
@@ -113,11 +112,11 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
             { sit: sit && inPlace(sit), stand: stand && inPlace(stand) });
     }).catch(err => console.warn("avatar failed to load", err));
   } else {
-    new GLTFLoader().load(XBOT, gltf => {
+    loadGltf(XBOT).then(gltf => {
       if (disposed) return;
       const by = (n: string) => gltf.animations.find(a => a.name === n)!;
       setup(gltf.scene, { idle: by("idle"), walk: by("walk"), run: by("run") });
-    });
+    }).catch(err => console.warn("X Bot failed to load", err));
   }
 
   // walking
@@ -133,13 +132,13 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     // idle / walk / run by how fast he is really going, each clip played at the matching pace
     const target: Loco = shownSpeed < 0.15 ? "idle" : loco.run && shownSpeed > (gait.walk + gait.run) / 2 ? "run" : "walk";
     actWeight += ((act ? 1 : 0) - actWeight) * blend(10, dt);
-    for (const name of ["idle", "walk", "run"] as Loco[]) {
+    for (const name of LOCOS) {
       weight[name] += ((name === target ? 1 : 0) - weight[name]) * blend(8, dt);
       loco[name]?.setEffectiveWeight(weight[name] * (1 - actWeight));
     }
     if (loco.walk) loco.walk.timeScale = Math.max(0.5, shownSpeed / gait.clip.walk);
     if (loco.run) loco.run.timeScale = Math.max(0.6, shownSpeed / gait.clip.run);
-    for (const name of ["sit", "stand"] as Act[]) acts[name]?.action.setEffectiveWeight(name === act ? actWeight : 0);
+    for (const name of ACTS) acts[name]?.action.setEffectiveWeight(name === act ? actWeight : 0);
     mixer.update(dt);
   }
 
@@ -147,8 +146,6 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     get position() { return root.position; },
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
-
-    setVisible(v: boolean) { root.visible = v; blob.visible = v; },
 
     /**
      * Stand him at (x, z) facing `face` radians (on the nearest free spot unless `exact`), walking
@@ -217,6 +214,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
 
     /** `driving` is false while someone else has the camera: he slows to a stop, or walks where he's sent */
     update(dt: number, driving: boolean) {
+      if (!driving && model) model.visible = true;   // the boom isn't the camera now, so it can't be inside his head
       if (held) {
         blob.position.set(root.position.x, 0.002, root.position.z);
         animate(dt);
@@ -292,15 +290,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     dispose() {
       disposed = true;
       mixer?.stopAllAction();
-      root.traverse(o => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.geometry.dispose();
-        for (const m of [mesh.material].flat()) {
-          for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).dispose();
-          m.dispose();
-        }
-      });
+      disposeAvatar(root);                           // skeletons too: their bone textures live on the GPU
       scene.remove(root, blob);
       blob.geometry.dispose();
       (blob.material as THREE.Material).dispose();

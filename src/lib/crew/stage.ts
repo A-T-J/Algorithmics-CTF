@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "./avatar";
 import { avatarUrl, ROSTER } from "./roster";
 
@@ -55,7 +56,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
       uPal: { value: [hex(0x0e3019), hex(0x1d6a34), hex(0x3cc05e), hex(0x6dff8e), hex(0xd4ffdd)] },
       uGain: { value: 1.35 },
     },
-    vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: /* glsl */`
       precision highp float;
       uniform sampler2D tMap; uniform vec2 uRes; uniform vec3 uBg; uniform vec3 uPal[5]; uniform float uGain;
@@ -80,9 +81,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false;
-  const quadScene = new THREE.Scene(); quadScene.add(quad);
-  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = fullscreen(post);
 
   function resize() {
     const w = Math.max(16, feed.clientWidth), h = Math.max(16, feed.clientHeight);
@@ -114,19 +113,19 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     if (have) return Promise.resolve(have);
     const going = inflight.get(id);
     if (going) return going;
+    // the pack downloads alongside the model; without it they just stand still
+    const pack = loadClips(p.female).catch(err => { console.warn("clips failed", err); return [] as THREE.AnimationClip[]; });
     const pr = loadGltf(avatarUrl(id), x => {
       if (id === wanted && x.total) onOsd(`reading ${p.handle} ${Math.round(100 * x.loaded / x.total)}%`);
     }).then(async g => {
       const root = g.scene;
       tidyAvatar(root);
       const en: Entry = { id, root, mixer: new THREE.AnimationMixer(root), idle: null, wave: null };
-      try {
-        const clips = await loadClips(p.female);
-        const by = (n: string) => clips.find(c => c.name === n);
-        const idle = by("idle"), wave = by("wave");
-        if (idle) en.idle = en.mixer.clipAction(inPlace(idle).clip);
-        if (wave) { en.wave = en.mixer.clipAction(inPlace(wave).clip); en.wave.setLoop(THREE.LoopOnce, 1); en.wave.clampWhenFinished = true; }
-      } catch (err) { console.warn("clips failed", err); }
+      const clips = await pack;
+      const by = (n: string) => clips.find(c => c.name === n);
+      const idle = by("idle"), wave = by("wave");
+      if (idle) en.idle = en.mixer.clipAction(inPlace(idle).clip);
+      if (wave) { en.wave = en.mixer.clipAction(inPlace(wave).clip); en.wave.setLoop(THREE.LoopOnce, 1); en.wave.clampWhenFinished = true; }
       if (disposed) { disposeEntry(en); throw new Error("disposed"); }
       cache.set(id, en);
       return en;
@@ -219,7 +218,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     }
     pivot.visible = !!current;
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
-    renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+    renderer.setRenderTarget(null); renderer.render(quad.scene, quad.camera);
   });
 
   return {
@@ -237,7 +236,8 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
       detach();
       for (const en of cache.values()) disposeEntry(en);
       cache.clear();
-      for (const m of [ring, ring2, quad]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      for (const m of [ring, ring2]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      quad.dispose(); post.dispose();
       rt.dispose();
       renderer.dispose();
       renderer.domElement.remove();

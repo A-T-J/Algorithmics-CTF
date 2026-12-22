@@ -60,7 +60,6 @@ export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamer
     walkAgain: player.walkAgain,
     hold: player.hold,
     shot() { return player.shot(); },
-    setPlayerVisible(v: boolean) { player.setVisible(v); },
     /** fly camera: jump to `pos` looking at `at` */
     flyTo(pos: THREE.Vector3, at: THREE.Vector3) { fly.place(pos, at); mode = "fly"; },
     state, grid,

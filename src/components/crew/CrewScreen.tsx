@@ -68,7 +68,6 @@ export default function CrewScreen() {
     const p = current;
     if (!p || log) return;
     const run = ++loginRun.current;
-    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id });
     stage.current?.wave();
     const lines: [ReactNode, number][] = [
       [<span key="su"><span className={s.prompt}>$</span> su {p.handle}</span>, 350],
@@ -89,8 +88,12 @@ export default function CrewScreen() {
     if (run !== loginRun.current) return;
     setWho(p.handle);
     await sleep(900);                              // a beat to read it, then into the office
-    if (run === loginRun.current) router.push("/play");
+    if (run !== loginRun.current) return;
+    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id });
+    router.push("/play");
   }
+  // leaving the page (Back) cancels a login in progress, so it can't pull you into the office
+  useEffect(() => () => { loginRun.current++; }, []);
 
   function logout() {
     loginRun.current++;
@@ -99,8 +102,8 @@ export default function CrewScreen() {
   }
 
   // the latest state for the key handler, which is added once
-  const keys = useRef({ view, sel, mode, query, move, confirm });
-  useEffect(() => { keys.current = { view, sel, mode, query, move, confirm }; });
+  const keys = useRef({ view, sel, mode, query, move });
+  useEffect(() => { keys.current = { view, sel, mode, query, move }; });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -162,7 +165,7 @@ export default function CrewScreen() {
                   {!query && <span className={s.dim}> # type to filter</span>}
                 </div>
                 <div className={`${s.row} ${s.head}`}><span>#</span><span>gender</span><span>name</span><span>last role</span><span>fired for</span></div>
-                <div className={s.rows} ref={rows}>
+                <div className={s.rows} ref={rows} role="listbox" aria-label="Crew">
                   {view.length ? view.map((p, i) => (
                     <div key={p.id} className={`${s.row} ${i === sel ? s.sel : ""}`} aria-selected={i === sel} role="option"
                          onClick={() => (i === sel ? void confirm() : setPicked(p.id))}>

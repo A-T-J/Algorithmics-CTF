@@ -27,8 +27,6 @@ const REACH = 0.9;                 // E works this close to the seat
 const SWIVEL = 2.0;                // how far the chair swings round to meet you, radians
 const SEAT_Z = 0.04;               // seated, your hips are this far behind the column
 const DROP = 0.02;                 // the clips sit on a slightly higher seat than this chair's
-// over your shoulder, on the side the camera watched from, looking at the screen: the shot before the push-in
-const shoulder = (side: number) => V(side * 0.45, 1.42, 1.05);
 const PLANE = 0.006;               // the page lies this far out from the screen mesh (the glass bulges 1 cm)
 const FILL = 1;                    // and covers this much of the picture (the page's own black border keeps it off the glass's edge)
 // sitting, in seconds after you reach the chair (the clip's own length, sped up, sets the rest). Once you're
@@ -45,8 +43,15 @@ const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 
 /** the camera's moves: gentle start and stop, no lurch in the middle */
 const smooth = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * k);
 
-/** where the camera watches you sit from: back in the aisle, on your side of the chair */
-const watch = (side: number) => ({ pos: V(side * 0.45, 1.65, 2.25), look: V(side * 0.2, 0.8, 0.45) });
+// the camera's shots, made once for each side of the chair you sit from (−1 left, 1 right): back in the
+// aisle watching you sit, and over your shoulder looking at the screen (the shot before the push-in)
+const SHOTS: Record<number, { watch: { pos: THREE.Vector3; look: THREE.Vector3 }; shoulder: THREE.Vector3 }> =
+  Object.fromEntries([-1, 1].map(side => [side, {
+    watch: { pos: V(side * 0.45, 1.65, 2.25), look: V(side * 0.2, 0.8, 0.45) },
+    shoulder: V(side * 0.45, 1.42, 1.05),
+  }]));
+const watch = (side: number) => SHOTS[side].watch;
+const shoulder = (side: number) => SHOTS[side].shoulder;
 
 /** distance from c to the segment a-b, on the floor */
 function past(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) {
@@ -77,26 +82,33 @@ export function createSitting(o: {
 }) {
   const { camera, explore, chair, seat, screens } = o;
   const rate = o.reduce ? 3 : 1;                  // reduced motion: the same moves, quicker
-  let state: SeatState = "walking", near = false, shown = false;
+  let state: SeatState = "walking", near = false, shown = false, chairMoved = false;
   let act: (Visit & { kind: "sit" | "stand"; t0: number; at: number; dur: number; glide: boolean; done: boolean }) | null = null;
   let last: Visit | null = null;
   let bootAt: number | null = null, turn = 0;
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   const fromPos = new THREE.Vector3(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion(), _m = new THREE.Matrix4(), UP = V(0, 1, 0);
-  const _d = new THREE.Vector3(), _l = new THREE.Vector3();
+  const _d = new THREE.Vector3(), _l = new THREE.Vector3(), _w = new THREE.Vector3();
   const page = { w: 0.2, h: 0.15, center: SCREEN.clone().add(V(0, 0, PLANE)), fin: new THREE.Vector3() };
   const M = new THREE.Matrix4(), S = new THREE.Matrix4();
 
   const setState = (s: SeatState) => { state = s; o.onSeat?.(s); };
   const setNear = (v: boolean) => { if (v !== near) { near = v; o.onPrompt?.(v); } };
 
+  /** chair-frame `local` to the world floor, the chair turned by `angle` round its column */
+  function chairToWorld(out: THREE.Vector3, local: THREE.Vector3, angle: number) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return out.set(seat.pivot.x + local.x * c + local.z * s, 0, seat.pivot.z - local.x * s + local.z * c);
+  }
+  /** a move in your own frame (+z forward) as one in the chair's, which you face away from (its −z) */
+  const toChair = (v: THREE.Vector3) => v.set(-v.x, 0, -v.z);
   /** put you at chair-frame `local`, a little lowered by `drop`, the chair turned by `turn` */
   function holdAt(local: THREE.Vector3, drop: number) {
-    const c = Math.cos(turn), s = Math.sin(turn);
-    explore.hold(seat.pivot.x + local.x * c + local.z * s, -drop, seat.pivot.z - local.x * s + local.z * c, Math.PI + turn);
+    chairToWorld(_w, local, turn);
+    explore.hold(_w.x, -drop, _w.z, Math.PI + turn);
   }
-  /** your hips' travel in the clip so far, as a move in the chair's frame (you face its −z) */
-  const travelled = (out: THREE.Vector3) => { explore.drift(out); return out.set(-out.x, 0, -out.z); };
+  /** your hips' travel in the clip so far, in the chair's frame */
+  const travelled = (out: THREE.Vector3) => toChair(explore.drift(out));
 
   /* ---------- the page on the glass ---------- */
   const el = o.overlay;
@@ -172,9 +184,8 @@ export function createSitting(o: {
     const p = explore.state.position, side = p.x < seat.pivot.x ? -1 : 1;
     const swing = -side * SWIVEL;
     // sit_down_chair backs you onto the seat: you start that far in front of where your hips end up
-    const seatAt = V(0, 0, SEAT_Z), from = seatAt.clone().sub(explore.reach("sit", _d).set(-_d.x, 0, -_d.z));
-    const c = Math.cos(swing), s = Math.sin(swing);
-    const spot = V(seat.pivot.x + from.x * c + from.z * s, 0, seat.pivot.z - from.x * s + from.z * c);
+    const seatAt = V(0, 0, SEAT_Z), from = seatAt.clone().sub(toChair(explore.reach("sit", _d)));
+    const spot = chairToWorld(V(0, 0, 0), from, swing);
     const pts = [spot];
     if (past(p, spot, seat.pivot) < spot.distanceTo(seat.pivot) - 0.1) pts.unshift(V(seat.pivot.x + side * 0.55, 0, seat.pivot.z + 0.5));   // round the chair, not through it
     explore.release();
@@ -206,7 +217,8 @@ export function createSitting(o: {
       // walking over while the chair swings round; you sit once you've turned your back to it
       turn = swungIn;
       follow(watch(a.side), dt);
-      if ((explore.arrived && t >= 0.75) || t > 3.5) {
+      // (the safety net is in real seconds: the walk isn't sped up for reduced motion)
+      if ((explore.arrived && t >= 0.75) || now - a.t0 > 3.5) {
         a.at = now;
         a.dur = explore.perform("sit", SIT_RATE * rate);
       }
@@ -289,8 +301,8 @@ export function createSitting(o: {
     get bootAt() { return bootAt; },
     /** the page is the whole window: nothing in the office needs drawing */
     get landed() { return state === "seated"; },
-    /** something is moving that casts shadows (the chair) */
-    get moving() { return state === "sitting" || state === "standing"; },
+    /** the chair (it casts shadows) turned this frame */
+    get moving() { return chairMoved; },
 
     update(dt: number, now: number) {
       if (state === "walking") {
@@ -300,7 +312,9 @@ export function createSitting(o: {
         if (act.kind === "sit") updateSit(act, dt, now);
         else updateStand(act, dt, now);
       }
-      chair.rotation.y = CHAIR_RY + turn;
+      const ry = CHAIR_RY + turn;
+      chairMoved = chair.rotation.y !== ry;
+      chair.rotation.y = ry;
     },
   };
 }
