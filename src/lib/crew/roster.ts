@@ -4,6 +4,8 @@
  * body (male, female) built for the same skeleton. From dev/character-select/03-terminal.html.
  */
 
+import { asset } from "@/lib/assets";
+
 export interface CrewMember {
   /** model file name, without .mid.glb */
   id: string;
@@ -95,5 +97,5 @@ export const crewMember = (id: string | null | undefined) => ROSTER.find(r => r.
 
 const DIR = "/assets/models/rocketbox";
 /** The avatar's model, and the animation pack for its body. */
-export const avatarUrl = (id: string) => `${DIR}/${id}.mid.glb`;
-export const clipsUrl = (female: boolean) => `${DIR}/animations/rocketbox-anims-${female ? "female" : "male"}.glb`;
+export const avatarUrl = (id: string) => asset(`${DIR}/${id}.mid.glb`);
+export const clipsUrl = (female: boolean) => asset(`${DIR}/animations/rocketbox-anims-${female ? "female" : "male"}.glb`);

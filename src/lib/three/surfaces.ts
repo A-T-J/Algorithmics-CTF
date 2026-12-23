@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { asset } from "@/lib/assets";
 
 /** Baked by scripts/bake-textures.mjs into public/assets/textures. */
 export type SurfaceName = "carpet" | "fabric" | "ceiling" | "wall" | "tiles" | "brushed";
@@ -18,7 +19,7 @@ export function createSurfaces(renderer: THREE.WebGLRenderer, manager: THREE.Loa
     const key = `${file}@${rx.toFixed(3)}x${ry.toFixed(3)}`;
     let t = cache.get(key);
     if (!t) {
-      t = loader.load(`/assets/textures/${file}`);
+      t = loader.load(asset(`/assets/textures/${file}`));
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(rx, ry);
       t.anisotropy = anisotropy;

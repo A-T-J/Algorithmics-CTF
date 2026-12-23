@@ -6,13 +6,15 @@ import type { Bounds } from "@/lib/three/builder";
  * A cell is solid if any surface passes through it between the ankles and the chest. Each cell also
  * keeps the height of the highest thing in it under the ceiling, so the camera knows where it would
  * end up inside something.
+ *
+ * Made in slices (a generator for drain(), lib/slice.ts): sampling the whole office takes ~0.5 s.
  */
 
 const CELL = 0.05;
 const FEET = 0.06, CHEST = 1.4;       // what you bump into: not cables on the carpet, not the banner overhead
 const CEILING = 2.35;                 // the suspended ceiling, its lights and grilles are above this
 
-export function createFloorGrid(meshes: THREE.Mesh[], bounds: Bounds, ceiling: number) {
+export function* createFloorGrid(meshes: THREE.Mesh[], bounds: Bounds, ceiling: number) {
   const { x0, z0 } = bounds;
   const nx = Math.ceil((bounds.x1 - x0) / CELL), nz = Math.ceil((bounds.z1 - z0) / CELL);
   const solid = new Uint8Array(nx * nz), top = new Float32Array(nx * nz);
@@ -32,6 +34,7 @@ export function createFloorGrid(meshes: THREE.Mesh[], bounds: Bounds, ceiling: n
     mesh.updateWorldMatrix(true, false);
     const count = index ? index.count : pos.count;
     for (let t = 0; t + 2 < count; t += 3) {
+      if (t % 96 === 0) yield;                    // a place to pause: drain() decides when
       a.fromBufferAttribute(pos, index ? index.getX(t) : t).applyMatrix4(mesh.matrixWorld);
       b.fromBufferAttribute(pos, index ? index.getX(t + 1) : t + 1).applyMatrix4(mesh.matrixWorld);
       c.fromBufferAttribute(pos, index ? index.getX(t + 2) : t + 2).applyMatrix4(mesh.matrixWorld);
@@ -121,4 +124,4 @@ export function createFloorGrid(meshes: THREE.Mesh[], bounds: Bounds, ceiling: n
   };
 }
 
-export type FloorGrid = ReturnType<typeof createFloorGrid>;
+export type FloorGrid = ReturnType<typeof createFloorGrid> extends Generator<unknown, infer G> ? G : never;

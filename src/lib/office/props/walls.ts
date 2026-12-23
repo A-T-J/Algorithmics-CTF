@@ -146,8 +146,9 @@ const card = (w: number, h: number, r: Rect) => onTile(new THREE.PlaneGeometry(w
 
 /* ===================================================================== kit */
 
-export function createWallsKit(fonts: OfficeFonts) {
+export function* createWallsKit(fonts: OfficeFonts) {
   const prints = paint(A, A, g => paintPrints(g, fonts));
+  yield;
   const view = cityTexture();
   const outside = glow(3, view);                  // a bright overcast day: blooms around the frames
   outside.alphaTest = 0.5;                        // nearer layers are cut out; the MSAA target smooths the cut
@@ -168,9 +169,10 @@ export function createWallsKit(fonts: OfficeFonts) {
   };
 }
 
-type Kit = ReturnType<typeof createWallsKit>["materials"];
+type WallsKit = ReturnType<typeof createWallsKit> extends Generator<unknown, infer K> ? K : never;
+type Kit = WallsKit["materials"];
 
-export function dressWalls(b: Builder, M: Materials, kit: ReturnType<typeof createWallsKit>) {
+export function dressWalls(b: Builder, M: Materials, kit: WallsKit) {
   const K = kit.materials;
   skirting(b, M);
   windowWall(b, M, K);
@@ -530,7 +532,7 @@ const DEEP = -14;                                           // "down to the bott
 function cityTexture() {
   const c = document.createElement("canvas");
   c.width = c.height = A;
-  const g = c.getContext("2d")!;
+  const g = c.getContext("2d", { willReadFrequently: true })!;   // read back below: painted on the CPU, no GPU readback
   const z0 = ROOM.z0;
   for (const [L, draw] of [[LAYERS.far, paintFar], [LAYERS.mid, paintMid], [LAYERS.near, paintNear]] as const) {
     g.save();
@@ -545,9 +547,13 @@ function cityTexture() {
   for (let y = 0; y < A; y++) {
     const bg = y < LAYERS.near.y0 - 8 ? behindMid : behindNear;
     for (let x = 0; x < A; x++) {
-      const i = (y * A + x) * 4, o = ((A - 1 - y) * A + x) * 4, a = src[i + 3] / 255;
+      const i = (y * A + x) * 4, o = ((A - 1 - y) * A + x) * 4, alpha = src[i + 3];
+      // most of the picture is solid or empty: the same result as the blend below, without the maths
+      if (alpha === 255) { out[o] = src[i]; out[o + 1] = src[i + 1]; out[o + 2] = src[i + 2]; out[o + 3] = 255; continue; }
+      if (alpha === 0) { out[o] = bg[0]; out[o + 1] = bg[1]; out[o + 2] = bg[2]; out[o + 3] = 0; continue; }
+      const a = alpha / 255;
       for (let k = 0; k < 3; k++) out[o + k] = Math.round(src[i + k] * a + bg[k] * (1 - a));
-      out[o + 3] = src[i + 3];
+      out[o + 3] = alpha;
     }
   }
   const t = new THREE.DataTexture(out, A, A, THREE.RGBAFormat);

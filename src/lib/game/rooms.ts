@@ -296,11 +296,14 @@ function safe(c: Ctx): Spec {
 /* =====================================================================
    Assembly
    ===================================================================== */
-export function buildRooms(S: Surfaces, K: Kit, environment: THREE.Texture) {
+/** Built a room at a time (a generator for drain(), lib/slice.ts). */
+export function* buildRooms(S: Surfaces, K: Kit, environment: THREE.Texture) {
   const { M, textures } = roomMaterials(S);
   const own: { dispose(): void }[] = [];                                           // per-room materials and bakes
 
-  const rooms = [frontDoor, laserHall, elevator, safe].map((spec, index): Room => {
+  const rooms: Room[] = [];
+  for (const [index, spec] of [frontDoor, laserHall, elevator, safe].entries()) {
+    yield;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xdde2e8);
     scene.environment = environment;
@@ -345,7 +348,7 @@ export function buildRooms(S: Surfaces, K: Kit, environment: THREE.Texture) {
     camera.position.set(3.05, 2.5, 3.55);
     camera.lookAt(-0.75, 0.85, -0.6);
 
-    return {
+    rooms.push({
       scene, camera, light,
       enter: V(3.0, 0, 3.6),
       stand: V(s.keypad, 0, R.z0 + 0.55),
@@ -354,8 +357,8 @@ export function buildRooms(S: Surfaces, K: Kit, environment: THREE.Texture) {
         led.color.setScalar(live && Math.sin(t * 6) > 0 ? 3 : 0.35);
         s.tick?.(t);
       },
-    };
-  });
+    });
+  }
 
   return {
     rooms,

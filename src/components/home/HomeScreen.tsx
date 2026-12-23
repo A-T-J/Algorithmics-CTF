@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import KeyBar from "@/components/crt/KeyBar";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
+import { useWarmUp } from "@/components/useWarmUp";
 import { clearPlayer, usePlayer } from "@/lib/storage";
 
 const DOORS = [
@@ -22,6 +23,7 @@ const HALF: CSSProperties = {
 /** The first screen, two big doors: join an event (students) or host one (teachers). Hover or arrows pick, Enter or click opens. */
 export default function HomeScreen() {
   const router = useRouter();
+  useWarmUp();                                     // the rest of the game downloads while they choose
   const player = usePlayer();
   const [selected, setSelected] = useState(0);
   const doors = useRef<(HTMLButtonElement | null)[]>([]);

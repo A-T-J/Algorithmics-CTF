@@ -8,6 +8,7 @@ import KeyBar from "@/components/crt/KeyBar";
 import Dialog from "@/components/crt/Dialog";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
+import { useWarmUp } from "@/components/useWarmUp";
 import { describeEvent, lookupEvent, teamMembers, type EventInfo } from "@/lib/events";
 import { savePlayer, usePlayer } from "@/lib/storage";
 
@@ -22,6 +23,7 @@ const MESSAGE: Record<Step, string> = {
 /** /join: event code, then team (team events only), then name (only if nobody is signed in). */
 export default function JoinScreen() {
   const router = useRouter();
+  useWarmUp();                                     // the office downloads while they type
   const player = usePlayer();
   const [step, setStep] = useState<Step>("code");
   const [values, setValues] = useState<Record<Step, string>>({ code: "", team: "", name: "" });

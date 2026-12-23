@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { asset } from "@/lib/assets";
 import type { Face, RobotCommand } from "@/lib/heist/protocol";
 import type { Room } from "./rooms";
 
 /** AlgoBot is "RobotExpressive" by Tomás Laulhé, CC0, from the three.js examples. */
-const MODEL = "/assets/models/algobot.glb";
+const MODEL = asset("/assets/models/algobot.glb");
 const HEIGHT = 1.45, MODEL_HEIGHT = 4.79;     // metres, model units
 const SPEED = 1.0, TURN = 0.6;                // m/s, seconds per turn
 
@@ -13,6 +14,7 @@ const FLOOR = { x0: -2.6 + 0.3, x1: 3.4 - 0.3, z0: -1 + 0.3, z1: 4 - 0.3 };
 const WALL_Z = -1, KEY_Y = 1.27;              // back wall, middle row of the keypad
 const STEP = 0.5;                             // metres per walk step
 
+const PREPARING = "algobot:shaders";
 const LOOPS = new Set(["Idle", "Walking", "Running", "Dance"]);
 /** Clip lengths at 1x, measured from the GLB (used before it loads, too). */
 const LEN: Record<string, number> = {
@@ -40,7 +42,8 @@ interface Job { cmd: RobotCommand; done: () => void }
  * AlgoBot walks into the room, turns to the security camera and waves, then faces the keypad.
  * After that he plays queued commands (`play`). He is moved from scene to scene, so only one copy exists.
  */
-export function createRobot(manager: THREE.LoadingManager) {
+/** `prepare` compiles his shaders before he is first drawn (monitor.ts); the loading manager waits for it too. */
+export function createRobot(manager: THREE.LoadingManager, prepare?: (model: THREE.Object3D) => Promise<unknown>) {
   const root = new THREE.Group();
   const actions = new Map<string, THREE.AnimationAction>();
   let mixer: THREE.AnimationMixer | null = null;
@@ -98,6 +101,9 @@ export function createRobot(manager: THREE.LoadingManager) {
       if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
       if (m.morphTargetInfluences) faceMeshes.push(m);           // Head_2, Head_3, Head_4
     });
+    // inside the loader's callback, so the manager can't report everything loaded before this is done
+    manager.itemStart(PREPARING);
+    Promise.resolve(prepare?.(model)).catch(() => {}).finally(() => manager.itemEnd(PREPARING));
     root.add(model);
     const upper = model.getObjectByName("UpperArmR"), lower = model.getObjectByName("LowerArmR"), tip = model.getObjectByName("Middle2R");
     if (upper && lower && tip) arm = { upper, lower, tip };

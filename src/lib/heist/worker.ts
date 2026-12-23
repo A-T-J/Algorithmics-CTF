@@ -4,10 +4,11 @@
  * Works in a plain-http page: no SharedArrayBuffer, no crypto.subtle.
  */
 import type { PyodideAPI } from "pyodide";
+import { PYODIDE_BASE } from "@/lib/assets";
 import type { FromWorker, RunDone, RunError, RunEvent, ToWorker } from "./protocol";
 import { createHeistRun, PRELUDE, type HeistApi, type HeistRun } from "./prelude";
 
-const BASE = "/pyodide/314.0.8/";
+const BASE = PYODIDE_BASE;
 const BATCH_MS = 50;
 const BATCH_MAX = 200;
 const MAX_LINES = 1000;

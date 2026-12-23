@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import KeyBar, { type KeyHint } from "@/components/crt/KeyBar";
 import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
-import { matches, ROSTER, type Recruit } from "@/lib/crew/roster";
+import { useWarmUp } from "@/components/useWarmUp";
+import { avatarUrl, matches, ROSTER, type Recruit } from "@/lib/crew/roster";
 import type { Stage } from "@/lib/crew/stage";
+import { whenIdle } from "@/lib/slice";
 import { savePlayer, usePlayer } from "@/lib/storage";
 import s from "./CrewScreen.module.css";
 
@@ -14,6 +16,7 @@ import s from "./CrewScreen.module.css";
  * /crew, after joining: who are you? Artificialslop's fired staff as a directory listing; type to
  * filter, arrows to pick, Enter to log in as them. The preview renders them in terminal green.
  * Ported from dev/character-select/03-terminal.html; logging in goes on to the office.
+ * Meanwhile the office (and the CTF's cameras) build in the background, so /play opens at once.
  */
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -21,6 +24,7 @@ const Cursor = () => <span className={s.cursor}>&nbsp;</span>;
 
 export default function CrewScreen() {
   const router = useRouter();
+  useWarmUp();                                     // in case they came straight here
   const player = usePlayer();
   const [query, setQuery] = useState("");
   const view = useMemo(() => ROSTER.filter(p => matches(p, query)), [query]);
@@ -56,6 +60,35 @@ export default function CrewScreen() {
     stage.current?.show(shownId.current);
   }, [current?.id]);
 
+  // the people next to the selection download in the background, so moving through the list is instant
+  useEffect(() => {
+    const near = [sel + 1, sel - 1, sel + 2].map(i => view[i]).filter(Boolean).map(p => avatarUrl(p.id));
+    if (!near.length) return;
+    const t = setTimeout(() => void import("@/lib/preload").then(m => m.warm(near)), 600);
+    return () => clearTimeout(t);
+  }, [sel, view]);
+
+  /* ---------- the office, built in the background for /play (lib/office/standby.ts) ---------- */
+  useEffect(() => {
+    let cancelled = false, started = false;
+    // once the list and the preview are up; the cameras after the office, so they don't compete
+    const cancelIdle = whenIdle(() => {
+      started = true;
+      import("@/lib/office/standby")
+        .then(({ prepareOffice }) => { if (!cancelled) return prepareOffice(); })
+        .then(() => import("@/lib/game/standby"))
+        .then(({ prepareMonitor }) => { if (!cancelled) return prepareMonitor(); })
+        .catch(() => {});                          // thrown away, or failed: /play builds its own
+    }, 1500);
+    return () => {
+      cancelled = true;
+      cancelIdle();
+      if (!started) return;
+      void import("@/lib/office/standby").then(m => m.releaseOffice());
+      void import("@/lib/game/standby").then(m => m.releaseMonitor());
+    };
+  }, []);
+
   useEffect(() => { rows.current?.children[sel]?.scrollIntoView?.({ block: "nearest" }); }, [sel, mode]);
 
   /* ---------- actions ---------- */
@@ -69,6 +102,8 @@ export default function CrewScreen() {
     if (!p || log) return;
     const run = ++loginRun.current;
     stage.current?.wave();
+    // your avatar loads into the waiting office while the login lines type out
+    void import("@/lib/office/standby").then(m => m.prepareCrew({ id: p.id, female: p.female }));
     const lines: [ReactNode, number][] = [
       [<span key="su"><span className={s.prompt}>$</span> su {p.handle}</span>, 350],
       ["password: ********", 500],

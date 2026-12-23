@@ -4,13 +4,15 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Game from "@/components/game/Game";
 import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
+import { whenIdle } from "@/lib/slice";
 import { loadPlayer } from "@/lib/storage";
 
 /**
  * /play: the office in third person. Walk to your PC and press E: you sit down, the camera comes over
  * your shoulder into the monitor, and the CTF's page, laid on the glass, grows to fill the window.
  * F9 stands you back up. The page's layer is placed by the engine (see lib/office/sitting.ts).
- * three.js loads on demand after the page shows, same as the login screen.
+ * three.js loads on demand after the page shows. Coming from /crew, the office is already built and
+ * compiled there (lib/office/standby.ts) and simply moves onto this page.
  */
 export default function PlayScreen() {
   const host = useRef<HTMLDivElement>(null);
@@ -19,42 +21,49 @@ export default function PlayScreen() {
   const [near, setNear] = useState(false);
   const [seat, setSeat] = useState<SeatState>("walking");
   const [shown, setShown] = useState(false);
-  // the CTF mounts, hidden, as soon as the office is up: its cameras compile their shaders while the office fades in,
-  // not as you sit down. It then stays mounted, keeping its progress.
+  // the CTF mounts, hidden, once the office is on screen (not while it loads, competing with it): its cameras
+  // get ready while you walk to the PC, not as you sit down. It then stays mounted, keeping its progress.
   const [mounted, setMounted] = useState(false);
+  const [ready, setReady] = useState(false);       // the office is on screen, fading in
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let cancelled = false;
-    const css = getComputedStyle(document.documentElement);
-    const family = (name: string) => css.getPropertyValue(name).trim() || "monospace";
-    const fonts = { sans: family("--font-inter"), mono: family("--font-vt323"), marker: family("--font-marker"), hand: family("--font-hand") };
-    // text is painted into textures, so these fonts must be in before the office is built
-    const painted = Promise.all([`800 40px ${fonts.sans}`, `40px ${fonts.marker}`, `40px ${fonts.hand}`].map(f => document.fonts.load(f).catch(() => [])));
     const me = crewMember(loadPlayer()?.character);     // who you picked on /crew
-    Promise.all([import("@/lib/office/engine"), painted]).then(([{ createOffice }]) => {
-      if (cancelled) return;
-      office.current = createOffice(el, {
-        fonts,
-        reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-        explore: true,
-        interact: true,
-        crew: { id: me.id, female: me.female },
-        fly: process.env.NODE_ENV !== "production",
-        overlay: page.current,
-        onPrompt: setNear,
-        onSeat: setSeat,
-        onScreen: setShown,
-      });
-      setMounted(true);
-    });
+    // the office /crew built in the background, or a new one; three.js loads on demand. One task later, so
+    // React's development double effect (mount, unmount, mount) can't take the waiting office and throw it away.
+    const t = setTimeout(() => void import("@/lib/office/standby").then(({ openOffice }) => openOffice(el, { id: me.id, female: me.female }, {
+      overlay: page.current,
+      onPrompt: setNear,
+      onSeat: setSeat,
+      onScreen: setShown,
+      onReady: () => setReady(true),
+    })).then(o => {
+      if (cancelled) o.dispose();
+      else office.current = o;
+    }), 0);
     return () => {
       cancelled = true;
+      clearTimeout(t);
       office.current?.dispose();
       office.current = null;
     };
   }, []);
+
+  // after the fade-in (so it can't stutter), when the page is idle
+  useEffect(() => {
+    if (!ready) return;
+    let cancelIdle = () => {};
+    const t = setTimeout(() => { cancelIdle = whenIdle(() => setMounted(true), 1000); }, FADE_MS);
+    return () => { clearTimeout(t); cancelIdle(); };
+  }, [ready]);
+
+  // with the office on screen, Python downloads in the background (it is needed once you sit down)
+  useEffect(() => {
+    if (!mounted) return;
+    return whenIdle(() => void import("@/lib/preload").then(p => p.preloadPython()), 4000);
+  }, [mounted]);
 
   // seated: type straight away
   useEffect(() => {
@@ -74,6 +83,9 @@ export default function PlayScreen() {
     </div>
   );
 }
+
+/** the office's fade from black (engine.ts) */
+const FADE_MS = 1250;
 
 // a throwaway overlay, so plain inline styles (like FreecamHud)
 const HINT: CSSProperties = {

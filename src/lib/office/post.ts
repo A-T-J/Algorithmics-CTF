@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { precompile } from "@/lib/three/prepare";
 import { FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 
 /*
@@ -217,6 +218,15 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
       ao.uniforms.uProj.value.set(e[0], e[5], e[8], e[9]);
       shared.uNear.value = camera.near;
       shared.uFar.value = camera.far;
+    },
+
+    /** compile the three passes without blocking, each for the target it draws into (see prepare.ts) */
+    compile(renderer: THREE.WebGLRenderer) {
+      const jobs = ([[ao, aoTarget], [blur, blurTarget], [final, null]] as const).map(([m, target]) => {
+        mesh.material = m;
+        return precompile(renderer, quad.scene, quad.camera, target);
+      });
+      return Promise.all(jobs);
     },
 
     /** AO + blur (skipped once his terminal covers the screen), then the final picture to the canvas */

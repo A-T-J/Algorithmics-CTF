@@ -9,6 +9,7 @@ import Options from "@/components/crt/Options";
 import Dialog from "@/components/crt/Dialog";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
+import { useWarmUp } from "@/components/useWarmUp";
 import { GROUPS, TEAM_SIZES, createEvent, describeEvent, modeLabel, type EventInfo, type Group } from "@/lib/events";
 import { clearHosted, saveHosted, useHosted } from "@/lib/storage";
 
@@ -18,6 +19,7 @@ const SIZE_OPTIONS = TEAM_SIZES.map(n => ({ value: n, label: modeLabel(n) }));
 /** A teacher creates an event for one class and shows its code. */
 export default function HostScreen() {
   const router = useRouter();
+  useWarmUp();
   const hosted = useHosted();
   const home = () => router.push("/");
 

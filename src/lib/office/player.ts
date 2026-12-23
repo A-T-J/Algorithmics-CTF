@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { asset } from "@/lib/assets";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/crew/avatar";
 import { avatarUrl } from "@/lib/crew/roster";
 import type { FloorGrid } from "./collision";
@@ -14,7 +15,7 @@ import type { Controls } from "./controls";
  * login screen). The pack's clips travel; here they play in place, and the walking code (or, for
  * the chair clips, whoever called perform) moves you instead.
  */
-const XBOT = "/assets/models/xbot.glb";
+const XBOT = asset("/assets/models/xbot.glb");
 const RADIUS = 0.22;                          // his footprint
 const PIVOT = 1.6;                            // the boom turns around this point over his feet (head height)
 const LOOK = 0.0022;                          // radians per pixel of mouse
@@ -36,14 +37,19 @@ type Drift = (t: number, out: THREE.Vector3) => THREE.Vector3;
 const blend = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/**
+ * `crew`: who you walk as; undefined is X Bot, null is nobody yet (setCrew later: the office built in
+ * the background before you pick). `prepare` compiles a body's shaders before it shows (engine.ts).
+ */
 export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera, controls: Controls, grid: FloorGrid,
-                             start: { x: number; z: number; heading: number }, crew?: Crew) {
+                             start: { x: number; z: number; heading: number }, crew?: Crew | null,
+                             prepare?: (model: THREE.Object3D) => Promise<unknown>) {
   const root = new THREE.Group();
   const spot = grid.nearestFree(start.x, start.z, RADIUS);
   root.position.set(spot.x, 0, spot.z);
   root.rotation.y = start.heading;
   scene.add(root);
-  const gait = GAIT[crew ? "crew" : "xbot"];
+  let gait = GAIT[crew === undefined ? "xbot" : "crew"];
 
   // the room's shadows are drawn once, so he gets a soft blob on the carpet instead of a cast shadow
   const blobTex = (() => {
@@ -74,15 +80,13 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   // someone else is placing him (sitting down, seated, getting up)
   let held = false;
 
-  function setup(scene3: THREE.Object3D, clips: { idle: THREE.AnimationClip; walk: THREE.AnimationClip; run?: THREE.AnimationClip },
-                 chair?: { sit?: { clip: THREE.AnimationClip; drift: Drift }; stand?: { clip: THREE.AnimationClip; drift: Drift } }) {
+  type Clips = { idle: THREE.AnimationClip; walk: THREE.AnimationClip; run?: THREE.AnimationClip };
+  type Chair = { sit?: { clip: THREE.AnimationClip; drift: Drift }; stand?: { clip: THREE.AnimationClip; drift: Drift } };
+  interface Body { scene: THREE.Object3D; clips: Clips; chair?: Chair; kind: "crew" | "xbot" }
+
+  function setup({ scene: scene3, clips, chair, kind }: Body) {
     model = scene3;
-    model.traverse(o => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-    });
+    gait = GAIT[kind];
     root.add(model);
     mixer = new THREE.AnimationMixer(model);
     for (const name of LOCOS) {
@@ -101,23 +105,59 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     }
   }
 
-  if (crew) {
-    Promise.all([loadGltf(avatarUrl(crew.id)), loadClips(crew.female)]).then(([g, pack]) => {
-      if (disposed) return;
-      tidyAvatar(g.scene);
-      const by = (n: string) => pack.find(a => a.name === n);
-      const idle = by("idle"), walk = by("walk"), sit = by("sit_down_chair"), stand = by("stand_up_chair");
-      if (!idle || !walk) throw new Error("the animation pack has no idle or walk");
-      setup(g.scene, { idle: inPlace(idle).clip, walk: inPlace(walk, { keepX: true }).clip },
-            { sit: sit && inPlace(sit), stand: stand && inPlace(stand) });
-    }).catch(err => console.warn("avatar failed to load", err));
-  } else {
-    loadGltf(XBOT).then(gltf => {
-      if (disposed) return;
-      const by = (n: string) => gltf.animations.find(a => a.name === n)!;
-      setup(gltf.scene, { idle: by("idle"), walk: by("walk"), run: by("run") });
-    }).catch(err => console.warn("X Bot failed to load", err));
+  /** take the current body off (before putting on another) */
+  function unload() {
+    if (!model) return;
+    mixer?.stopAllAction();
+    mixer?.uncacheRoot(model);
+    root.remove(model);
+    disposeAvatar(model);
+    model = mixer = null;
+    for (const name of LOCOS) delete loco[name];
+    for (const name of ACTS) delete acts[name];
+    act = null;
+    actWeight = 0;
   }
+
+  /** a crew member's avatar and their body's motion pack, or X Bot (who brings his own clips) */
+  async function fetchBody(who: Crew | undefined): Promise<Body> {
+    if (!who) {
+      const gltf = await loadGltf(XBOT);
+      const by = (n: string) => gltf.animations.find(a => a.name === n)!;
+      return { scene: gltf.scene, clips: { idle: by("idle"), walk: by("walk"), run: by("run") }, kind: "xbot" };
+    }
+    const [g, pack] = await Promise.all([loadGltf(avatarUrl(who.id)), loadClips(who.female)]);
+    tidyAvatar(g.scene);
+    const by = (n: string) => pack.find(a => a.name === n);
+    const idle = by("idle"), walk = by("walk"), sit = by("sit_down_chair"), stand = by("stand_up_chair");
+    if (!idle || !walk) throw new Error("the animation pack has no idle or walk");
+    return {
+      scene: g.scene, kind: "crew",
+      clips: { idle: inPlace(idle).clip, walk: inPlace(walk, { keepX: true }).clip },
+      chair: { sit: sit && inPlace(sit), stand: stand && inPlace(stand) },
+    };
+  }
+
+  // Each load supersedes the one before; its shaders compile before it shows, so it appears without a stall.
+  let loads = 0;
+  function load(who: Crew | undefined): Promise<void> {
+    const n = ++loads;
+    const stale = () => disposed || n !== loads;
+    return fetchBody(who).then(async body => {
+      if (stale()) return disposeAvatar(body.scene);
+      body.scene.traverse(o => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+      });
+      await prepare?.(body.scene);
+      if (stale()) return disposeAvatar(body.scene);
+      unload();
+      setup(body);
+    }).catch(err => console.warn(who ? "avatar failed to load" : "X Bot failed to load", err));
+  }
+  let ready: Promise<void> = crew === null ? Promise.resolve() : load(crew);
 
   // walking
   let heading = start.heading, speed = 0, shownSpeed = 0;
@@ -146,6 +186,11 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     get position() { return root.position; },
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
+
+    /** walk as this crew member from now on: their avatar loads, then replaces whoever was walking */
+    setCrew(who: Crew) { ready = load(who); return ready; },
+    /** resolves once the latest body (setCrew, or the one at the start) is on, or failed to load */
+    get ready() { return ready; },
 
     /**
      * Stand him at (x, z) facing `face` radians (on the nearest free spot unless `exact`), walking

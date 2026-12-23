@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { prepareModel } from "@/lib/three/prepare";
 import { FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "./avatar";
 import { avatarUrl, ROSTER } from "./roster";
@@ -126,6 +127,8 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
       const idle = by("idle"), wave = by("wave");
       if (idle) en.idle = en.mixer.clipAction(inPlace(idle).clip);
       if (wave) { en.wave = en.mixer.clipAction(inPlace(wave).clip); en.wave.setLoop(THREE.LoopOnce, 1); en.wave.clampWhenFinished = true; }
+      // their shaders compile without blocking before they show (three/prepare.ts): no hitch on arrival
+      if (!disposed) await prepareModel(renderer, root, camera, rt, scene);
       if (disposed) { disposeEntry(en); throw new Error("disposed"); }
       cache.set(id, en);
       return en;

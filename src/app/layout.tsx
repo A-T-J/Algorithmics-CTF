@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Caveat, Inter, Permanent_Marker, VT323 } from "next/font/google";
+import ServiceWorker from "@/components/ServiceWorker";
 import "./globals.css";
 
 const inter = Inter({
@@ -36,7 +37,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${vt323.variable} ${marker.variable} ${hand.variable} h-full antialiased`}>
-      <body className="h-full font-sans">{children}</body>
+      <body className="h-full font-sans">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

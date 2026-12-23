@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { RobotCommand } from "@/lib/heist/protocol";
+import { CANCELLED, drain } from "@/lib/slice";
 import { createKit } from "@/lib/three/kit";
+import { precompile, precompileShadows, prepareModel, texturesOf, touchPrograms, uploadTextures } from "@/lib/three/prepare";
 import { createEnvironment, createRenderer, FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
 import { createRobot } from "./robot";
@@ -15,33 +17,34 @@ export interface MonitorHandle {
   alarm(on: boolean): void;
   /** Stop drawing while the monitor is hidden; the rooms keep their state. */
   setActive(on: boolean): void;
+  /** Move into `host` (built ahead of time in another, see game/standby.ts). */
+  adopt(host: HTMLElement): void;
+  /** built, compiled and drawn once; rejects with CANCELLED if disposed first */
+  readonly built: Promise<void>;
   dispose(): void;
 }
 
 const SNOW = 0.45;        // seconds of static when the view switches rooms
 const FEED = 0.8;         // the cameras render at 80 % of the screen: CCTV is soft anyway
 const ALARM = new THREE.Color(1, 0.12, 0.08);
+const BUILDING = "monitor:build";
 
 /**
  * Artificialslop's security monitor: four cameras on one old colour CRT. The rooms render
  * into quarters of one multisampled target; one full-screen pass turns that into the tube.
+ * The rooms are built in slices and every shader compiled before the tube switches on (three/prepare.ts);
+ * `parked`, it builds in smaller slices, to stay out of the way of the page it is hidden behind.
  */
-export function createMonitor(host: HTMLElement, { reducedMotion = false } = {}): MonitorHandle {
+export function createMonitor(host: HTMLElement, { reducedMotion = false, parked = false } = {}): MonitorHandle {
   const renderer = createRenderer(host);
   const manager = new THREE.LoadingManager();
-  let readyAt: number | null = null;                 // the tube switches on once every texture is in
-  let active = true;
-  manager.onLoad = () => {
-    readyAt = performance.now() / 1000;
-    if (!active) loop();                             // paused: draw once anyway, so every shader compiles now and not when it shows
-  };
-
-  const env = createEnvironment(renderer);
-  const surfaces = createSurfaces(renderer, manager);
-  const kit = createKit();
-  const world = buildRooms(surfaces, kit, env.texture);
-  const { rooms } = world;
-  const robot = createRobot(manager);
+  let loaded!: () => void;
+  const allLoaded = new Promise<void>(resolve => { loaded = resolve; });
+  manager.onLoad = () => loaded();
+  manager.itemStart(BUILDING);                       // done only once the build has asked for every texture
+  let readyAt: number | null = null;                 // the tube switches on once everything is in
+  let active = true, disposed = false;
+  const cancelled = () => disposed;
 
   const feed = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
   feed.scissorTest = true;
@@ -128,17 +131,39 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false } = {})
   const pass = fullscreen(material);
   const U = material.uniforms;
 
+  const surfaces = createSurfaces(renderer, manager);
+  const kit = createKit();
+  function* build() {
+    const env = createEnvironment(renderer);
+    yield;
+    const world = yield* buildRooms(surfaces, kit, env.texture);
+    return { env, world, rooms: world.rooms };
+  }
+  let w: ReturnType<typeof build> extends Generator<unknown, infer W> ? W | null : never = null;
+  const releases: (() => void)[] = [];             // see precompileShadows
+  let roomsIn!: () => void;
+  const roomsBuilt = new Promise<void>(resolve => { roomsIn = resolve; });
+  // AlgoBot's shaders compile (without blocking) before he walks in; every room is lit the same way
+  const robot = createRobot(manager, async model => {
+    await roomsBuilt;
+    if (!w || disposed) return;
+    const { scene, camera } = w.rooms[0];
+    const [, release] = await Promise.all([prepareModel(renderer, model, camera, feed, scene), precompileShadows(renderer, scene, camera, model)]);
+    if (disposed) release(); else releases.push(release);
+  });
+
   function resize() {
-    const w = host.clientWidth, h = host.clientHeight;
-    if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    const wd = host.clientWidth, ht = host.clientHeight;
+    if (!wd || !ht) return;
+    renderer.setSize(wd, ht, false);
     const pr = renderer.getPixelRatio();
-    feed.setSize(Math.round(w * pr * FEED), Math.round(h * pr * FEED));
+    feed.setSize(Math.round(wd * pr * FEED), Math.round(ht * pr * FEED));
     U.uTexel.value.set(1 / feed.width, 1 / feed.height);
-    U.uLines.value = Math.round(h / 2.5);
-    U.uAspect.value = w / h;
-    for (const r of rooms) { r.camera.aspect = w / h; r.camera.updateProjectionMatrix(); }
-    for (const r of rooms) r.light.shadow.needsUpdate = true;
+    U.uLines.value = Math.round(ht / 2.5);
+    U.uAspect.value = wd / ht;
+    if (!w) return;
+    for (const r of w.rooms) { r.camera.aspect = wd / ht; r.camera.updateProjectionMatrix(); }
+    for (const r of w.rooms) r.light.shadow.needsUpdate = true;
   }
   const ro = new ResizeObserver(resize);
   ro.observe(host);
@@ -146,14 +171,17 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false } = {})
 
   /* ---------- state ---------- */
   let live = -1, staticUntil = 0, frame = 0, alarmed = false;
-  // only colour and intensity change for the alarm: adding lights or toggling shadows recompiles shaders
-  const lightBase = rooms.map(r => ({ color: r.light.color.clone(), intensity: r.light.intensity }));
-  const restoreLight = (i: number) => { rooms[i].light.color.copy(lightBase[i].color); rooms[i].light.intensity = lightBase[i].intensity; };
-  const target = rooms.map(() => 0), open = rooms.map(() => 0);
+  // what was asked before the rooms were built
+  let pending: { room: number; cracked: readonly boolean[] } | null = null;
+  let lightBase: { color: THREE.Color; intensity: number }[] = [];
+  const restoreLight = (i: number) => { const r = w!.rooms[i]; r.light.color.copy(lightBase[i].color); r.light.intensity = lightBase[i].intensity; };
+  const target = [0, 0, 0, 0], open = [0, 0, 0, 0];
 
   const clock = new THREE.Clock();
   let lastT = 0;
   const loop = () => {
+    if (!w) return;
+    const { rooms } = w;
     const t = clock.getElapsedTime(), now = performance.now() / 1000;
     const dt = Math.min(0.1, t - lastT);
     lastT = t;
@@ -188,22 +216,55 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false } = {})
     renderer.setRenderTarget(null);
     renderer.render(pass.scene, pass.camera);
   };
-  renderer.setAnimationLoop(loop);
+
+  function show(next: number, cracked: readonly boolean[]) {
+    if (!w) { pending = { room: next, cracked }; return; }
+    const { rooms } = w;
+    cracked.forEach((c, i) => { target[i] = c ? 1 : 0; });
+    if (next === live) return;
+    const now = performance.now() / 1000;
+    if (live >= 0) {
+      if (alarmed) restoreLight(live);               // the alarm follows the live camera
+      rooms[live].light.shadow.needsUpdate = true;   // AlgoBot's shadow leaves with him
+      if (!reducedMotion) staticUntil = now + SNOW;
+    }
+    live = next;
+    U.uLive.value = next;
+    robot.enter(rooms[next], now, reducedMotion);
+  }
+
+  /* ---------- build, compile, upload; the tube switches on once everything is in ---------- */
+  const built = (async () => {
+    const budget = parked ? 8 : 24;
+    w = await drain(build(), budget, cancelled);
+    manager.itemEnd(BUILDING);
+    roomsIn();
+    const { rooms } = w;
+    // only colour and intensity change for the alarm: adding lights or toggling shadows recompiles shaders
+    lightBase = rooms.map(r => ({ color: r.light.color.clone(), intensity: r.light.intensity }));
+    resize();
+    const asked = pending as { room: number; cracked: readonly boolean[] } | null;   // set by show() meanwhile
+    if (asked) { pending = null; show(asked.room, asked.cracked); }
+    // every room draws into the feed, lit the same way; the tube draws to the canvas
+    const shadows = Promise.all(rooms.map(r => precompileShadows(renderer, r.scene, r.camera)));
+    await Promise.all([
+      ...rooms.map(r => precompile(renderer, r.scene, r.camera, feed)),
+      precompile(renderer, pass.scene, pass.camera, null),
+    ]);
+    for (const release of await shadows) if (disposed) release(); else releases.push(release);
+    if (disposed) throw CANCELLED;
+    await drain(touchPrograms(renderer), budget, cancelled);     // their first use, one at a time
+    await allLoaded;                                 // textures and AlgoBot
+    await drain(uploadTextures(renderer, new Set(rooms.flatMap(r => [...texturesOf(r.scene)]))), budget, cancelled);
+    readyAt = performance.now() / 1000;
+    if (active) renderer.setAnimationLoop(loop);
+    else loop();                                     // paused: draw once anyway, so the picture is ready when it shows
+  })();
+  built.catch(e => { if (e !== CANCELLED) console.error("the cameras failed to start", e); });
 
   return {
-    show(next, cracked) {
-      cracked.forEach((c, i) => { target[i] = c ? 1 : 0; });
-      if (next === live) return;
-      const now = performance.now() / 1000;
-      if (live >= 0) {
-        if (alarmed) restoreLight(live);               // the alarm follows the live camera
-        rooms[live].light.shadow.needsUpdate = true;   // AlgoBot's shadow leaves with him
-        if (!reducedMotion) staticUntil = now + SNOW;
-      }
-      live = next;
-      U.uLive.value = next;
-      robot.enter(rooms[next], now, reducedMotion);
-    },
+    built,
+    show,
     robot: {
       play: cmd => robot.play(cmd),
       setRate: r => robot.setRate(r),
@@ -211,27 +272,39 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false } = {})
     },
     alarm(on) {
       alarmed = on;
-      if (!on && live >= 0) restoreLight(live);
+      if (!on && live >= 0 && w) restoreLight(live);
     },
     setActive(on) {
       active = on;
+      if (readyAt === null) return;                 // the build starts the loop when it is done
       renderer.setAnimationLoop(on ? loop : null);
-      // paused, it still draws once: the picture is ready when it shows, and the shaders compile now, not then
       if (!on) loop();
     },
+    adopt(el) {
+      if (el === host) return;
+      ro.unobserve(host);
+      host = el;
+      el.appendChild(renderer.domElement);
+      ro.observe(el);
+      resize();
+      if (readyAt !== null && !active) loop();      // the picture at its new size
+    },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       renderer.setAnimationLoop(null);
       ro.disconnect();
       robot.dispose();
-      world.dispose();
+      for (const release of releases) release();
+      w?.world.dispose();
+      w?.env.dispose();
       surfaces.dispose();
       for (const m of Object.values(kit)) m.dispose();
       material.dispose();
       pass.dispose();
       feed.dispose();
-      env.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
+      renderer.forceContextLoss();                   // also frees whatever a build cut short had made
       renderer.domElement.remove();
     },
   };

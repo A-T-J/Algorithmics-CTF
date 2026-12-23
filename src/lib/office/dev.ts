@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { asset } from "@/lib/assets";
 import { disposeGeometries } from "@/lib/three/renderer";
 import { V } from "@/lib/three/builder";
 
@@ -9,7 +10,7 @@ import { V } from "@/lib/three/builder";
  * sitting animation, so any Mixamo character (same "mixamorig" skeleton) can replace it. Targets
  * are in the cubicle's frame (desk front edge at z = 0, he faces −z).
  */
-const MODEL = "/assets/models/xbot.glb";
+const MODEL = asset("/assets/models/xbot.glb");
 
 /** Where he sits and what he works at, in world space. */
 export interface Seat {

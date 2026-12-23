@@ -41,18 +41,23 @@ const STAFF: [string, string][] = [
   ["Hana Sato", "Developer"], ["Raj Patel", "Tech Lead"], ["Emma Novak", "Developer"], ["Youssef Amrani", "Intern"],
 ];
 
-/** The printed and painted things each prop family brings. The engine disposes them. */
-export function createKits(fonts: OfficeFonts) {
-  const kits = { crt: createCrtKit(), input: createInputKit(), clutter: createClutterKit(fonts), ceiling: createCeilingKit(), walls: createWallsKit(fonts) };
+/** The printed and painted things each prop family brings. The engine disposes them. Painted in slices (lib/slice.ts). */
+export function* createKits(fonts: OfficeFonts) {
+  const crt = createCrtKit(); yield;
+  const input = createInputKit(); yield;
+  const clutter = createClutterKit(fonts); yield;
+  const ceiling = createCeilingKit(); yield;
+  const walls = yield* createWallsKit(fonts);
+  const kits = { crt, input, clutter, ceiling, walls };
   const all = Object.values(kits) as { materials: Record<string, THREE.Material>; textures: THREE.Texture[] }[];
   return { ...kits, materials: all.flatMap(k => Object.values(k.materials)), textures: all.flatMap(k => k.textures) };
 }
-export type Kits = ReturnType<typeof createKits>;
+export type Kits = ReturnType<typeof createKits> extends Generator<unknown, infer K> ? K : never;
 
 /* =====================================================================
-   The office
+   The office (built in slices: a generator for drain(), lib/slice.ts)
    ===================================================================== */
-export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material) {
+export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material) {
   const b = new Builder();
   const RW = ROOM.x1 - ROOM.x0, RD = ROOM.z1 - ROOM.z0, CX = (ROOM.x0 + ROOM.x1) / 2, CZ = (ROOM.z0 + ROOM.z1) / 2;
 
@@ -70,8 +75,10 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x1, ROOM.h / 2, CZ, -Math.PI / 2);
   b.put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
   dressWalls(b, M, K.walls);
+  yield;
 
   suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
+  yield;
 
   // the ADAM banner over the aisle, hung on two wires; printed both sides, so it reads from either end of the room
   b.put(box(2.4, 0.79, 0.004), M.banner, 0.3, 2.0, -8.3);
@@ -80,8 +87,8 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   /* ---------- everyone else's cubicle: emptied ---------- */
   const r = rng(77);
   let who = 0;
-  COLUMNS.forEach((x, col) => ROWS.forEach(z => {
-    if (x === 0 && z === 0) return;          // that one is yours
+  for (const [col, x] of COLUMNS.entries()) for (const z of ROWS) {
+    if (x === 0 && z === 0) continue;        // that one is yours
     const [name, role] = STAFF[who++ % STAFF.length];
     b.at(x, 0, z, 0, () => {
       cubicle(b, M, { detail: "bg", left: col % 2 === 0, tower: r() < 0.6 });
@@ -92,7 +99,8 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
       emptiedDesk(b, M, K.clutter, { seed: who * 13 + 5, name: name.split(" ")[0] });
       namePlate(b, M, K.clutter, { name, role, side: col % 2 === 0 ? "right" : "left" });
     });
-  }));
+    yield;
+  }
 
   /* ---------- your cubicle ---------- */
   cubicle(b, M, { detail: "hero", tower: true });
@@ -116,6 +124,7 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   top.bake(chair);
   scene.add(chair);
   const { mug } = heroDesk(b, M, K.clutter, scene);
+  yield;
 
   // pinned to the fabric (its face is 7.5 mm inside the panel centre line), between the desk and the top rail
   const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), M.synergy);
@@ -124,6 +133,7 @@ export function buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat
   scene.add(poster);
 
   b.bake(scene);
+  yield;
 
   /** where he sits: hips ~9 cm over the cushion, fingers on the home row, eyes on the screen; the chair turns on `pivot` */
   const seat = {

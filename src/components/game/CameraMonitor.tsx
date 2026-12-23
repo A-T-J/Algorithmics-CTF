@@ -29,14 +29,17 @@ export default function CameraMonitor({ room, cracked, active = true }: { room: 
     const el = host.current;
     if (!el) return;
     let cancelled = false;
-    import("@/lib/game/monitor").then(({ createMonitor }) => {
-      if (cancelled) return;
-      monitor.current = createMonitor(el, { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches });
-      monitor.current.show(latest.current.room, latest.current.cracked);
-      monitor.current.setActive(latest.current.active);
-    });
+    // the monitor built on /crew in the background (lib/game/standby.ts), or a new one; one task later, so
+    // React's development double effect can't take the waiting monitor and throw it away
+    const t = setTimeout(() => void import("@/lib/game/standby").then(({ openMonitor }) => openMonitor(el)).then(m => {
+      if (cancelled) { m.dispose(); return; }
+      monitor.current = m;
+      m.show(latest.current.room, latest.current.cracked);
+      m.setActive(latest.current.active);
+    }), 0);
     return () => {
       cancelled = true;
+      clearTimeout(t);
       monitor.current?.dispose();
       monitor.current = null;
     };
