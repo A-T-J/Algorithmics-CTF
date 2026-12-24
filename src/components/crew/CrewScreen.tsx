@@ -7,7 +7,7 @@ import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
 import { useStandby } from "@/components/useStandby";
 import { useWarmUp } from "@/components/useWarmUp";
-import { matches, previewUrl, ROSTER, type Recruit } from "@/lib/crew/roster";
+import { matches, ROSTER, type Recruit } from "@/lib/crew/roster";
 import type { Stage } from "@/lib/crew/stage";
 import { savePlayer, usePlayer } from "@/lib/storage";
 import s from "./CrewScreen.module.css";
@@ -60,14 +60,6 @@ export default function CrewScreen() {
     shownId.current = current?.id ?? null;
     stage.current?.show(shownId.current);
   }, [current?.id]);
-
-  // the people next to the selection download in the background, so moving through the list is instant
-  useEffect(() => {
-    const near = [sel + 1, sel - 1, sel + 2].map(i => view[i]).filter(Boolean).map(p => previewUrl(p.id));
-    if (!near.length) return;
-    const t = setTimeout(() => void import("@/lib/preload").then(m => m.warm(near)), 600);
-    return () => clearTimeout(t);
-  }, [sel, view]);
 
   useEffect(() => { rows.current?.children[sel]?.scrollIntoView?.({ block: "nearest" }); }, [sel, mode]);
 

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { connection } from "@/lib/preload";
+import { whenIdle } from "@/lib/slice";
 import { prepareModel } from "@/lib/three/prepare";
 import { FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "./avatar";
@@ -11,8 +13,8 @@ import { previewUrl, ROSTER } from "./roster";
  */
 
 const PIX = 2;            // one terminal "pixel" = 2 screen pixels in the 3D pane
-const CACHE_MAX = 6;      // models kept in memory
 const LOAD_DELAY = 170;   // ms, debounce while the arrow key is held
+const HELD = 120;         // ms: moves closer together than this are a held key
 
 interface Entry {
   id: string;
@@ -100,9 +102,10 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
   resize();
 
   // ---- model cache ----
-  const cache = new Map<string, Entry>();          // insertion order = LRU
+  const cache = new Map<string, Entry>();
   const inflight = new Map<string, Promise<Entry>>();
-  let wanted: string | null = null, current: Entry | null = null, loadTimer = 0, disposed = false;
+  let wanted: string | null = null, current: Entry | null = null, loadTimer = 0, movedAt = -Infinity, disposed = false;
+  let loadingAll = false;
 
   function disposeEntry(en: Entry) {
     en.mixer.stopAllAction(); en.mixer.uncacheRoot(en.root);
@@ -138,12 +141,22 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     return pr;
   }
 
-  function evict() {
-    for (const [id, en] of cache) {
-      if (cache.size <= CACHE_MAX) break;
-      if (en === current || id === wanted) continue;
-      cache.delete(id); disposeEntry(en);
+  /**
+   * Everyone, one at a time, nearest to the selection first (the rest only while the page is idle): then moving to anybody
+   * swaps at once. All 40 previews are ~44 MB on the GPU, and go when the page does.
+   */
+  async function loadEveryone() {
+    if (loadingAll || connection()?.saveData) return;
+    loadingAll = true;
+    while (!disposed && wanted && cache.has(wanted)) {       // whoever is wanted goes first; attach() starts this again
+      const at = ROSTER.findIndex(r => r.id === wanted);
+      const next = ROSTER.map((r, i) => ({ id: r.id, far: Math.abs(i - at) })).filter(r => !cache.has(r.id)).sort((a, b) => a.far - b.far)[0];
+      if (!next) break;
+      if (next.far > 3) await new Promise<void>(resolve => { whenIdle(resolve, 300); });
+      if (disposed) break;
+      try { await loadModel(next.id); } catch { break; }     // the Wi-Fi: goes on at the next move
     }
+    loadingAll = false;
   }
 
   // ---- animation state ----
@@ -151,7 +164,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function playWave() {
-    const en = current; if (!en) return;
+    const en = current; if (!en || en.id !== wanted) return;   // not the one on their way out
     spin = false; clearTimeout(waveTimer);
     if (en.wave) {
       en.wave.reset().play();
@@ -165,14 +178,16 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     } else spin = true;
   }
 
+  /** `en` takes the place of whoever is there, in the same frame */
   function attach(en: Entry) {
-    current = en; cache.delete(en.id); cache.set(en.id, en);   // touch LRU
+    detach();
+    current = en;
     pivot.add(en.root);
     angle = 0; pivot.rotation.y = 0;
     if (en.idle) en.idle.reset().play();
     onOsd("");
     waveTimer = window.setTimeout(playWave, 150);
-    evict();
+    void loadEveryone();
   }
 
   function detach() {
@@ -180,22 +195,27 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     if (current) { pivot.remove(current.root); current.mixer.stopAllAction(); current = null; }
   }
 
+  /** Whoever is there stays until `id` is ready: no gap. */
   function show(id: string | null) {
+    if (id === wanted) return;
     wanted = id; clearTimeout(loadTimer);
-    detach();
-    if (!id) { onOsd(""); return; }
+    if (!id) { detach(); onOsd(""); return; }
+    if (current?.id === id) { onOsd(""); void loadEveryone(); return; }   // back before the other one came
+    const now = performance.now(), held = now - movedAt < HELD;
+    movedAt = now;
     const have = cache.get(id);
     if (have) { attach(have); return; }
     onOsd(`reading ${ROSTER.find(r => r.id === id)?.handle} ...`);
-    const first = !renderer.info.render.frame;
     loadTimer = window.setTimeout(() => {
-      loadModel(id).then(en => { if (wanted === id && !current) attach(en); else evict(); })
+      loadModel(id).then(en => { if (wanted === id && current !== en) attach(en); })
         .catch(err => {
           if (disposed) return;
           console.warn(err);
-          if (wanted === id) onOsd(`read error: ${ROSTER.find(r => r.id === id)?.handle}`);
+          if (wanted !== id) return;
+          detach();                                    // not somebody else under their name
+          onOsd(`read error: ${ROSTER.find(r => r.id === id)?.handle}`);
         });
-    }, first ? 0 : LOAD_DELAY);
+    }, held ? LOAD_DELAY : 0);
   }
 
   // ---- drag to turn ----

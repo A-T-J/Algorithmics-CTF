@@ -32,11 +32,14 @@ const hand = Caveat({
 export const metadata: Metadata = {
   title: "ALGO HEIST CTF",
   description: "Program the robot to crack four locks and open the safe.",
+  // the game is dark already: the Dark Reader extension would repaint its greens and the CRT effect
+  other: { "darkreader-lock": "true" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${vt323.variable} ${marker.variable} ${hand.variable} h-full antialiased`}>
+    // extensions mark <html> before React starts: not an error of ours
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${vt323.variable} ${marker.variable} ${hand.variable} h-full antialiased`}>
       <body className="h-full font-sans">
         {children}
         <ServiceWorker />

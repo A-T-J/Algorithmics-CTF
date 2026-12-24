@@ -172,8 +172,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     yield;
     const kits = yield* createKits(opts.fonts);
     const screens = createScreens(opts.fonts.mono, opts.interact ? SCREEN_SIZE : null);
-    // brighter than white, so it glows; the page only a little, or it would dim as the real one fades in over it
-    const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(opts.interact ? 1.35 : 2.2) });
+    const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(2.2) });   // brighter than white, so it glows
     const office = yield* buildOffice(scene, M, kits, screenMat);
     const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
@@ -381,6 +380,8 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
           if (!slow) saveRenderScale(res);           // only what turned out smooth is worth starting from next time
         }
       }
+      // the page on it glows less, and less still up close, or it would dim as the real one fades in over it (sitting.ts)
+      if (opts.interact) w.screenMat.color.setScalar(1.35 + 0.25 * THREE.MathUtils.smoothstep(camera.position.distanceTo(SCREEN), 0.65, 1.2));
       dev?.pose(t, screens.typing(now));
       // the room's shadows are drawn once (with him, once he's in), and again while your chair turns
       const casters = dev ? dev.model : scene;

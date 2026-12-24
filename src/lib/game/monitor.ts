@@ -56,7 +56,7 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false, parked
   let active = true, disposed = false;
   const cancelled = () => disposed;
 
-  const feed = new THREE.WebGLRenderTarget(4, 4, { ...HDR, samples: 2 });
+  const feed = new THREE.WebGLRenderTarget(4, 4, { ...HDR, samples: 4 });
   feed.scissorTest = true;
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -111,7 +111,8 @@ export function createMonitor(host: HTMLElement, { reducedMotion = false, parked
         col = 1.0 - exp(-col * 0.95);
         col = mix(vec3(lum(col)), col, 0.85);
         col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
-        col += (hash(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * 0.04;
+        // the grain changes 30 times a second (TUBE): at 60 the eye averaged twice as many, so it takes less to look the same
+        col += (hash(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * 0.028;
         col *= 1.0 - 0.45 * pow(clamp(length(local) * 1.3, 0.0, 1.0), 3.0);
         float cam = (cell.y > 0.5 ? 0.0 : 2.0) + cell.x;
         col *= abs(cam - uLive) < 0.5 ? 1.0 : 0.8;

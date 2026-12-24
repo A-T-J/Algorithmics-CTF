@@ -14,7 +14,7 @@ import { loadPlayer } from "@/lib/storage";
  */
 
 type Connection = { saveData?: boolean; effectiveType?: string };
-const connection = () => (navigator as { connection?: Connection }).connection;
+export const connection = () => (navigator as { connection?: Connection }).connection;
 
 const seen = new Set<string>();
 let slots = 2;
@@ -95,5 +95,6 @@ export async function warmUpGame(prefetch: (href: string) => void) {
     ...(me ? [avatarUrl(me.id)] : []),                      // a new student's avatar loads once they have picked it
     asset("/assets/models/algobot.glb"),                    // the robot on the cameras
   ]);
+  await warm(ROSTER.map(p => previewUrl(p.id)));             // everyone on /crew (~6 MB), once what everybody needs is in
   await preloadPython();
 }

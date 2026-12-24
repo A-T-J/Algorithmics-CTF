@@ -26,13 +26,32 @@ export function paintPage(root: HTMLElement, g: Ctx, w: number, h: number) {
     g.scale(w / page.width, h / page.height);
     g.translate(-page.left, -page.top);
     for (const child of root.children) paintElement(g, child);   // not root itself: it is faded out while you walk
-    // the screen's scan lines, too fine to draw at this size, only darken it
-    g.fillStyle = "rgba(0,0,0,0.08)";
-    g.fillRect(page.left, page.top, page.width, page.height);
+    paintTube(g, page);
     g.restore();
   }
   root.style.transform = transform;
 }
+
+/**
+ * What makes it a CRT and not a flat screen (Screen.tsx): scan lines, and darker corners. The lines are twice
+ * as coarse as the page's: on a monitor this small, the real ones would blur into a plain grey.
+ */
+function paintTube(g: Ctx, page: DOMRect) {
+  g.fillStyle = "rgba(0,0,0,0.4)";
+  for (let y = page.top; y < page.bottom; y += 6) g.fillRect(page.left, y + 4, page.width, 2);
+  const corners = g.createRadialGradient(0, 0, 0.62, 0, 0, 1);
+  corners.addColorStop(0, "rgba(0,0,0,0)");
+  corners.addColorStop(1, "rgba(0,0,0,0.55)");
+  g.save();
+  g.translate(page.left + page.width * 0.5, page.top + page.height * 0.45);
+  g.scale(page.width * 0.5 * Math.SQRT2, page.height * 0.55 * Math.SQRT2);
+  g.fillStyle = corners;
+  g.fillRect(-1, -1, 2, 2);
+  g.restore();
+}
+
+/** The phosphor's glow, stronger than on the page: from across the desk it is most of what you see of the text. */
+const GLOW = "rgba(109,255,142,0.85)";
 
 function paintElement(g: Ctx, el: Element) {
   const s = getComputedStyle(el);
@@ -44,7 +63,9 @@ function paintElement(g: Ctx, el: Element) {
     const round = parseFloat(s.borderTopLeftRadius) || 0;
     if (!CLEAR.test(s.backgroundColor)) {
       g.fillStyle = s.backgroundColor;
+      if (s.boxShadow.includes("109, 255, 142")) { g.shadowColor = GLOW; g.shadowBlur = 12; }   // a lit block (inverse)
       g.beginPath(); g.roundRect(r.left, r.top, r.width, r.height, round); g.fill();
+      g.shadowBlur = 0;
     }
     const line = parseFloat(s.borderTopWidth) || 0;
     if (line && s.borderTopStyle !== "none") {
@@ -71,7 +92,7 @@ function paintText(g: Ctx, node: Text, s: CSSStyleDeclaration) {
   g.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
   g.fillStyle = s.color;
   g.letterSpacing = s.letterSpacing === "normal" ? "0px" : s.letterSpacing;
-  if (s.textShadow !== "none") { g.shadowColor = "rgba(109,255,142,0.45)"; g.shadowBlur = 6; } else g.shadowBlur = 0;   // the phosphor's glow
+  if (s.textShadow !== "none") { g.shadowColor = GLOW; g.shadowBlur = 10; } else g.shadowBlur = 0;
   const up = g.measureText("M").fontBoundingBoxAscent;
   for (const word of node.data.matchAll(/[^\s-]+-*|-+/g)) {   // piece by piece: the browser decided where the lines break
     range.setStart(node, word.index);
