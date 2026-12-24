@@ -51,6 +51,8 @@ export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamer
     /** on screen: keys and mouse work */
     setActive(v: boolean) { active = v; controls.setEnabled(v); },
     setCrew: player.setCrew,
+    /** leave the body out of what is drawn next (the room's shadows: engine.ts) */
+    setBodyShown: player.setShown,
     get avatarReady() { return player.ready; },
     release() { controls.release(); },
     place: player.place,

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { box, type Builder, cyl, lathe, V } from "@/lib/three/builder";
 import { std } from "@/lib/three/kit";
-import { paint, rng } from "@/lib/three/paint";
+import { paint, paintSheet } from "@/lib/three/paint";
+import { rng } from "@/lib/three/rng";
 import { drawLogo } from "@/lib/three/prints";
 import type { Materials } from "../materials";
 import type { OfficeFonts } from "../textures";
@@ -304,17 +305,24 @@ function labelSlots(print: THREE.CanvasTexture, ink: THREE.CanvasTexture, f: Off
 }
 
 
-export function createClutterKit(fonts: OfficeFonts) {
-  const print = paint(AT, AT, g => {
+export function* createClutterKit(fonts: OfficeFonts) {
+  const print = yield* paintSheet(AT, AT, function* (g) {
     g.fillStyle = PAPER; g.fillRect(0, 0, AT, AT);
     inCell(g, PR.memo, (g, w, h) => drawMemo(g, w, h, fonts));
+    yield;
     inCell(g, PR.cheat, (g, w, h) => drawCheat(g, w, h, fonts));
+    yield;
     inCell(g, PR.org, (g, w, h) => drawOrg(g, w, h, fonts));
+    yield;
     inCell(g, PR.code, (g, w, h) => drawListing(g, w, h, fonts));
+    yield;
     inCell(g, PR.spineA, (g, w, h) => drawSpineA(g, w, h, fonts));
+    yield;
     inCell(g, PR.spineB, (g, w, h) => drawSpineB(g, w, h, fonts));
+    yield;
     drawPhoneParts(g, fonts);
   });
+  yield;
   const ink = paint(AT, AT, g => drawBoxPrint(g, fonts));
   const materials = {
     print: std({ map: print, roughness: 0.85 }),                   // paper, labels, plate inserts
@@ -329,7 +337,7 @@ export function createClutterKit(fonts: OfficeFonts) {
   };
   return { materials, textures: [print, ink] as THREE.Texture[], labels: labelSlots(print, ink, fonts) };
 }
-type Kit = ReturnType<typeof createClutterKit>;
+type Kit = ReturnType<typeof createClutterKit> extends Generator<unknown, infer K> ? K : never;
 export type ClutterKit = Kit;
 type KM = Kit["materials"];
 

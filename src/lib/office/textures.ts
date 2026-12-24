@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { paint, rng } from "@/lib/three/paint";
+import { paint } from "@/lib/three/paint";
+import { rng } from "@/lib/three/rng";
 import { drawLogo } from "@/lib/three/prints";
 
 /* Things only the office needs: the screensaver, his sticky note and mug, the banner. */

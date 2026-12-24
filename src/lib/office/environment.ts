@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { disposeGeometries } from "@/lib/three/renderer";
+import { disposeGeometries, environmentFrom } from "@/lib/three/renderer";
 import { LIGHTS, ROOM } from "./world";
 
 /**
@@ -9,7 +9,7 @@ import { LIGHTS, ROOM } from "./world";
  * comes from the right directions: down from the panels, sideways from the windows.
  * PMREM renders from the origin, so the box is shifted to put the origin at seated eye height.
  */
-export function createOfficeEnvironment(renderer: THREE.WebGLRenderer) {
+export async function createOfficeEnvironment(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   const EYE = 1.15;
   const flat = (r: number, g: number, b: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), side: THREE.DoubleSide });
@@ -36,9 +36,7 @@ export function createOfficeEnvironment(renderer: THREE.WebGLRenderer) {
   for (const x of LIGHTS.xs) for (const z of LIGHTS.zs) add(new THREE.PlaneGeometry(0.6, 1.2), mats.panel, x, ROOM.h - 0.01, z, Math.PI / 2);
   for (const x of [-4.05, -3.2, 0.85, 1.7]) for (let z = -0.8; z > -11; z -= 2.4) add(new THREE.BoxGeometry(1.66, 1.25, 0.05), mats.partition, x, 0.625, z);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(scene, 0.02, 0.05, 40);
-  pmrem.dispose();
+  const env = await environmentFrom(renderer, scene, 0.02, 0.05, 40);
   disposeGeometries(scene);
   for (const m of Object.values(mats)) m.dispose();
   return env;

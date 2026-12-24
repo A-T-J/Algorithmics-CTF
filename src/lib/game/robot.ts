@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { asset } from "@/lib/assets";
 import type { Face, RobotCommand } from "@/lib/heist/protocol";
 import type { Room } from "./rooms";
@@ -92,7 +93,7 @@ export function createRobot(manager: THREE.LoadingManager, prepare?: (model: THR
     if (f !== "normal") faceGoal[MORPH[f]] = 1;
   }
 
-  new GLTFLoader(manager).load(MODEL, gltf => {
+  new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).load(MODEL, gltf => {
     if (disposed) return;
     const model = gltf.scene;
     model.scale.setScalar(HEIGHT / MODEL_HEIGHT);
@@ -344,6 +345,9 @@ export function createRobot(manager: THREE.LoadingManager, prepare?: (model: THR
       s.to.copy(next.stand);
       clipTo("Walking", 0.2);
     },
+
+    /** he is doing something (walking, waving, playing a command), not just breathing at the keypad */
+    get busy() { return s.phase !== "idle" || !!job || !!queue.length || reach > 0 || seated; },
 
     /** Advance the animation. Returns true while he is visible, so his shadow gets redrawn. */
     update(dt: number, _now?: number) {

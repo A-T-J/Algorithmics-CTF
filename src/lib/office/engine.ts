@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { CANCELLED, drain } from "@/lib/slice";
 import { floorMaps } from "@/lib/three/bake";
 import { V } from "@/lib/three/builder";
-import { precompile, precompileShadows, prepareModel, texturesOf, touchPrograms, uploadTextures } from "@/lib/three/prepare";
+import { gpuDone, precompileScene, precompileShadows, prepareModel, texturesOf, touchPrograms, uploadTextures, warmDraws } from "@/lib/three/prepare";
 import { createGpuProfiler } from "@/lib/three/profiler";
-import { createRenderer, disposeGeometries } from "@/lib/three/renderer";
+import { createRenderer, disposeGeometries, HDR } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
+import { loadRenderScale, saveRenderScale } from "@/lib/storage";
 import { createFloorGrid } from "./collision";
 import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
@@ -13,9 +14,10 @@ import { createExplore, type ExploreState } from "./explore";
 import type { Crew } from "./player";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
-import { createScreens } from "./screens";
+import { createScreens, type ScreenPainter } from "./screens";
 import { createSitting, type SeatState, type Sitting } from "./sitting";
 import type { OfficeFonts } from "./textures";
+import { SCREEN_SIZE } from "./props/crt";
 import { buildOffice, createKits, ROOM, SCREEN } from "./world";
 
 export type OfficeMode = "office" | "zoom" | "desk";
@@ -43,6 +45,10 @@ export interface OfficeOptions {
   onSeat?: (state: SeatState) => void;
   /** interact only: the page is showing (on the glass, or the whole window) */
   onScreen?: (shown: boolean) => void;
+  /** interact only: paints the page as it looks now, for your monitor in the 3D office (pagePicture.ts) */
+  paintPage?: ScreenPainter;
+  /** interact only: the page is there to be painted; the picture waits for it, for a while */
+  pageReady?: Promise<unknown>;
   /** the picture is up: built, every shader compiled, your avatar on, fading in from black */
   onReady?: () => void;
   /**
@@ -63,12 +69,16 @@ export interface OfficeHandle {
   sit(): void;
   /** interact only: stand up and walk again (F9) */
   stand(): void;
+  /** interact only: the page changed while you were not in it; paint it on the monitor again */
+  refreshScreen(): void;
   /** parked: move into `host`, take the page's own options (callbacks, overlay, who you are), and start */
   adopt(host: HTMLElement, opts?: Partial<OfficeOptions>): void;
   /** explore only: walk as this crew member (their avatar loads, then replaces whoever walked) */
   setCrew(crew: Crew): void;
   /** built, compiled and drawn once (off screen if parked); rejects with CANCELLED if disposed first */
   readonly built: Promise<void>;
+  /** the GPU was reset under it (driver crash, out of memory) at some point */
+  readonly lost: boolean;
   dispose(): void;
 }
 
@@ -81,8 +91,12 @@ const PATH = new THREE.CatmullRomCurve3([SHOT.pos, V(-0.6, 1.36, 1.1), V(-0.2, 1
 const ZOOM = 3.4, CROSS = 0.55;
 const ease =(k: number) => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
 const BUILDING = "office:build";
-/** how long the fade-in waits for your avatar before going ahead without it */
+/** how long the fade-in waits for your avatar (and the page on your monitor) before going ahead without them */
 const AVATAR_WAIT = 3000;
+/** while your chair turns, its shadow is redrawn every this many frames: too soft to see the steps */
+const SHADOW_EVERY = 2;
+/** ms per frame that is neither too slow nor room to spare: where the average starts */
+const NEUTRAL = 17.5;
 
 /**
  * The office. It is built in slices (lib/slice.ts) and every shader is compiled before the first
@@ -92,7 +106,7 @@ const AVATAR_WAIT = 3000;
 export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeHandle {
   const opts: OfficeOptions = { ...options };           // adopt() brings the page's own callbacks
   const reduce = !!opts.reducedMotion;
-  let parked = !!opts.parked, disposed = false;
+  let parked = !!opts.parked, started = false, disposed = false;
   const cancelled = () => disposed;
   // The room never moves, so its shadows are drawn once (when he has loaded) with a wide soft blur.
   const renderer = createRenderer(host, THREE.VSMShadowMap);
@@ -117,10 +131,11 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   ceilingLight.position.set(1.5, 9, 6.5);
   ceilingLight.target.position.set(0, 0, -1.5);
   ceilingLight.castShadow = true;
-  ceilingLight.shadow.mapSize.set(2048, 2048);
+  // 1024 with half the blur looks the same as 2048 (this soft), and redraws in 5 ms instead of 20 on a UHD 620
+  ceilingLight.shadow.mapSize.set(1024, 1024);
   Object.assign(ceilingLight.shadow.camera, { left: -7, right: 7, top: 9.5, bottom: -9.5, near: 4, far: 12 });
-  ceilingLight.shadow.radius = 9;
-  ceilingLight.shadow.blurSamples = 16;
+  ceilingLight.shadow.radius = 4.5;
+  ceilingLight.shadow.blurSamples = 8;
   ceilingLight.shadow.bias = -0.0006;
   // daylight through the windows at the far end: cool, from the front
   const windowLight = new THREE.DirectionalLight(0xdbe7ff, 0.7);
@@ -134,7 +149,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   const depth = new THREE.DepthTexture(4, 4);
   depth.type = THREE.UnsignedIntType;
   const hdr = new THREE.WebGLRenderTarget(4, 4, {
-    samples: 2, type: THREE.HalfFloatType, depthTexture: depth,   // 4x costs ~11% more on a UHD 620 for no visible gain here
+    ...HDR, samples: 2, depthTexture: depth,       // 4x costs ~11% more on a UHD 620 for no visible gain here
     minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true,
   });
 
@@ -152,18 +167,19 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   function* build() {
     // The office's own reflections, only on glossy things (see below). On every surface they cost
     // ~17 ms a frame on an Intel UHD 620; matte surfaces get the same light from a hemisphere instead.
-    const env = createOfficeEnvironment(renderer);
-    yield;
+    const env = (yield createOfficeEnvironment(renderer)) as THREE.WebGLRenderTarget;   // drain() waits for it
     const { materials: M, textures } = createMaterials(surfaces, opts.fonts);
     yield;
     const kits = yield* createKits(opts.fonts);
-    const screens = createScreens(opts.fonts.mono, !!opts.interact);
-    const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color(2.2, 2.2, 2.2) });
+    const screens = createScreens(opts.fonts.mono, opts.interact ? SCREEN_SIZE : null);
+    // brighter than white, so it glows; the page only a little, or it would dim as the real one fades in over it
+    const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(opts.interact ? 1.35 : 2.2) });
     const office = yield* buildOffice(scene, M, kits, screenMat);
     const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
+    const glossy: THREE.MeshStandardMaterial[] = [];
     for (const m of [...Object.values(M), ...kits.materials] as THREE.MeshStandardMaterial[]) {
-      if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) m.envMap = env.texture;   // metal, glass, glazed mug
+      if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) { m.envMap = env.texture; glossy.push(m); }   // metal, glass, glazed mug
       // 8x anisotropic filtering on a room seen at grazing angles costs ~3 ms a frame on a UHD 620; 4x looks the same
       for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.emissiveMap]) if (t) t.anisotropy = Math.min(t.anisotropy, 4);
     }
@@ -190,7 +206,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const who = pendingCrew ?? opts.crew;
     pendingCrew = null;
     const explore = grid ? createExplore(scene, camera, renderer.domElement, grid, opts.fly ?? true, who, prepareBody, !parked) : null;
-    return { env, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore };
+    return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore };
   }
   let w: ReturnType<typeof build> extends Generator<unknown, infer W> ? W | null : never = null;
   let sitting: Sitting | null = null;
@@ -216,7 +232,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   }
 
   /* ---------- resolution follows the frame rate ---------- */
-  let res = 1;
+  let res = loadRenderScale();                      // where it settled last time, so it doesn't start slow and find out again
   const sizeTargets = () => {
     const wd = Math.max(1, Math.round(VW * PR * res)), ht = Math.max(1, Math.round(VH * PR * res));
     hdr.setSize(wd, ht);
@@ -239,6 +255,16 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     U.tDesk.value = w.screens.desk;
     U.uAspect.value = wd / ht;
     U.uLines.value = Math.round(ht / 3);
+    if (started && !sitting?.landed) { clearTimeout(repaint); repaint = setTimeout(refreshScreen, 200); }   // the page's shape changed too
+  }
+  let repaint: ReturnType<typeof setTimeout> | undefined;
+  function refreshScreen() {
+    if (!w || !opts.paintPage || disposed) return;
+    try {
+      w.screens.show(opts.paintPage, VW / VH);
+    } catch (e) {
+      console.warn("the page could not be painted on the monitor", e);   // an old browser: a dark screen, not a stuck game
+    }
   }
   const ro = new ResizeObserver(resize);
   ro.observe(host);
@@ -277,13 +303,25 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
 
   /* ---------- loop ---------- */
   let clock: THREE.Clock | null = null;
-  let lastT = 0, frameMs = 16, adjustAt = 0, shadowsFor: unknown = null;
+  let lastT = 0, frameMs = NEUTRAL, adjustAt = 0, best = 1, retryAt = 0, probed = false, slow: { res: number; floor: number } | null = null, shadowsFor: unknown = null, turned = 0;
+
+  // The room's shadow map, drawn on its own (a camera that sees nothing) and without you: this kind of map
+  // also takes in whatever only receives shadows, so your shadow would stay behind on the carpet when you left.
+  const blind = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02), nowhere = new THREE.WebGLRenderTarget(1, 1);
+  blind.position.y = -1000;
+  function drawShadows() {
+    w?.explore?.setBodyShown(false);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(nowhere);
+    renderer.render(scene, blind);
+    w?.explore?.setBodyShown(true);
+  }
 
   function frame() {
     if (!w || sitting?.landed) return;           // the CTF's page is the whole window; save the CPU/GPU for Python
     const { screens, post, explore, dev } = w, U = post.uniforms;
     const t = clock ? clock.getElapsedTime() : 0, now = performance.now() / 1000;
-    const dt = Math.min(0.1, t - lastT);
+    const gap = t - lastT, dt = Math.min(0.1, gap);
     lastT = t;
     U.uTime.value = t;
     U.uFade.value = readyAt === null ? 1 : Math.max(0, 1 - (now - readyAt) / 1.2);
@@ -292,7 +330,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     mouse.sx += (mouse.x - mouse.sx) * follow;
     mouse.sy += (mouse.y - mouse.sy) * follow;
 
-    screens.update(now, sitting ? sitting.bootAt : mode === "office" ? null : zoomAt);
+    screens.update(now, mode === "office" ? null : zoomAt);
     if (explore) {
       explore.update(dt);
       sitting?.update(dt, now);
@@ -308,15 +346,51 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     gpu?.poll();
     const live = U.uMix.value < 1;
     if (live) {
-      frameMs += (dt * 1000 - frameMs) * 0.05;
+      // not the gap after sitting at the PC or in another tab, and one long frame is a hitch, not a slow laptop
+      if (gap < 0.25) frameMs += (Math.min(45, dt * 1000) - frameMs) * 0.03;
       if (clock && now > adjustAt && !debugView && !pinned) {
-        if (frameMs > 24 && res > 0.6) { res = Math.max(0.6, res - 0.1); sizeTargets(); adjustAt = now + 1.5; }
-        else if (frameMs < 17.5 && res < 1) { res = Math.min(1, res + 0.05); sizeTargets(); adjustAt = now + 1.5; }
+        // a scale that was too slow isn't tried again for a while, or it would go up and down (and stutter) for ever
+        // (a smooth 60 is 16.7 ms; one frame in twelve missed is already 18)
+        const was = res;
+        if (frameMs > 18) {
+          slow ??= { res, floor: 0 };
+          if (slow.floor) {                          // back at the scale it came from: slower than at the lowest?
+            const pixels = frameMs > slow.floor * 1.15;
+            if (pixels) res = 0.6;
+            adjustAt = now + (pixels ? 60 : 300);
+            slow = null;
+          } else if (res > 0.6) {
+            best = Math.max(0.6, res - 0.05);
+            retryAt = now + 60;
+            res = Math.max(0.6, res - 0.1);
+          } else if (slow.res > 0.6 || !probed) {
+            // As low as it goes and still slow. Maybe it isn't the pixels (on a low battery the browser stops every
+            // page at 30 frames a second), and then it may as well be sharp: go back up and see.
+            slow.floor = frameMs;
+            res = slow.res > 0.6 ? slow.res : 1;     // (it started that low, as remembered: once a visit)
+            probed = true;
+          }
+        } else {
+          slow = null;
+          if (frameMs < 17.1) res = Math.min(now > retryAt ? 1 : best, res + 0.05);
+        }
+        if (res !== was) {
+          sizeTargets();
+          frameMs = NEUTRAL;                         // judge the new scale by its own frames
+          adjustAt = Math.max(adjustAt, now + 1.5);
+          if (!slow) saveRenderScale(res);           // only what turned out smooth is worth starting from next time
+        }
       }
       dev?.pose(t, screens.typing(now));
       // the room's shadows are drawn once (with him, once he's in), and again while your chair turns
       const casters = dev ? dev.model : scene;
-      if (shadowsFor !== casters || sitting?.moving) { renderer.shadowMap.needsUpdate = true; shadowsFor = casters; }
+      if (sitting?.moving) turned++;
+      if (shadowsFor !== casters || turned >= SHADOW_EVERY || (turned && !sitting?.moving)) {   // the last one once it stops
+        gpu?.mark("shadows");
+        drawShadows();
+        shadowsFor = casters;
+        turned = 0;
+      }
       gpu?.mark("scene");
       renderer.setRenderTarget(hdr);
       renderer.render(scene, camera);
@@ -326,7 +400,6 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   }
 
   /** On screen: input on, the page's sitting controls, the loop running; fades up once your avatar is on. */
-  let started = false;
   function start() {
     if (started || !w || disposed) return;
     started = true;
@@ -334,9 +407,9 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     if (opts.interact && w.explore) {
       const o = opts;
       sitting = createSitting({
-        camera, explore: w.explore, chair: w.office.chair, seat: w.office.seat, screens: w.screens, overlay: o.overlay,
+        camera, explore: w.explore, chair: w.office.chair, seat: w.office.seat, overlay: o.overlay,
         size: () => ({ w: VW, h: VH }), reduce,
-        onPrompt: v => o.onPrompt?.(v), onSeat: s => o.onSeat?.(s), onScreen: v => o.onScreen?.(v),
+        onPrompt: v => o.onPrompt?.(v), onSeat: s => o.onSeat?.(s), onScreen: v => o.onScreen?.(v), onRise: refreshScreen,
       });
       addEventListener("keydown", onInteractKey);
     }
@@ -344,19 +417,39 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     lastT = 0;
     adjustAt = performance.now() / 1000 + 2.5;
     renderer.setAnimationLoop(frame);
-    const avatar = w.explore ? Promise.race([w.explore.avatarReady, new Promise(r => setTimeout(r, AVATAR_WAIT))]) : Promise.resolve();
-    avatar.then(() => {
+    const ready = w.explore ? Promise.race([Promise.all([w.explore.avatarReady, opts.pageReady]), new Promise(r => setTimeout(r, AVATAR_WAIT))]) : Promise.resolve();
+    ready.then(() => {
       if (disposed) return;
+      refreshScreen();
       readyAt = performance.now() / 1000;
       opts.onReady?.();
     });
   }
+
+  /* ---------- the GPU was reset ---------- */
+  // three.js sends everything again by itself, except what only ever existed on the GPU: the reflections and the shadows
+  let lost = false;
+  const onLost = () => { lost = true; };
+  const onRestored = () => {
+    if (!w || disposed) return;
+    const { env, glossy } = w;
+    void createOfficeEnvironment(renderer).then(fresh => {
+      if (!w || disposed) return fresh.dispose();
+      for (const m of glossy) m.envMap = fresh.texture;
+      w.env = fresh;
+      env.dispose();
+      shadowsFor = null;
+    });
+  };
+  renderer.domElement.addEventListener("webglcontextlost", onLost);
+  renderer.domElement.addEventListener("webglcontextrestored", onRestored);
 
   /* ---------- build, compile, upload, one frame off screen; then start (or wait to be adopted) ---------- */
   const built = (async () => {
     const budget = () => (parked ? 8 : 40);         // in the background, slices short enough not to drop the page's frames
     w = await drain(build(), budget, cancelled);
     manager.itemEnd(BUILDING);
+    if (lost) onRestored();                         // the reflections were made before the reset
     resize();                                       // the targets the build just made
     document.fonts.load(`30px ${opts.fonts.mono}`).then(() => w?.screens.redraw(), () => {});
     if (gpu) {
@@ -378,7 +471,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     // every program the first frame needs, compiled in parallel without blocking the page
     if (w.explore) w.explore.update(0); else setShot(0, 0);   // the first camera, for the compile
     const [, release] = await Promise.all([
-      precompile(renderer, scene, camera, hdr),
+      precompileScene(renderer, scene, camera, hdr, budget, cancelled),
       precompileShadows(renderer, scene, ceilingLight.shadow.camera),
       w.post.compile(renderer),
     ]);
@@ -389,9 +482,12 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     await texturesDone;
     await drain(uploadTextures(renderer, texturesOf(scene)), budget, cancelled);
 
-    // One frame, black and maybe off screen: the shadow map is drawn (its blur shaders compile now: three
-    // keeps them to itself), and everything else the GPU needs is in place before the picture shows.
+    // Everything drawn once off screen, a little at a time; then one whole frame, black, with the shadows
+    // and the post passes. Nothing is left for the GPU to do for the first time once the picture shows.
+    await warmDraws(renderer, scene, camera, hdr, cancelled, parked ? 4 : 12);
     frame();
+    await gpuDone(renderer);
+    if (disposed) throw CANCELLED;
     if (pendingSignIn) { signIn(pendingSignIn); pendingSignIn = null; }
     if (!parked) start();
   })();
@@ -407,7 +503,9 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
 
   const handle: OfficeHandle = {
     built,
+    get lost() { return lost; },
     signIn,
+    refreshScreen,
     signOut() {
       if (!w || mode === "office") return;
       w.screens.signOut();
@@ -438,6 +536,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(repaint);
       renderer.setAnimationLoop(null);
       ro.disconnect();
       removeEventListener("keydown", onInteractKey);
@@ -457,6 +556,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       disposeGeometries(scene);
       surfaces.dispose();
       hdr.dispose();
+      nowhere.dispose();
       depth.dispose();
       renderer.dispose();
       renderer.forceContextLoss();                  // also frees whatever a build cut short had made

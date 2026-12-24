@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import Game from "@/components/game/Game";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
+import { paintPage } from "@/lib/office/pagePicture";
 import { whenIdle } from "@/lib/slice";
 import { loadPlayer } from "@/lib/storage";
+
+// the CTF and its code editor (~130 KB): downloaded ahead on the pages before this one (lib/preload.ts), and
+// not in the way of the office when this page is opened directly
+const Game = lazy(() => import("@/components/game/Game"));
 
 /**
  * /play: the office in third person. Walk to your PC and press E: you sit down, the camera comes over
  * your shoulder into the monitor, and the CTF's page, laid on the glass, grows to fill the window.
- * F9 stands you back up. The page's layer is placed by the engine (see lib/office/sitting.ts).
- * three.js loads on demand after the page shows. Coming from /crew, the office is already built and
- * compiled there (lib/office/standby.ts) and simply moves onto this page.
+ * F9 stands you back up. The page's layer is placed by the engine (see lib/office/sitting.ts); while you
+ * walk around, the monitor shows a picture of the same page (lib/office/pagePicture.ts), as you left it.
+ * three.js loads on demand after the page shows. Coming from home, join and crew, the office is already
+ * built and compiled (lib/office/standby.ts, components/useStandby.ts) and simply moves onto this page.
  */
 export default function PlayScreen() {
   const host = useRef<HTMLDivElement>(null);
@@ -21,9 +26,11 @@ export default function PlayScreen() {
   const [near, setNear] = useState(false);
   const [seat, setSeat] = useState<SeatState>("walking");
   const [shown, setShown] = useState(false);
-  // the CTF mounts, hidden, once the office is on screen (not while it loads, competing with it): its cameras
-  // get ready while you walk to the PC, not as you sit down. It then stays mounted, keeping its progress.
+  // The CTF mounts hidden and stays mounted, keeping its progress. With its cameras already built on the way here,
+  // at once: the office fades in with the page on your monitor. Otherwise once the office is on screen, so they
+  // don't compete, and the monitor turns on a moment later.
   const [mounted, setMounted] = useState(false);
+  const [cameras] = useState(gate);                  // opens when the CTF's page is all there
   const [ready, setReady] = useState(false);       // the office is on screen, fading in
 
   useEffect(() => {
@@ -31,33 +38,45 @@ export default function PlayScreen() {
     if (!el) return;
     let cancelled = false;
     const me = crewMember(loadPlayer()?.character);     // who you picked on /crew
-    // the office /crew built in the background, or a new one; three.js loads on demand. One task later, so
+    // the office built in the background on the way here, or a new one; three.js loads on demand. One task later, so
     // React's development double effect (mount, unmount, mount) can't take the waiting office and throw it away.
-    const t = setTimeout(() => void import("@/lib/office/standby").then(({ openOffice }) => openOffice(el, { id: me.id, female: me.female }, {
-      overlay: page.current,
-      onPrompt: setNear,
-      onSeat: setSeat,
-      onScreen: setShown,
-      onReady: () => setReady(true),
-    })).then(o => {
+    const t = setTimeout(async () => {
+      const [{ openOffice }, { monitorWaiting }] = await Promise.all([import("@/lib/office/standby"), import("@/lib/game/standby")]);
+      if (cancelled) return;
+      const early = monitorWaiting();
+      if (early) setMounted(true);
+      const o = await openOffice(el, { id: me.id, female: me.female }, {
+        overlay: page.current,
+        paintPage: (g, w, h) => { if (page.current?.firstElementChild) paintPage(page.current, g, w, h); },
+        pageReady: early ? cameras.opened : undefined,
+        onPrompt: setNear,
+        onSeat: setSeat,
+        onScreen: setShown,
+        onReady: () => setReady(true),
+      });
       if (cancelled) o.dispose();
       else office.current = o;
-    }), 0);
+    }, 0);
     return () => {
       cancelled = true;
       clearTimeout(t);
       office.current?.dispose();
       office.current = null;
     };
-  }, []);
+  }, [cameras]);
 
-  // after the fade-in (so it can't stutter), when the page is idle
+  // not mounted yet: after the fade-in (so it can't stutter), when the page is idle
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || mounted) return;
     let cancelIdle = () => {};
     const t = setTimeout(() => { cancelIdle = whenIdle(() => setMounted(true), 1000); }, FADE_MS);
     return () => { clearTimeout(t); cancelIdle(); };
-  }, [ready]);
+  }, [ready, mounted]);
+
+  const onPage = useCallback(() => {
+    cameras.open();
+    office.current?.refreshScreen();                 // the office came first: the monitor turns on now
+  }, [cameras]);
 
   // with the office on screen, Python downloads in the background (it is needed once you sit down)
   useEffect(() => {
@@ -78,10 +97,17 @@ export default function PlayScreen() {
       {walking && near && <div style={PROMPT}>[E] USE PC</div>}
       {/* the engine moves this onto the monitor's glass and back, and owns its inert from then on */}
       <div ref={page} style={PAGE} inert>
-        {mounted && <Game active={shown} onLeave={() => office.current?.stand()} />}
+        {mounted && <Suspense fallback={null}><Game active={shown} onLeave={() => office.current?.stand()} onReady={onPage} /></Suspense>}
       </div>
     </div>
   );
+}
+
+/** Something to wait for, and what ends the wait. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>(resolve => { open = resolve; });
+  return { opened, open: () => open() };
 }
 
 /** the office's fade from black (engine.ts) */

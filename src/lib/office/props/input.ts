@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Builder, V } from "@/lib/three/builder";
-import { paint, rng } from "@/lib/three/paint";
+import { paint } from "@/lib/three/paint";
+import { rng } from "@/lib/three/rng";
 import { drawLogo } from "@/lib/three/prints";
 import type { Materials } from "@/lib/office/materials";
 

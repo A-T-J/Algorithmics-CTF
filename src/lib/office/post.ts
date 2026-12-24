@@ -56,7 +56,8 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
       vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
 
       float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      float px = min(uRadius * uProj.y * 0.5 * uRes.y / -P.z, 48.0);    // world radius in half-res pixels
+      float scale = uProj.y * 0.5 * uRes.y / -P.z;                      // half-res pixels per metre, here
+      float px = min(uRadius * scale, 48.0), R = px / scale;            // close up, 48 pixels are only a few cm: shade by those
       float occ = 0.0;
       for (int i = 0; i < N; i++) {
         float a = (float(i) + noise) / float(N);
@@ -64,8 +65,9 @@ export function createPost(hdr: THREE.Texture, depth: THREE.Texture, desk: THREE
         vec2 uv = vUv + vec2(cos(ang), sin(ang)) * sqrt(a) * px / uRes;
         vec3 v = viewPos(uv) - P;
         float vv = dot(v, v);
-        occ += max(0.0, dot(v, n) + P.z * uBias) / (vv + 0.003) * max(0.0, 1.0 - vv / (uRadius * uRadius));
+        occ += max(0.0, dot(v, n) + P.z * uBias) / (vv + 0.003) * max(0.0, 1.0 - vv / (R * R));
       }
+      occ *= R / uRadius;                                               // the estimator grows as 1 / distance
       float a = max(0.0, 1.0 - uStrength * occ / float(N));
       // light sources take no occlusion, and what is right next to them is lit by them
       a = mix(a, 1.0, smoothstep(1.4, 2.6, dot(textureLod(tHdr, vUv, 1.0).rgb, vec3(0.2126, 0.7152, 0.0722))));

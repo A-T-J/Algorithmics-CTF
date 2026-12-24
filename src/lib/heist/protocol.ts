@@ -83,7 +83,14 @@ export interface RunDone {
   error?: RunError;
 }
 
-export type ToWorker = { type: "run"; runId: number; code: string; spec: RunSpec };
+export type ToWorker = {
+  type: "run";
+  runId: number;
+  code: string;
+  spec: RunSpec;
+  /** a shared byte the page writes 2 (SIGINT) into to stop this run; null without cross-origin isolation */
+  interrupt: Uint8Array | null;
+};
 
 export type FromWorker =
   | { type: "status"; phase: "loading" | "ready" | "failed"; detail?: string }

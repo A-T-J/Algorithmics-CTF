@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { fragment as VSM_FRAGMENT, vertex as VSM_VERTEX } from "three/src/renderers/shaders/ShaderLib/vsm.glsl.js";
-import { drain } from "@/lib/slice";
+import { CANCELLED, drain } from "@/lib/slice";
 
 /*
  * Getting a scene onto the GPU before its first frame, so that frame doesn't stall.
@@ -26,6 +26,24 @@ export function precompile(renderer: THREE.WebGLRenderer, scene: THREE.Object3D,
   renderer.setRenderTarget(target);
   renderer.compile(scene, camera, lights);
   renderer.setRenderTarget(prev);
+  return allProgramsReady(renderer);
+}
+
+/** The same for a whole room: its programs are queued in slices (each takes a few ms to write), then waited for. */
+export async function precompileScene(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera,
+                                      target: THREE.WebGLRenderTarget | null, budget: number | (() => number), cancelled: () => boolean): Promise<void> {
+  function* queue() {
+    const meshes: THREE.Object3D[] = [];
+    scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o); });
+    for (const mesh of meshes) {
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.compile(mesh, camera, scene);         // lit by the scene; a program two meshes share is made once
+      renderer.setRenderTarget(prev);
+      yield;
+    }
+  }
+  await drain(queue(), budget, cancelled);
   return allProgramsReady(renderer);
 }
 
@@ -75,7 +93,8 @@ export function precompileShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   const vsm = renderer.shadowMap.type === THREE.VSMShadowMap;
   casters.traverseVisible(o => {
     const mesh = o as THREE.Mesh, skinned = mesh as THREE.SkinnedMesh;
-    if (!mesh.isMesh || !mesh.castShadow || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+    // (a variance shadow map also draws what only receives shadows: WebGLShadowMap.js, renderObject)
+    if (!mesh.isMesh || !(mesh.castShadow || (vsm && mesh.receiveShadow)) || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
     for (const m of [mesh.material].flat()) {
       const side = m.shadowSide ?? (vsm ? m.side : FLIP[m.side]);
       const map = (m as THREE.MeshStandardMaterial).map ?? null, alphaMap = (m as THREE.MeshStandardMaterial).alphaMap ?? null;
@@ -158,6 +177,56 @@ export function* touchPrograms(renderer: THREE.WebGLRenderer) {
   }
 }
 
+/**
+ * Resolves once the GPU has finished everything asked of it so far, without blocking the page. The GPU
+ * process does one thing at a time: ask it for something that needs an answer (a new WebGL context)
+ * behind a queue of work, and the page freezes until the queue is done, 1.4 s on a UHD 620.
+ */
+export function gpuDone(renderer: THREE.WebGLRenderer): Promise<void> {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 5000;
+  gl.flush();
+  return new Promise(resolve => {
+    const check = () => {
+      const waiting = fence && !gl.isContextLost() && performance.now() < until && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED;
+      if (waiting) { setTimeout(check, 4); return; }
+      if (fence) gl.deleteSync(fence);
+      resolve();
+    };
+    setTimeout(check, 0);
+  });
+}
+
+/** a layer nothing else uses, to draw a few meshes at a time */
+const WARM = 30;
+
+/**
+ * Draw the scene into `target` a few meshes at a time, waiting for the GPU in between. The driver does
+ * the last of its work at each mesh's first draw (its buffers, its final shader code); all in one frame,
+ * that stalls the whole browser. Meshes out of the camera's sight are drawn too, so turning round is smooth.
+ */
+export async function warmDraws(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera,
+                                target: THREE.WebGLRenderTarget, cancelled: () => boolean, batch = 4) {
+  const meshes: THREE.Object3D[] = [], mask = camera.layers.mask;
+  scene.traverseVisible(o => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o);
+    else if ((o as THREE.Light).isLight) o.layers.enable(WARM);     // the same lights, or the programs would differ
+  });
+  for (let i = 0; i < meshes.length; i += batch) {
+    const some = meshes.slice(i, i + batch), culled = some.map(m => m.frustumCulled);
+    for (const m of some) { m.layers.enable(WARM); m.frustumCulled = false; }
+    camera.layers.set(WARM);
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prev);
+    camera.layers.mask = mask;
+    some.forEach((m, k) => { m.layers.disable(WARM); m.frustumCulled = culled[k]; });
+    await gpuDone(renderer);
+    if (cancelled()) throw CANCELLED;
+  }
+}
+
 /** Every texture the scene's materials use. */
 export function texturesOf(root: THREE.Object3D) {
   const out = new Set<THREE.Texture>();
@@ -177,7 +246,27 @@ export function* uploadTextures(renderer: THREE.WebGLRenderer, textures: Iterabl
   for (const t of textures) {
     const img = t.image as { width?: number; complete?: boolean } | undefined;
     if (!img || (img as HTMLImageElement).complete === false) continue;
-    renderer.initTexture(t);
+    if ((t as THREE.DataTexture).isDataTexture && t.version > 0 && t.source.dataReady && (img.width ?? 0) >= 1024) yield* uploadInStrips(renderer, t as THREE.DataTexture);
+    else renderer.initTexture(t);
     yield;
   }
+}
+
+const STRIP = 256;                                 // rows at a time
+
+/** A big picture in memory (the city, 16 MB) a strip at a time: in one go it holds the page up for 170 ms. */
+function* uploadInStrips(renderer: THREE.WebGLRenderer, t: THREE.DataTexture) {
+  const { data, width, height } = t.image, mips = t.generateMipmaps;
+  t.source.dataReady = false;                      // make room for it, but send nothing yet
+  renderer.initTexture(t);
+  t.source.dataReady = true;
+  const from = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, width, height, t.format as THREE.PixelFormat, t.type), at = new THREE.Vector2();
+  from.colorSpace = t.colorSpace;
+  for (let y = 0; y < height; y += STRIP) {
+    yield;
+    const end = Math.min(height, y + STRIP);
+    t.generateMipmaps = mips && end === height;    // the smaller sizes are made once, from the whole
+    renderer.copyTextureToTexture(from, t, new THREE.Box2(new THREE.Vector2(0, y), new THREE.Vector2(width, end)), at.set(0, y));
+  }
+  t.generateMipmaps = mips;
 }

@@ -24,6 +24,18 @@ function assetVersions() {
 
 const YEAR = "public, max-age=31536000, immutable";
 
+/**
+ * Cross-origin isolation, so the page can share the byte that stops a running Python program
+ * (lib/heist/runner.ts). "credentialless": images from other sites need no extra header.
+ */
+const ISOLATE = {
+  source: "/:path*",
+  headers: [
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+    { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+  ],
+};
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -33,8 +45,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     // in development files change under the same URL, so only production caches hard
-    if (process.env.NODE_ENV !== "production") return [];
+    if (process.env.NODE_ENV !== "production") return [ISOLATE];
     return [
+      ISOLATE,
       // models and textures asked for through asset(), with their content hash
       { source: "/assets/:path*", has: [{ type: "query", key: "v" }], headers: [{ key: "Cache-Control", value: YEAR }] },
       // the Python runtime lives in a folder named after its version (scripts/copy-pyodide.mjs)

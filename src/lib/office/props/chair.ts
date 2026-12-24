@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { type Builder, cyl, lathe } from "@/lib/three/builder";
-import { rng } from "@/lib/three/paint";
+import { rng } from "@/lib/three/rng";
 import type { Materials } from "../materials";
 
 /**

@@ -15,8 +15,9 @@ import Screen from "@/components/crt/Screen";
 const ALL_OPEN = process.env.NODE_ENV !== "production";
 
 /** The heist, on the fired dev's green screen: Python on the left, Artificialslop's cameras on the right.
- *  Embedded in the office (PlayScreen): `active` false hides its keys and cameras, `onLeave` adds the key that stands up. */
-export default function Game({ active = true, onLeave }: { active?: boolean; onLeave?: () => void }) {
+ *  Embedded in the office (PlayScreen): `active` false hides its keys and cameras, `onLeave` adds the key that stands up,
+ *  `onReady` says the whole page is there, cameras included. */
+export default function Game({ active = true, onLeave, onReady }: { active?: boolean; onLeave?: () => void; onReady?: () => void }) {
   const [current, setCurrent] = useState(0);
   const [cracked] = useState<boolean[]>(() => TASKS.map(() => false));
   const [locks] = useState<LockState[]>(() => TASKS.map(emptyLock));
@@ -29,6 +30,7 @@ export default function Game({ active = true, onLeave }: { active?: boolean; onL
 
   const run = useCallback(() => {
     // TODO: run the code with Python in the browser and send every vault.check() to the lock
+    // (and set PYTHON_RUNS in lib/preload.ts, so the runtime downloads ahead; runner.warmUp() starts it)
     setOutput(o => [...o, `$ python ${task.file}`, "The Python runner isn't connected yet."]);
   }, [task.file]);
 
@@ -78,7 +80,7 @@ export default function Game({ active = true, onLeave }: { active?: boolean; onL
 
         {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
         <Panel name={task.room.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
-          <CameraMonitor room={current} cracked={cracked} active={active} />
+          <CameraMonitor room={current} cracked={cracked} active={active} onReady={onReady} />
           <LockPanel task={task} lock={locks[current]} />
         </Panel>
       </main>

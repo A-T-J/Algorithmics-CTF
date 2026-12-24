@@ -19,14 +19,18 @@ export default function ServiceWorker() {
     if (!isSecureContext) return;
     // after the page has loaded, so it doesn't compete with it
     const register = () => {
-      navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
-        .then(() => navigator.serviceWorker.ready)
-        .then(reg => {
-          // the scripts and styles this page loaded before the worker existed: keep them too
-          const urls = performance.getEntriesByType("resource").map(e => e.name).filter(u => u.includes("/_next/static/"));
-          reg.active?.postMessage({ type: "keep", urls });
-        })
-        .catch(() => {});
+      const sw = navigator.serviceWorker;
+      // The scripts and styles this page loaded before the worker was in charge: keep them too, or the game can't
+      // start offline. Asked twice: what was still on its way the first time is only listed once it has arrived.
+      const keep = () => {
+        const urls = performance.getEntriesByType("resource").map(e => e.name).filter(u => u.includes("/_next/static/"));
+        sw.controller?.postMessage({ type: "keep", urls });
+      };
+      const inCharge = () => { keep(); setTimeout(keep, 8000); };
+      sw.register("/sw.js", { scope: "/", updateViaCache: "none" }).then(() => {
+        if (sw.controller) inCharge();
+        else sw.addEventListener("controllerchange", inCharge, { once: true });
+      }).catch(() => {});
     };
     if (document.readyState === "complete") register();
     else {

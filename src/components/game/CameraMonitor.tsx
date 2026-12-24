@@ -14,29 +14,36 @@ const CORNERS = [
  * The security cameras: four rooms on one CRT, the live one labelled in inverse video.
  * three.js loads after the page shows, so the rest of the screen is usable right away.
  */
-export default function CameraMonitor({ room, cracked, active = true }: { room: number; cracked: readonly boolean[]; active?: boolean }) {
+export default function CameraMonitor({ room, cracked, active = true, onReady }: {
+  room: number;
+  cracked: readonly boolean[];
+  active?: boolean;
+  /** the cameras are on, or failed to start */
+  onReady?: () => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const monitor = useRef<MonitorHandle | null>(null);
-  const latest = useRef({ room, cracked, active });
+  const latest = useRef({ room, cracked, active, onReady });
 
   useEffect(() => {
-    latest.current = { room, cracked, active };
+    latest.current = { room, cracked, active, onReady };
     monitor.current?.show(room, cracked);
     monitor.current?.setActive(active);
-  }, [room, cracked, active]);
+  }, [room, cracked, active, onReady]);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let cancelled = false;
-    // the monitor built on /crew in the background (lib/game/standby.ts), or a new one; one task later, so
+    // the monitor built in the background on the way here (lib/game/standby.ts), or a new one; one task later, so
     // React's development double effect can't take the waiting monitor and throw it away
     const t = setTimeout(() => void import("@/lib/game/standby").then(({ openMonitor }) => openMonitor(el)).then(m => {
       if (cancelled) { m.dispose(); return; }
       monitor.current = m;
       m.show(latest.current.room, latest.current.cracked);
       m.setActive(latest.current.active);
-    }), 0);
+      return m.built;
+    }).catch(() => {}).then(() => { if (!cancelled) latest.current.onReady?.(); }), 0);
     return () => {
       cancelled = true;
       clearTimeout(t);

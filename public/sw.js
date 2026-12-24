@@ -15,13 +15,15 @@
  * Changing VERSION drops every cache on the next visit. To retire the worker, deploy one whose
  * activate handler deletes its caches and calls self.registration.unregister().
  */
-const VERSION = 1;
+const VERSION = 2;
 const PREFIX = "algoheist-";
 const STATIC = `${PREFIX}static-v${VERSION}`;
 const ASSETS = `${PREFIX}assets-v${VERSION}`;
 const PAGES = `${PREFIX}pages-v${VERSION}`;
-/** most entries a cache keeps; the oldest go first (old deploys' files, avatars not played lately) */
-const LIMITS = { [STATIC]: 400, [ASSETS]: 150, [PAGES]: 40 };
+/** most entries a cache keeps; the oldest go first, except what was used since the worker started */
+const LIMITS = { [STATIC]: 400, [ASSETS]: 200, [PAGES]: 40 };
+/** what this worker has served: in use, whatever its age (a file that never changes is the oldest entry there is) */
+const used = new Set();
 /** the game's pages, kept from the first visit so it can start offline */
 const START_PAGES = ["/", "/join", "/crew", "/play", "/host"];
 /** a page load waits this long for the network before showing the copy it has */
@@ -69,18 +71,62 @@ self.addEventListener("message", event => {
       if (url.origin !== self.location.origin || !url.pathname.startsWith("/_next/static/")) continue;
       if (!(await cache.match(url.href, { ignoreVary: true }))) await cache.add(url.href).catch(() => {});
     }
+    await follow(cache, urls.map(u => new URL(u, self.location.origin).pathname));
     await trim(STATIC);
   })());
 });
 
+/** what follow() has already read */
+const followed = new Set();
+
+/**
+ * Keep every script the game's pages may still ask for, not only those this visit used. The bundler cuts
+ * the same code up differently for each page it is loaded from, so /play opened from /crew and /play
+ * reloaded need different files; without the second set, a reload with no Wi-Fi is a black screen.
+ * Starts from the pages kept and `paths`, and reads its way through the files they name.
+ */
+async function follow(cache, paths) {
+  const named = text => [...text.matchAll(/static\/chunks\/[\w.~-]+\.(?:js|css)/g)].map(m => `/_next/${m[0]}`);
+  const pages = await caches.open(PAGES), todo = [...paths];
+  for (const req of await pages.keys()) todo.push(...named(await (await pages.match(req, { ignoreVary: true })).text()));
+  while (todo.length) {
+    const path = todo.pop();
+    if (followed.has(path) || !path.startsWith("/_next/static/chunks/")) continue;
+    followed.add(path);
+    const url = new URL(path, self.location.origin).href;
+    let res = await cache.match(url, { ignoreVary: true });
+    if (!res) {
+      res = await fetch(url, { priority: "low" }).catch(() => null);
+      if (!res || !res.ok) { if (!res) followed.delete(path); continue; }     // offline: another time
+      await cache.put(url, res.clone());
+    }
+    used.add(url);
+    todo.push(...named(await res.text()));
+  }
+}
+
 /** From the cache; else from the network, keeping a copy. */
 async function cacheFirst(event, name) {
   const cache = await caches.open(name);
+  used.add(event.request.url);
   const hit = await cache.match(event.request, { ignoreVary: true });
-  if (hit) return hit;
+  // A worker's script reads its settings from the #hash of its own URL, and a stored response brings the URL it was
+  // stored under, without one. A response made here has none, so the browser keeps the URL that was asked for.
+  const answer = r => (event.request.destination === "worker" ? new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers }) : r);
+  if (hit) return answer(hit);
   const res = await fetch(event.request);
-  if (res.ok && res.type === "basic") event.waitUntil(cache.put(event.request, res.clone()).then(() => trim(name)).catch(() => {}));
-  return res;
+  if (res.ok && res.type === "basic") {
+    event.waitUntil(cache.put(event.request, res.clone())
+      .then(() => (name === ASSETS ? dropOlder(cache, event.request.url) : undefined))
+      .then(() => trim(name)).catch(() => {}));
+  }
+  return answer(res);
+}
+
+/** A new version of an asset replaces the old one: the same file with another ?v=hash, or Python from another version's folder. */
+async function dropOlder(cache, url) {
+  const file = u => new URL(u).pathname.replace(/^\/pyodide\/[^/]+\//, "/pyodide/");
+  for (const req of await cache.keys()) if (req.url !== url && file(req.url) === file(url)) await cache.delete(req);
 }
 
 /** From the network (keeping a copy); the cached copy if the network fails or is too slow. */
@@ -105,5 +151,11 @@ async function networkFirst(event) {
 async function trim(name) {
   const cache = await caches.open(name);
   const keys = await cache.keys();
-  for (let i = 0; i < keys.length - LIMITS[name]; i++) await cache.delete(keys[i]);
+  let extra = keys.length - LIMITS[name];
+  for (const pass of [k => !used.has(k.url), () => true]) {   // what is in use goes last
+    for (const k of keys) {
+      if (extra <= 0) return;
+      if (pass(k) && await cache.delete(k)) extra--;
+    }
+  }
 }

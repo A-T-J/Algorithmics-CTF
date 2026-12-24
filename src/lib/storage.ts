@@ -8,6 +8,7 @@ import type { EventInfo } from "./events";
 const PLAYER = "algoheist.player";
 const HOSTED = "algoheist.hosted";
 const CODE = "algoheist.code.";
+const SCALE = "algoheist.scale";
 
 /** `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one */
 export interface Player { name: string; team: string | null; event: string; character?: string }
@@ -49,6 +50,10 @@ export const clearHosted = () => write(HOSTED, null);
 export const useHosted = () => useStored<EventInfo>(HOSTED);
 /** The same, outside React. */
 export const loadHosted = () => (typeof localStorage === "undefined" ? null : parse<EventInfo>(localStorage.getItem(HOSTED)));
+
+/** The resolution the office runs smoothly at on this laptop (0.6-1 of the screen's), found while playing (office/engine.ts). */
+export const loadRenderScale = () => Math.min(1, Math.max(0.6, Number(localStorage.getItem(SCALE)) || 1));
+export const saveRenderScale = (v: number) => localStorage.setItem(SCALE, v.toFixed(2));
 
 /** The student's code for a task file, so a refresh never loses work. */
 export const loadCode = (file: string) => localStorage.getItem(CODE + file);

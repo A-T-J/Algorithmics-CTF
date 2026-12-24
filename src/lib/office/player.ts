@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { asset } from "@/lib/assets";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/crew/avatar";
-import { avatarUrl } from "@/lib/crew/roster";
+import { avatarUrl, previewUrl } from "@/lib/crew/roster";
 import type { FloorGrid } from "./collision";
 import type { Controls } from "./controls";
 
@@ -126,7 +126,9 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       const by = (n: string) => gltf.animations.find(a => a.name === n)!;
       return { scene: gltf.scene, clips: { idle: by("idle"), walk: by("walk"), run: by("run") }, kind: "xbot" };
     }
-    const [g, pack] = await Promise.all([loadGltf(avatarUrl(who.id)), loadClips(who.female)]);
+    // no luck with the avatar (the Wi-Fi went): its small preview is on the laptop since /crew, and it can sit too
+    const avatar = loadGltf(avatarUrl(who.id)).catch(() => loadGltf(previewUrl(who.id)));
+    const [g, pack] = await Promise.all([avatar, loadClips(who.female)]);
     tidyAvatar(g.scene);
     const by = (n: string) => pack.find(a => a.name === n);
     const idle = by("idle"), walk = by("walk"), sit = by("sit_down_chair"), stand = by("stand_up_chair");
@@ -139,8 +141,10 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   }
 
   // Each load supersedes the one before; its shaders compile before it shows, so it appears without a stall.
-  let loads = 0;
-  function load(who: Crew | undefined): Promise<void> {
+  // One that fails (the Wi-Fi) is tried again: without a body there is no sitting down at the PC.
+  let loads = 0, again: ReturnType<typeof setTimeout> | undefined;
+  function load(who: Crew | undefined, tries = 1): Promise<void> {
+    clearTimeout(again);
     const n = ++loads;
     const stale = () => disposed || n !== loads;
     return fetchBody(who).then(async body => {
@@ -155,7 +159,10 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       if (stale()) return disposeAvatar(body.scene);
       unload();
       setup(body);
-    }).catch(err => console.warn(who ? "avatar failed to load" : "X Bot failed to load", err));
+    }).catch(err => {
+      console.warn(who ? "avatar failed to load" : "X Bot failed to load", err);
+      if (!stale() && tries < 20) again = setTimeout(() => void load(who, tries + 1), 4000);
+    });
   }
   let ready: Promise<void> = crew === null ? Promise.resolve() : load(crew);
 
@@ -187,6 +194,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
 
+    setShown(v: boolean) { root.visible = v; },
     /** walk as this crew member from now on: their avatar loads, then replaces whoever was walking */
     setCrew(who: Crew) { ready = load(who); return ready; },
     /** resolves once the latest body (setCrew, or the one at the start) is on, or failed to load */
@@ -334,6 +342,7 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
 
     dispose() {
       disposed = true;
+      clearTimeout(again);
       mixer?.stopAllAction();
       disposeAvatar(root);                           // skeletons too: their bone textures live on the GPU
       scene.remove(root, blob);

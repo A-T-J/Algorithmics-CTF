@@ -96,6 +96,7 @@ export const DEFAULT_CREW = "Male_Adult_05";
 export const crewMember = (id: string | null | undefined) => ROSTER.find(r => r.id === id) ?? ROSTER.find(r => r.id === DEFAULT_CREW)!;
 
 const DIR = "/assets/models/rocketbox";
-/** The avatar's model, and the animation pack for its body. */
+/** The avatar's model, its small preview for the crew picker (scripts/optimize-models.mjs), and the animation pack for its body. */
 export const avatarUrl = (id: string) => asset(`${DIR}/${id}.mid.glb`);
+export const previewUrl = (id: string) => asset(`${DIR}/${id}.lo.glb`);
 export const clipsUrl = (female: boolean) => asset(`${DIR}/animations/rocketbox-anims-${female ? "female" : "male"}.glb`);

@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { V } from "@/lib/three/builder";
 import type { Explore } from "./explore";
 import { SCREEN_SIZE } from "./props/crt";
-import type { Screens } from "./screens";
 import { CHAIR_RY, SCREEN } from "./world";
 
 /*
@@ -71,7 +70,6 @@ interface Visit {
 
 export function createSitting(o: {
   camera: THREE.PerspectiveCamera; explore: Explore; chair: THREE.Object3D; seat: { hip: THREE.Vector3; pivot: THREE.Vector3 };
-  screens: Screens;
   /** the CTF's page: laid on the glass on the way in, the whole window once seated */
   overlay?: HTMLElement | null;
   size: () => { w: number; h: number };
@@ -79,13 +77,15 @@ export function createSitting(o: {
   onPrompt?: (near: boolean) => void;
   onSeat?: (state: SeatState) => void;
   onScreen?: (shown: boolean) => void;
+  /** about to back out of the page: the picture on the monitor must match it */
+  onRise?: () => void;
 }) {
-  const { camera, explore, chair, seat, screens } = o;
+  const { camera, explore, chair, seat } = o;
   const rate = o.reduce ? 3 : 1;                  // reduced motion: the same moves, quicker
   let state: SeatState = "walking", near = false, shown = false, chairMoved = false;
   let act: (Visit & { kind: "sit" | "stand"; t0: number; at: number; dur: number; glide: boolean; done: boolean }) | null = null;
   let last: Visit | null = null;
-  let bootAt: number | null = null, turn = 0;
+  let turn = 0;
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   const fromPos = new THREE.Vector3(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion(), _m = new THREE.Matrix4(), UP = V(0, 1, 0);
   const _d = new THREE.Vector3(), _l = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -193,8 +193,6 @@ export function createSitting(o: {
     explore.walkTo(pts, Math.PI + swing);
     camPos.copy(camera.position);
     camLook.copy(camera.position).addScaledVector(camera.getWorldDirection(_d), 2.4);
-    screens.boot();
-    bootAt = now;
     fit();
     act = { kind: "sit", side, swing, from, seat: seatAt, t0: now, at: -1, dur: 0, glide: false, done: false };
     setNear(false);
@@ -205,6 +203,7 @@ export function createSitting(o: {
     if (state !== "seated" || !last) return;
     if (el) { el.style.pointerEvents = "none"; el.inert = true; }
     (document.activeElement as HTMLElement | null)?.blur?.();
+    o.onRise?.();                                    // the page covers the window: nobody sees this frame take longer
     fit();
     project(1);
     act = { kind: "stand", ...last, t0: now, at: -1, dur: 0, glide: false, done: false };
@@ -262,7 +261,7 @@ export function createSitting(o: {
       if (shown) {
         const op = pageOpacity();
         if (op > 0) project(op);
-        else { setShown(false); screens.idle(); bootAt = null; }
+        else setShown(false);
       }
       // the chair swings out with you, then you get up (stand_up_chair carries you forward off the seat)
       turn = a.swing * ease(seg(t, STAND_SWING[0], STAND_SWING[1]));
@@ -297,8 +296,6 @@ export function createSitting(o: {
 
   return {
     sit, stand,
-    /** the monitor's boot lines started typing at this time (null: idle screen) */
-    get bootAt() { return bootAt; },
     /** the page is the whole window: nothing in the office needs drawing */
     get landed() { return state === "seated"; },
     /** the chair (it casts shadows) turned this frame */

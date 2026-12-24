@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { box, Builder, cyl, lathe, rbox } from "./builder";
-import { rng } from "./paint";
+import { rng } from "./rng";
 
 /* The furniture kit shared by every Artificialslop interior: plain materials and props. */
 

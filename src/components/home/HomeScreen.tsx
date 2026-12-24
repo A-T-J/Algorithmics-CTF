@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import KeyBar from "@/components/crt/KeyBar";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
+import { useStandby } from "@/components/useStandby";
 import { useWarmUp } from "@/components/useWarmUp";
 import { clearPlayer, usePlayer } from "@/lib/storage";
 
@@ -24,6 +25,7 @@ const HALF: CSSProperties = {
 export default function HomeScreen() {
   const router = useRouter();
   useWarmUp();                                     // the rest of the game downloads while they choose
+  useStandby();                                    // and the office for /play builds, hidden
   const player = usePlayer();
   const [selected, setSelected] = useState(0);
   const doors = useRef<(HTMLButtonElement | null)[]>([]);

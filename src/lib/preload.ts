@@ -1,5 +1,5 @@
 import { asset, assetsIn, PYODIDE_FILES } from "@/lib/assets";
-import { avatarUrl, clipsUrl, crewMember } from "@/lib/crew/roster";
+import { avatarUrl, clipsUrl, previewUrl, ROSTER } from "@/lib/crew/roster";
 import { loadPlayer } from "@/lib/storage";
 
 /*
@@ -48,8 +48,14 @@ export function warm(urls: string[]): Promise<void> {
   return Promise.all(fresh.map(pull)).then(() => {});
 }
 
+/**
+ * The CTF's Run key doesn't run Python yet (components/game/Game.tsx, `run`). Set this to true with it:
+ * until then the runtime, ~5 MB for every student, would come down the class's Wi-Fi for nothing.
+ */
+const PYTHON_RUNS = false;
+
 /** The Python runtime (~5 MB compressed), for the CTF's Run key. */
-export const preloadPython = () => (connection()?.saveData ? Promise.resolve() : warm(PYODIDE_FILES));
+export const preloadPython = () => (!PYTHON_RUNS || connection()?.saveData ? Promise.resolve() : warm(PYODIDE_FILES));
 
 /** The 3D code, downloaded and parsed now; each module is kept, so the pages that need it start at once. */
 function preloadCode() {
@@ -81,11 +87,12 @@ export async function warmUpGame(prefetch: (href: string) => void) {
   for (const href of ["/join", "/crew", "/play"]) prefetch(href);
   await preloadCode();
   await preloadFonts();
-  const me = crewMember(loadPlayer()?.character);
+  const me = ROSTER.find(p => p.id === loadPlayer()?.character);   // who they played last
   await warm([
     ...assetsIn("/assets/textures/"),                       // the office's and the vault's surfaces
-    clipsUrl(me.female), clipsUrl(!me.female),              // both bodies' motion
-    avatarUrl(me.id),                                       // whoever they played last (or the default)
+    previewUrl((me ?? ROSTER[0]).id),                       // who /crew opens on
+    clipsUrl(true), clipsUrl(false),                        // both bodies' motion
+    ...(me ? [avatarUrl(me.id)] : []),                      // a new student's avatar loads once they have picked it
     asset("/assets/models/algobot.glb"),                    // the robot on the cameras
   ]);
   await preloadPython();

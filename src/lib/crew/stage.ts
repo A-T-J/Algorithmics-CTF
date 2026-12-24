@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { prepareModel } from "@/lib/three/prepare";
 import { FULLSCREEN_VERTEX, fullscreen } from "@/lib/three/renderer";
 import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "./avatar";
-import { avatarUrl, ROSTER } from "./roster";
+import { previewUrl, ROSTER } from "./roster";
 
 /*
  * The crew picker's preview: the avatar rendered small, then turned into terminal green with an
@@ -25,6 +25,7 @@ interface Entry {
 export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string) => void }) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "low-power" });
   renderer.setPixelRatio(1);
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";   // see three/renderer.ts
   renderer.setClearColor(0x000000, 0);
   feed.appendChild(renderer.domElement);
 
@@ -116,7 +117,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
     if (going) return going;
     // the pack downloads alongside the model; without it they just stand still
     const pack = loadClips(p.female).catch(err => { console.warn("clips failed", err); return [] as THREE.AnimationClip[]; });
-    const pr = loadGltf(avatarUrl(id), x => {
+    const pr = loadGltf(previewUrl(id), x => {
       if (id === wanted && x.total) onOsd(`reading ${p.handle} ${Math.round(100 * x.loaded / x.total)}%`);
     }).then(async g => {
       const root = g.scene;
@@ -243,6 +244,7 @@ export function createStage(feed: HTMLElement, { onOsd }: { onOsd: (text: string
       quad.dispose(); post.dispose();
       rt.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();                  // the office needs the memory now, not whenever this is collected
       renderer.domElement.remove();
     },
   };

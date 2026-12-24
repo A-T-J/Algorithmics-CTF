@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { box, Builder, cyl, V } from "@/lib/three/builder";
-import { rng } from "@/lib/three/paint";
+import { rng } from "@/lib/three/rng";
 import type { Materials } from "./materials";
 import { createCeilingKit, suspendedCeiling } from "./props/ceiling";
 import { CHAIR_SEAT_Y, officeChair } from "./props/chair";
@@ -45,7 +45,7 @@ const STAFF: [string, string][] = [
 export function* createKits(fonts: OfficeFonts) {
   const crt = createCrtKit(); yield;
   const input = createInputKit(); yield;
-  const clutter = createClutterKit(fonts); yield;
+  const clutter = yield* createClutterKit(fonts); yield;
   const ceiling = createCeilingKit(); yield;
   const walls = yield* createWallsKit(fonts);
   const kits = { crt, input, clutter, ceiling, walls };

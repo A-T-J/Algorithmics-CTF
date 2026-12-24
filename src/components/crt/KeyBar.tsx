@@ -27,8 +27,9 @@ export default function KeyBar({ keys, active = true, children }: { keys: KeyHin
       const { keys, active } = latest.current;
       if (!active) return;
       const k = keys.find(k => k.key === e.key && k.onPress);
-      if (!k || e.repeat || e.defaultPrevented || e.isComposing) return;
-      e.preventDefault();                          // F5 runs code instead of reloading the page
+      if (!k || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();                          // F5 runs code instead of reloading the page, even held down
+      if (e.repeat) return;
       k.onPress!();
     };
     addEventListener("keydown", onKey);

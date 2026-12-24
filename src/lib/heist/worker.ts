@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
 /*
  * Module worker: loads Pyodide, holds the secrets, runs the student's code, streams events.
- * Works in a plain-http page: no SharedArrayBuffer, no crypto.subtle.
+ * The code runs synchronously, so no message gets in during a run. Stop reaches it through a shared
+ * byte, which needs a cross-origin isolated page (next.config.ts). Without one, as in plain http,
+ * the page replaces the worker (runner.ts). No crypto.subtle, which plain http doesn't have either.
  */
 import type { PyodideAPI } from "pyodide";
 import { PYODIDE_BASE } from "@/lib/assets";
@@ -101,7 +103,7 @@ const heist: HeistApi = {
 
 type RunStudent = (code: string, file: string) => string;
 
-const ready: Promise<RunStudent> = (async () => {
+const ready: Promise<{ py: PyodideAPI; runStudent: RunStudent }> = (async () => {
   post({ type: "status", phase: "loading" });
   // Turbopack starts bundled workers as classic workers (it loads its chunks with importScripts),
   // even with { type: "module" }. Pyodide 314 refuses classic workers, but all it needs is dynamic
@@ -124,7 +126,7 @@ const ready: Promise<RunStudent> = (async () => {
     py.runPython(PRELUDE);
     const runStudent = py.globals.get("run_student") as RunStudent;
     post({ type: "status", phase: "ready" });
-    return runStudent;
+    return { py, runStudent };
   } catch (e) {
     post({ type: "status", phase: "failed", detail: e instanceof Error ? e.message : String(e) });
     throw e;
@@ -135,16 +137,16 @@ ready.catch(() => {});
 // ---------------------------------------------------------------- running
 
 interface PyResult extends RunError {
-  kind: "error" | "alarm" | "steps";
+  kind: "error" | "alarm" | "steps" | "stopped";
 }
 
 scope.onmessage = async (ev: MessageEvent<ToWorker>) => {
   const msg = ev.data;
   if (msg?.type !== "run") return;
 
-  let runStudent: RunStudent;
+  let py: PyodideAPI, runStudent: RunStudent;
   try {
-    runStudent = await ready;
+    ({ py, runStudent } = await ready);
   } catch (e) {
     post({ type: "done", runId: msg.runId, status: "error", checks: 0, ms: 0,
       error: { type: "LoadError", message: "AlgoBot's brain didn't start: " + (e instanceof Error ? e.message : String(e)), line: null } });
@@ -156,6 +158,8 @@ scope.onmessage = async (ev: MessageEvent<ToWorker>) => {
   lastFlush = performance.now();
   out.reset();
   err.reset();
+  // Pyodide turns what the page writes here into SIGINT (prelude.ts)
+  if (msg.interrupt) py.setInterruptBuffer(msg.interrupt);
   const t0 = performance.now();
 
   let res: PyResult | null = null;
@@ -175,12 +179,13 @@ scope.onmessage = async (ev: MessageEvent<ToWorker>) => {
 
   const o = current?.outcome() ?? { allOpen: false, dead: false, checks: 0 };
   current = null;
+  const stopped = res?.kind === "stopped";
   const done: RunDone = {
-    status: o.allOpen ? "opened" : o.dead ? "alarm" : res?.kind === "steps" ? "steps" : res ? "error" : "shut",
+    status: stopped ? "stopped" : o.allOpen ? "opened" : o.dead ? "alarm" : res?.kind === "steps" ? "steps" : res ? "error" : "shut",
     checks: o.checks,
     ms: Math.round(performance.now() - t0),
   };
-  if (res) done.error = { type: res.type, message: res.message, line: res.line };
+  if (res && !stopped) done.error = { type: res.type, message: res.message, line: res.line };
   flush();
   post({ type: "done", runId, ...done });
 

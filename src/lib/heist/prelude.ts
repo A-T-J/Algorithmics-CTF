@@ -132,7 +132,8 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
 
 /** The Python prelude. Runs once per worker; run_student(src, file) runs one program. */
 export const PRELUDE: string = String.raw`
-import sys, types, json, linecache, traceback, builtins, difflib
+import sys, types, json, linecache, traceback, builtins, difflib, signal, time
+import pyodide_js
 import _heist
 
 
@@ -142,6 +143,10 @@ class AlarmTriggered(BaseException):
 
 class TooManySteps(BaseException):
     """A runaway loop."""
+
+
+class Stopped(BaseException):
+    """The page's Stop key, or its 15 s watchdog."""
 
 
 class RobotError(Exception):
@@ -160,8 +165,8 @@ _IMPORT_MSG = "AlgoBot only packed random, string, math and time."
 _INPUT_MSG = ("AlgoBot can't hear you: there's no keyboard inside the vault. "
               "Put the value in a variable instead.")
 
-_run = {"file": "", "alarm": None}
-# set once the alarm or the check limit trips: every later loop step raises it again,
+_run = {"file": "", "alarm": None, "live": False, "stopped": False}
+# set once the alarm, the check limit or a Stop trips: every later loop step raises it again,
 # so a bare except inside a loop cannot keep the program going
 _halt = []
 
@@ -514,10 +519,66 @@ except ValueError:
     pass
 
 
+# ---------------------------------------------------------------- stop
+# No message can reach the worker while Python runs, so the page writes SIGINT into a shared byte
+# (runner.ts), again and again until the run is over. The handler raises nothing itself: that could
+# land in the vault's own code, or be eaten by one except. Instead, from then on every loop step and
+# every function call in the student's file raises, until the program has ended.
+
+def _on_call(code_obj, offset):
+    if code_obj.co_filename != _run["file"]:
+        return _M.DISABLE
+    if _halt:
+        raise _halt[0][0](_halt[0][1])
+
+
+def _on_sigint(signum, frame):
+    if _run["live"] and not _run["stopped"]:
+        _run["stopped"] = True
+        _halt.insert(0, (Stopped, ""))
+        # calls as well as loops: endless recursion has no loop step
+        _M.register_callback(_TOOL, _M.events.PY_START, _on_call)
+        _M.set_events(_TOOL, _M.events.JUMP | _M.events.PY_START)
+
+
+signal.signal(signal.SIGINT, _on_sigint)
+
+_unraisable = sys.unraisablehook
+
+
+def _on_unraisable(u):
+    # a Stop inside __del__ or a closing generator would print a traceback
+    if not _run["stopped"]:
+        _unraisable(u)
+
+
+sys.unraisablehook = _on_unraisable
+
+_nap = time.sleep
+
+
+def sleep(seconds, /):
+    # a long sleep can't be interrupted, so nap in short steps and look for Stop in between
+    if not (isinstance(seconds, (int, float)) and seconds > 0):
+        return _nap(seconds)
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        _nap(min(left, 0.05))
+        pyodide_js.checkInterrupt()
+        if _run["stopped"]:
+            raise Stopped()
+
+
+time.sleep = sleep
+
+
+# ---------------------------------------------------------------- one program
+
 def run_student(src, fn, max_jumps=5_000_000):
     """Runs one program. Returns "" or a JSON error {type, message, line, kind}."""
     _run["file"] = fn
     _run["alarm"] = None
+    _run["stopped"] = False
     _halt.clear()
     linecache.cache[fn] = (len(src), None, src.splitlines(True), fn)
     vault = _make_vault(json.loads(_heist.info()))
@@ -548,15 +609,25 @@ def run_student(src, fn, max_jumps=5_000_000):
         _M.register_callback(_TOOL, _M.events.JUMP, on_jump)
         _M.set_events(_TOOL, _M.events.JUMP)
         try:
+            _run["live"] = True
             exec(code, ns)
         except SystemExit:
             pass
         except BaseException as e:
-            result = _report(e)
+            try:
+                if not _run["stopped"]:
+                    result = _report(e)
+            except Stopped:
+                pass  # Stop came while the report was running the student's own __str__
         finally:
+            _run["live"] = False
             _M.set_events(_TOOL, 0)
             _M.register_callback(_TOOL, _M.events.JUMP, None)
+            _M.register_callback(_TOOL, _M.events.PY_START, None)
 
+        if _run["stopped"]:
+            # nothing to report: the page said "Stopped" when the key was pressed
+            return json.dumps({"type": "Stopped", "message": "", "line": None, "kind": "stopped"})
         if _run["alarm"] is not None and (result is None or result["kind"] != "alarm"):
             # the program swallowed the alarm; it still went off
             line, msg = _run["alarm"]
