@@ -179,8 +179,9 @@ export function createSitting(o: {
   /** how much of the page shows: none behind your head, all of it a little nearer the glass */
   const pageOpacity = () => smooth(seg(FADE_Z[0] - camera.position.z, 0, FADE_Z[0] - FADE_Z[1]));
 
+  /** true: on the way to the chair */
   function sit(now: number) {
-    if (state !== "walking" || !near || explore.state.mode !== "walk" || !explore.canSit) return;
+    if (state !== "walking" || !near || explore.state.mode !== "walk" || !explore.canSit) return false;
     const p = explore.state.position, side = p.x < seat.pivot.x ? -1 : 1;
     const swing = -side * SWIVEL;
     // sit_down_chair backs you onto the seat: you start that far in front of where your hips end up
@@ -197,6 +198,7 @@ export function createSitting(o: {
     act = { kind: "sit", side, swing, from, seat: seatAt, t0: now, at: -1, dur: 0, glide: false, done: false };
     setNear(false);
     setState("sitting");
+    return true;
   }
 
   function stand(now: number) {

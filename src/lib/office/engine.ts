@@ -10,7 +10,7 @@ import { loadRenderScale, saveRenderScale } from "@/lib/storage";
 import { createFloorGrid } from "./collision";
 import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
-import { createExplore, type ExploreState } from "./explore";
+import { createExplore, type Explore, type ExploreState } from "./explore";
 import type { Crew } from "./player";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
@@ -18,7 +18,7 @@ import { createScreens, type ScreenPainter } from "./screens";
 import { createSitting, type SeatState, type Sitting } from "./sitting";
 import type { OfficeFonts } from "./textures";
 import { SCREEN_SIZE } from "./props/crt";
-import { buildOffice, createKits, ROOM, SCREEN } from "./world";
+import { buildOffice, createKits, ROOM, SCREEN, type Staffed } from "./world";
 
 export type OfficeMode = "office" | "zoom" | "desk";
 
@@ -56,6 +56,45 @@ export interface OfficeOptions {
    * until adopt() puts it on the page.
    */
   parked?: boolean;
+  /** explore only: these people still work here, and `play` tells what happens to them (the prologue, lib/prologue) */
+  story?: { staff: readonly [name: string, role: string][]; play: (stage: OfficeStage) => OfficeStory };
+}
+
+/** What a story can use: the scene and everything in it that can move or change. */
+export interface OfficeStage {
+  scene: THREE.Scene;
+  /** the story's own to move while it has the player frozen; the player's again afterwards */
+  camera: THREE.PerspectiveCamera;
+  materials: ReturnType<typeof createMaterials>["materials"];
+  fonts: OfficeFonts;
+  explore: Explore;
+  staffed: Staffed;
+  seat: { hip: THREE.Vector3; pivot: THREE.Vector3 };
+  lights: { ceiling: THREE.DirectionalLight; window: THREE.DirectionalLight; sky: THREE.HemisphereLight };
+  /** a model's shaders compile and its textures upload before it joins the scene */
+  prepare: (model: THREE.Object3D) => Promise<unknown>;
+  /** sit the player down at the PC, from where they stand; false: not near enough, or not ready */
+  sit(): boolean;
+  /** blur what is not `at` this far from the camera (m), by `amount` (1 is a lot); no argument: all sharp */
+  focus(at?: number, amount?: number): void;
+  /** draw the office as `camera` sees it, now; the canvas keeps the picture until this task ends */
+  snap(camera: THREE.PerspectiveCamera): HTMLCanvasElement;
+}
+
+export interface OfficeStory {
+  /** everyone is here: the picture waits for it */
+  ready: Promise<unknown>;
+  /** once a frame, after the player and their camera */
+  update(dt: number, now: number): void;
+  /** how black the picture is, 0-1 */
+  readonly dark: number;
+  /** the player can sit down at the PC and get up (E, F9) */
+  readonly free: boolean;
+  /** while the player sits: draw the office every this many seconds, for a camera on their screen (0: not at all) */
+  readonly feed: number;
+  /** a frame of that was drawn */
+  fed?(): void;
+  dispose(): void;
 }
 
 export type { SeatState };
@@ -124,7 +163,8 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   /* ---------- scene and light ---------- */
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8a8f94);
-  scene.add(new THREE.HemisphereLight(0xf3f2ee, 0x6a6e76, 2.8));
+  const sky = new THREE.HemisphereLight(0xf3f2ee, 0x6a6e76, 2.8);
+  scene.add(sky);
 
   // the grid of ceiling panels, as one soft light from above and a little behind us (so the faces we see are lit)
   const ceilingLight = new THREE.DirectionalLight(0xfff3e4, 1.5);
@@ -170,10 +210,10 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const env = (yield createOfficeEnvironment(renderer)) as THREE.WebGLRenderTarget;   // drain() waits for it
     const { materials: M, textures } = createMaterials(surfaces, opts.fonts);
     yield;
-    const kits = yield* createKits(opts.fonts);
+    const kits = yield* createKits(opts.fonts, !!opts.story);
     const screens = createScreens(opts.fonts.mono, opts.interact ? SCREEN_SIZE : null);
     const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(2.2) });   // brighter than white, so it glows
-    const office = yield* buildOffice(scene, M, kits, screenMat);
+    const office = yield* buildOffice(scene, M, kits, screenMat, opts.story?.staff);
     const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
     const glossy: THREE.MeshStandardMaterial[] = [];
@@ -205,11 +245,26 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const who = pendingCrew ?? opts.crew;
     pendingCrew = null;
     const explore = grid ? createExplore(scene, camera, renderer.domElement, grid, opts.fly ?? true, who, prepareBody, !parked) : null;
-    return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore };
+    const story = opts.story && explore && office.staffed ? opts.story.play({
+      scene, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
+      lights: { ceiling: ceilingLight, window: windowLight, sky },
+      sit: () => sitting?.sit(performance.now() / 1000) ?? false,
+      focus(at = 1, amount = 0) { post.uniforms.uFocus.value = at; post.uniforms.uAperture.value = amount * hdr.height * 0.003; },
+    }) : null;
+    return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore, story };
   }
   let w: ReturnType<typeof build> extends Generator<unknown, infer W> ? W | null : never = null;
   let sitting: Sitting | null = null;
   let releaseShadows = () => {};                    // see precompileShadows
+
+  function snap(from: THREE.PerspectiveCamera) {
+    renderer.setRenderTarget(hdr);
+    renderer.render(scene, from);
+    w!.post.setCamera(from);
+    w!.post.uniforms.uFade.value = 0;
+    w!.post.render(renderer, true);
+    return renderer.domElement;
+  }
 
   function setShot(k: number, t: number) {
     const e = ease(k);
@@ -285,7 +340,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
 
   /* ---------- interact: walk to the PC, E to sit, F9 to stand (sitting.ts) ---------- */
   const onInteractKey = (e: KeyboardEvent) => {
-    if (!sitting || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!sitting || e.repeat || e.ctrlKey || e.metaKey || e.altKey || w?.story?.free === false) return;
     const now = performance.now() / 1000;
     if (e.code === "KeyE") {
       const el = e.target as HTMLElement | null;
@@ -316,9 +371,15 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     w?.explore?.setBodyShown(true);
   }
 
+  let fedAt = 0;
   function frame() {
-    if (!w || sitting?.landed) return;           // the CTF's page is the whole window; save the CPU/GPU for Python
-    const { screens, post, explore, dev } = w, U = post.uniforms;
+    if (!w) return;
+    const { screens, post, explore, dev, story } = w, U = post.uniforms, seated = !!sitting?.landed;
+    if (seated) {                                  // the CTF's page is the whole window; save the CPU/GPU for Python
+      const at = performance.now() / 1000;
+      if (!story?.feed || at - fedAt < story.feed - 0.004) return;
+      fedAt = at;
+    }
     const t = clock ? clock.getElapsedTime() : 0, now = performance.now() / 1000;
     const gap = t - lastT, dt = Math.min(0.1, gap);
     lastT = t;
@@ -333,6 +394,10 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     if (explore) {
       explore.update(dt);
       sitting?.update(dt, now);
+      if (story) {
+        story.update(dt, now);
+        U.uFade.value = Math.max(U.uFade.value, story.dark);
+      }
       post.setCamera(camera);
       opts.onExplore?.(explore.state);
     } else if (mode === "office") setShot(0, t);
@@ -346,8 +411,8 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const live = U.uMix.value < 1;
     if (live) {
       // not the gap after sitting at the PC or in another tab, and one long frame is a hitch, not a slow laptop
-      if (gap < 0.25) frameMs += (Math.min(45, dt * 1000) - frameMs) * 0.03;
-      if (clock && now > adjustAt && !debugView && !pinned) {
+      if (gap < 0.25 && !seated) frameMs += (Math.min(45, dt * 1000) - frameMs) * 0.03;
+      if (clock && now > adjustAt && !debugView && !pinned && !seated) {
         // a scale that was too slow isn't tried again for a while, or it would go up and down (and stutter) for ever
         // (a smooth 60 is 16.7 ms; one frame in twelve missed is already 18)
         const was = res;
@@ -398,6 +463,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     }
     post.render(renderer, live, gpu?.mark);
     gpu?.mark(null);
+    if (seated) story?.fed?.();
   }
 
   /** On screen: input on, the page's sitting controls, the loop running; fades up once your avatar is on. */
@@ -419,7 +485,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     adjustAt = performance.now() / 1000 + 2.5;
     renderer.setAnimationLoop(frame);
     const ready = w.explore ? Promise.race([Promise.all([w.explore.avatarReady, opts.pageReady]), new Promise(r => setTimeout(r, AVATAR_WAIT))]) : Promise.resolve();
-    ready.then(() => {
+    Promise.all([ready, w.story?.ready]).then(() => {
       if (disposed) return;
       refreshScreen();
       readyAt = performance.now() / 1000;
@@ -545,6 +611,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       document.documentElement.removeEventListener("pointerleave", onLeave);
       if (gpu) delete (window as { __office?: unknown }).__office;
       if (w) {
+        w.story?.dispose();
         w.explore?.dispose();
         w.dev?.dispose();
         for (const mat of [...Object.values(w.M), ...w.kits.materials, w.screenMat]) mat.dispose();

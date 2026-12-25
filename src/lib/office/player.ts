@@ -193,6 +193,8 @@ export function createPlayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     get position() { return root.position; },
     get yaw() { return yaw; },
     get speed() { return shownSpeed; },
+    /** the body he walks in now, if it is there yet */
+    get model() { return model; },
 
     setShown(v: boolean) { root.visible = v; },
     /** walk as this crew member from now on: their avatar loads, then replaces whoever was walking */

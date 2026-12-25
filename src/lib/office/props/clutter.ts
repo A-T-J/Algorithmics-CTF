@@ -687,8 +687,11 @@ function pinned(b: Builder, K: KM, c: Cell, w: number, h: number, x: number, y: 
   }
 }
 
-/** Everything on and around the developer's own desk (hero detail). Cubicle frame. Returns the mug group (the engine turns it toward the camera). */
-export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Scene): { mug: THREE.Group } {
+/**
+ * Everything on and around the developer's own desk (hero detail). Cubicle frame. Returns the mug group (the engine turns it toward the camera).
+ * The papers about ADAM go into `news`, which may be a builder of its own (in the prologue they come later).
+ */
+export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Scene, news = b): { mug: THREE.Group } {
   const K = kit.materials;
   // his mug (left of the keyboard); on the right a ring where it usually stands, the plant nobody waters, a pen cup
   const mug = heroMug(M);
@@ -705,12 +708,10 @@ export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Scene)
   deskPhone(b, M, K, -0.48, -0.47, 0.3);
   printouts(b, M, K, -0.55, -0.13, Math.PI / 2 + 0.12);
   // pinned up: the HR memo beside the poster, the org chart over the phone, the cheat sheet behind the CRT
-  b.at(SIDE, 0, 0, -Math.PI / 2, () =>                 // right panel: local x = cubicle z
-    pinned(b, K, cell(PR.memo), 0.21, 0.297, -0.625, 1.005, 0.012, [[-0.085, 0.13], [0.085, 0.13]], 0.012, 11));
-  b.at(0, 0, BACK, 0, () => {
-    pinned(b, K, cell(PR.org), 0.297, 0.21, -0.5, 1.03, -0.01, [[-0.13, 0.086], [0.13, 0.086]], 0.008, 12);
-    pinned(b, K, cell(PR.cheat), 0.21, 0.297, 0.52, 1.01, -0.028, [[0, 0.132]], 0.016, 13);
-  });
+  news.at(SIDE, 0, 0, -Math.PI / 2, () =>              // right panel: local x = cubicle z
+    pinned(news, K, cell(PR.memo), 0.21, 0.297, -0.625, 1.005, 0.012, [[-0.085, 0.13], [0.085, 0.13]], 0.012, 11));
+  news.at(0, 0, BACK, 0, () => pinned(news, K, cell(PR.org), 0.297, 0.21, -0.5, 1.03, -0.01, [[-0.13, 0.086], [0.13, 0.086]], 0.008, 12));
+  b.at(0, 0, BACK, 0, () => pinned(b, K, cell(PR.cheat), 0.21, 0.297, 0.52, 1.01, -0.028, [[0, 0.132]], 0.016, 13));
   return { mug };
 }
 
@@ -835,6 +836,16 @@ export function emptiedDesk(b: Builder, M: Materials, kit: Kit, o: { seed: numbe
     if (r() < 0.5) coffeeRing(b, K, sx + 0.07, sz - 0.05, r() * TAU);
   } else if (roll < 0.5) photoFrame(b, M, sx, sz, r() * TAU);
   else if (roll < 0.7) coffeeRing(b, K, sx, sz, r() * TAU);
+}
+
+/** A desk somebody still works at (the prologue): a mug and some of what people keep. Cubicle frame; clear of the CRT, keyboard and mouse. */
+export function livedInDesk(b: Builder, M: Materials, kit: Kit, o: { seed: number }) {
+  const r = rng(o.seed * 6007 + 11), K = kit.materials;
+  plainMug(b, M, -0.42 + r() * 0.08, TOP, -0.2 - r() * 0.1, r() * TAU);
+  if (r() < 0.6) b.at(-0.76, TOP, -0.62, 0.02, () => binder(b, M, K, cell(PR.spineA), 0.05, K.vinyl));
+  if (r() < 0.5) printouts(b, M, K, -0.6, -0.2, Math.PI / 2 + (r() - 0.5) * 0.5);
+  if (r() < 0.6) photoFrame(b, M, 0.66, -0.5, (r() - 0.5) * 0.8);
+  if (r() < 0.5) penCup(b, M, K, 0.72, -0.2);
 }
 
 /* =====================================================================

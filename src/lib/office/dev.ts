@@ -43,7 +43,7 @@ const CURL = [0.32, 0.38, 0.28], THUMB = [0.1, 0.18, 0.15];   // relaxed bend pe
  * Turn a bone so its descendant `child` lands on the target (world space). getWorldPosition and
  * getWorldQuaternion refresh the bones they read, so no matrix update is needed in between.
  */
-function aim(bone: THREE.Bone, child: THREE.Object3D, target: THREE.Vector3) {
+export function aim(bone: THREE.Bone, child: THREE.Object3D, target: THREE.Vector3) {
   bone.getWorldPosition(_p);
   child.getWorldPosition(_c);
   _d1.subVectors(_c, _p).normalize();

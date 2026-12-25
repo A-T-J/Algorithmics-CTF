@@ -54,6 +54,8 @@ export function createExplore(scene: THREE.Scene, camera: THREE.PerspectiveCamer
     /** leave the body out of what is drawn next (the room's shadows: engine.ts) */
     setBodyShown: player.setShown,
     get avatarReady() { return player.ready; },
+    /** the body you walk in, if it is there yet */
+    get model() { return player.model; },
     release() { controls.release(); },
     place: player.place,
     walkTo: player.walkTo,

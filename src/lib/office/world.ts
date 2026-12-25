@@ -4,11 +4,11 @@ import { rng } from "@/lib/three/rng";
 import type { Materials } from "./materials";
 import { createCeilingKit, suspendedCeiling } from "./props/ceiling";
 import { CHAIR_SEAT_Y, officeChair } from "./props/chair";
-import { createClutterKit, emptiedDesk, heroDesk, namePlate } from "./props/clutter";
+import { createClutterKit, emptiedDesk, heroDesk, livedInDesk, namePlate } from "./props/clutter";
 import { createCrtKit, crt, curvedScreen, SCREEN_LOCAL, SCREEN_SIZE } from "./props/crt";
 import { cubicle } from "./props/cubicle";
 import { createInputKit, HOME_KEYS, keyboard, mouse } from "./props/input";
-import { createWallsKit, dressWalls } from "./props/walls";
+import { createWallsKit, dressWalls, HINGE } from "./props/walls";
 import type { OfficeFonts } from "./textures";
 
 /** The open-plan office, in metres. You sit at the origin facing −z (the windows). */
@@ -19,9 +19,9 @@ const MONITOR = V(0, 0.74, -0.45);
 export const SCREEN = MONITOR.clone().add(SCREEN_LOCAL);
 
 // Your keyboard sits so its home row (F, J) is centred in front of you; the numpad sticks out right.
-const KEYBOARD = V(-(HOME_KEYS.left.x + HOME_KEYS.right.x) / 2, 0.74, -0.15);
-const MOUSE_PAD = V(0.44, 0.74, -0.16);
-const CHAIR_Z = 0.4;
+export const KEYBOARD = V(-(HOME_KEYS.left.x + HOME_KEYS.right.x) / 2, 0.74, -0.15);
+export const MOUSE_PAD = V(0.44, 0.74, -0.16);
+export const CHAIR_Z = 0.4;
 /** how your chair was left: turned a touch off square (it swivels from here) */
 export const CHAIR_RY = 0.04;
 
@@ -41,13 +41,28 @@ const STAFF: [string, string][] = [
   ["Hana Sato", "Developer"], ["Raj Patel", "Tech Lead"], ["Emma Novak", "Developer"], ["Youssef Amrani", "Intern"],
 ];
 
+/** Somebody else's desk: its place (the cubicle's frame), and the glass of its monitor. */
+export interface Desk { x: number; z: number; screen: THREE.Vector3 }
+
+/** The office before the firings (the prologue, lib/prologue): what moves or comes later is left out of the merged room. */
+export interface Staffed {
+  /** everyone else's desk, in the order of their names; their monitors have no picture */
+  desks: Desk[];
+  /** hung from the ceiling by its top edge: scale y from 0 to 1 to let it down */
+  banner: THREE.Group;
+  /** what is on the walls and pinned up because of ADAM */
+  news: THREE.Group;
+  /** the stairwell door's leaf; its origin is the hinge, its width along -x */
+  door: THREE.Group;
+}
+
 /** The printed and painted things each prop family brings. The engine disposes them. Painted in slices (lib/slice.ts). */
-export function* createKits(fonts: OfficeFonts) {
+export function* createKits(fonts: OfficeFonts, staffed = false) {
   const crt = createCrtKit(); yield;
   const input = createInputKit(); yield;
   const clutter = yield* createClutterKit(fonts); yield;
   const ceiling = createCeilingKit(); yield;
-  const walls = yield* createWallsKit(fonts);
+  const walls = yield* createWallsKit(fonts, staffed);
   const kits = { crt, input, clutter, ceiling, walls };
   const all = Object.values(kits) as { materials: Record<string, THREE.Material>; textures: THREE.Texture[] }[];
   return { ...kits, materials: all.flatMap(k => Object.values(k.materials)), textures: all.flatMap(k => k.textures) };
@@ -57,8 +72,10 @@ export type Kits = ReturnType<typeof createKits> extends Generator<unknown, infe
 /* =====================================================================
    The office (built in slices: a generator for drain(), lib/slice.ts)
    ===================================================================== */
-export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material) {
-  const b = new Builder();
+/** `staff`: these people still work here (the prologue), so nothing is packed. */
+export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material, staff?: readonly [name: string, role: string][]) {
+  const b = new Builder(), news = staff ? new Builder() : b, leaf = new Builder();
+  const desks: Desk[] = [];
   const RW = ROOM.x1 - ROOM.x0, RD = ROOM.z1 - ROOM.z0, CX = (ROOM.x0 + ROOM.x1) / 2, CZ = (ROOM.z0 + ROOM.z1) / 2;
 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), M.carpet);
@@ -74,22 +91,44 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x0, ROOM.h / 2, CZ, Math.PI / 2);
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x1, ROOM.h / 2, CZ, -Math.PI / 2);
   b.put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
-  dressWalls(b, M, K.walls);
+  dressWalls(b, M, K.walls, staff && { leaf, news });
   yield;
 
   suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
   yield;
 
   // the ADAM banner over the aisle, hung on two wires; printed both sides, so it reads from either end of the room
-  b.put(box(2.4, 0.79, 0.004), M.banner, 0.3, 2.0, -8.3);
+  const banner = new THREE.Group();
+  if (staff) {
+    banner.position.set(0.3, 2.395, -8.3);
+    const cloth = new THREE.Mesh(box(2.4, 0.79, 0.004).translate(0, -0.395, 0), M.banner);
+    cloth.receiveShadow = true;
+    banner.add(cloth);
+    scene.add(banner);
+  } else b.put(box(2.4, 0.79, 0.004), M.banner, 0.3, 2.0, -8.3);
   for (const x of [-0.84, 1.44]) b.put(cyl(0.0015, 0.0015, 0.31, 4), M.alu, x, 2.545, -8.3);
 
-  /* ---------- everyone else's cubicle: emptied ---------- */
+  /* ---------- everyone else's cubicle: emptied, or not yet ---------- */
   const r = rng(77);
   let who = 0;
   for (const [col, x] of COLUMNS.entries()) for (const z of ROWS) {
     if (x === 0 && z === 0) continue;        // that one is yours
-    const [name, role] = STAFF[who++ % STAFF.length];
+    const names = staff ?? STAFF, [name, role] = names[who++ % names.length];
+    if (staff) {
+      const dx = (r() - 0.5) * 0.06, plate = { name, role, side: col % 2 === 0 ? "right" : "left" } as const;
+      desks.push({ x, z, screen: V(x + dx, 0.74, z - 0.45).add(SCREEN_LOCAL) });
+      b.at(x, 0, z, 0, () => {
+        cubicle(b, M, { detail: "bg", left: col % 2 === 0, tower: r() < 0.6 });
+        b.at(dx, 0.74, -0.45, 0, () => crt(b, M, K.crt, { detail: "bg", body: r() < 0.5 ? M.beigeOld : M.beige, screen: null }));
+        b.at(KEYBOARD.x, KEYBOARD.y, KEYBOARD.z, 0, () => keyboard(b, M, { detail: "bg" }));
+        b.at(MOUSE_PAD.x, MOUSE_PAD.y, MOUSE_PAD.z, 0, () => mouse(b, M, K.input, { detail: "bg", ry: -0.1 }));
+        officeChair(b, M, 0, CHAIR_Z, 0, { detail: "bg", seed: who });
+        livedInDesk(b, M, K.clutter, { seed: who });
+        namePlate(b, M, K.clutter, plate);
+      });
+      yield;
+      continue;
+    }
     b.at(x, 0, z, 0, () => {
       cubicle(b, M, { detail: "bg", left: col % 2 === 0, tower: r() < 0.6 });
       b.at((r() - 0.5) * 0.12, 0.74, -0.45, 0, () => crt(b, M, K.crt, { detail: "bg", body: r() < 0.5 ? M.beigeOld : M.beige, screen: r() < 0.45 ? M.saver : null }));
@@ -123,7 +162,7 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
   officeChair(b, M, 0, CHAIR_Z, CHAIR_RY, { detail: "hero", seed: 1, top });
   top.bake(chair);
   scene.add(chair);
-  const { mug } = heroDesk(b, M, K.clutter, scene);
+  const { mug } = heroDesk(b, M, K.clutter, scene, news);
   yield;
 
   // pinned to the fabric (its face is 7.5 mm inside the panel centre line), between the desk and the top rail
@@ -133,6 +172,16 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
   scene.add(poster);
 
   b.bake(scene);
+  let staffed: Staffed | null = null;
+  if (staff) {
+    const papers = new THREE.Group(), door = new THREE.Group();
+    news.bake(papers);
+    door.position.set(ROOM.x1, 0, HINGE.z);
+    door.rotation.y = HINGE.ry;
+    leaf.bake(door);
+    scene.add(papers, door);
+    staffed = { desks, banner, news: papers, door };
+  }
   yield;
 
   /** where he sits: hips ~9 cm over the cushion, fingers on the home row, eyes on the screen; the chair turns on `pivot` */
@@ -142,5 +191,5 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
     screen: SCREEN,
     pivot: V(0, 0, CHAIR_Z),
   };
-  return { layout: b.layout, mug, seat, chair };
+  return { layout: b.layout, mug, seat, chair, staffed };
 }

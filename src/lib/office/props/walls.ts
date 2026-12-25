@@ -148,9 +148,10 @@ const card = (w: number, h: number, r: Rect) => onTile(new THREE.PlaneGeometry(w
 
 /* ===================================================================== kit */
 
-export function* createWallsKit(fonts: OfficeFonts) {
+/** `before`: ADAM hasn't come yet, so nothing on the whiteboard is his (the prologue). */
+export function* createWallsKit(fonts: OfficeFonts, before = false) {
   const city = cityPixels(ROOM.z0);               // starts now, on another thread
-  const prints = yield* paintSheet(A, A, g => paintPrints(g, fonts));
+  const prints = yield* paintSheet(A, A, g => paintPrints(g, fonts, before));
   yield;
   const view = cityTexture((yield city) as Uint8Array<ArrayBuffer>);   // drain() waits for it
   const outside = glow(3, view);                  // a bright overcast day: blooms around the frames
@@ -175,20 +176,25 @@ export function* createWallsKit(fonts: OfficeFonts) {
 type WallsKit = ReturnType<typeof createWallsKit> extends Generator<unknown, infer K> ? K : never;
 type Kit = WallsKit["materials"];
 
-export function dressWalls(b: Builder, M: Materials, kit: WallsKit) {
-  const K = kit.materials;
+/** What the prologue moves, in builders of its own: the door's leaf (its origin: HINGE), and what is only hung up once ADAM is here. */
+export interface WallParts { leaf: Builder; news: Builder }
+
+export function dressWalls(b: Builder, M: Materials, kit: WallsKit, parts?: WallParts) {
+  const K = kit.materials, news = parts?.news ?? b;
   skirting(b, M);
   windowWall(b, M, K);
   b.at(ROOM.x1, 0, 0, -Math.PI / 2, () => {
-    door(b, M, K, DOOR);
+    door(b, M, K, DOOR, parts?.leaf);
     extinguisher(b, M, K, -3.6);
     whiteboard(b, M, K, -5.05);
     clock(b, M, K, -6.75);
-    framed(b, M.steelLight, K.gloss, -7.6, 1.62, 0.62, 0.86, 0.022, 0.014, TILE.poster);
-    framed(b, M.black, K.gloss, -8.4, 1.6, 0.42, 0.52, 0.03, 0.022, TILE.eotm, 0.012);   // hung slightly crooked
     copier(b, M, K, -9.4);
-    framed(b, M.steelLight, K.matte, -10.65, 1.62, 1.2, 0.9, 0.022, 0.02, TILE.cork);
     cooler(b, M, K, -11.85);
+  });
+  news.at(ROOM.x1, 0, 0, -Math.PI / 2, () => {
+    framed(news, M.steelLight, K.gloss, -7.6, 1.62, 0.62, 0.86, 0.022, 0.014, TILE.poster);
+    framed(news, M.black, K.gloss, -8.4, 1.6, 0.42, 0.52, 0.03, 0.022, TILE.eotm, 0.012);   // hung slightly crooked
+    framed(news, M.steelLight, K.matte, -10.65, 1.62, 1.2, 0.9, 0.022, 0.02, TILE.cork);
   });
 }
 
@@ -196,6 +202,9 @@ export function dressWalls(b: Builder, M: Materials, kit: WallsKit) {
 
 const DOOR = -2.35;                                 // stairwell door centre, world z
 const DOOR_HALF = 0.511;                            // half its frame's outside width
+const LEAF_W = 0.915;
+/** the door's hinge (its leaf is 0.915 m wide, towards the windows), on the wall at ROOM.x1 */
+export const HINGE = { z: DOOR + LEAF_W / 2, ry: -Math.PI / 2, w: LEAF_W };
 const SKIRT: V2[] = [[0.013, 0], [0.0095, 0.0025], [0.0062, 0.0068], [0.0046, 0.013], [0.0046, 0.094], [0.0036, 0.0988], [0.0016, 0.1], [0, 0.1]];
 
 function skirting(b: Builder, M: Materials) {
@@ -290,33 +299,20 @@ function blind(b: Builder, M: Materials, xc: number, w: number, st: Blind) {
 
 /* ===================================================================== right wall */
 
-function door(b: Builder, M: Materials, K: Kit, x: number) {
-  const DW = 0.915, DH = 2.13, FW = 0.05, FD = 0.03, face = 0.014;
+/** `leaf`: the part that swings, in a builder of its own whose origin is the hinge; without it the door is built shut. */
+function door(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
+  const DW = LEAF_W, DH = 2.13, FW = 0.05, FD = 0.03;
   // hollow-metal frame 3 cm proud of the wall; the leaf sits 16 mm back inside it
   const jambH = DH + 0.012 + FW;
   for (const s of [-1, 1]) b.put(cbox(FW, jambH, FD, 0.004), M.steel, x + s * (DW / 2 + 0.003 + FW / 2), jambH / 2, FD / 2);
   b.put(cbox(DW + 0.006 + 2 * FW, FW, FD, 0.004), M.steel, x, DH + 0.012 + FW / 2, FD / 2);
-  b.put(cbox(DW, DH, 0.012, 0.003), K.door, x, 0.008 + DH / 2, 0.008);
-  // narrow wired-glass vision panel on the latch side, in a painted bead
-  const vx = x - DW / 2 + 0.17, vy = 1.55, vw = 0.1, vh = 0.72;
-  b.put(card(vw, vh, TILE.wire), K.gloss, vx, vy, face + 0.002);
-  for (const s of [-1, 1]) {
-    b.put(cbox(0.02, vh + 0.04, 0.008, 0.003), K.door, vx + s * (vw / 2 + 0.01), vy, face + 0.004);
-    b.put(cbox(vw, 0.02, 0.008, 0.003), K.door, vx, vy + s * (vh / 2 + 0.01), face + 0.004);
+  if (leaf) leaf.at(-x - DW / 2, 0, 0, 0, () => doorLeaf(leaf, M, K, x, DW, DH));
+  else {
+    doorLeaf(b, M, K, x, DW, DH);
+    const cx = x + DW / 2 - 0.2;                        // the closer's arm, to a shoe on the frame
+    b.put(box(0.26, 0.012, 0.016), M.steelLight, cx - 0.24, 2.125, 0.05);
+    b.put(cbox(0.05, 0.05, 0.03, 0.005), M.steelLight, cx - 0.37, 2.155, 0.045);
   }
-  b.put(card(0.2, 0.1, TILE.stair), K.gloss, x + 0.14, 1.58, face + 0.002);
-  // push bar (the door swings out into the stairwell), kick plate
-  const by = 1.0, bx0 = x - DW / 2 + 0.1, bx1 = x + DW / 2 - 0.07;
-  b.put(cbox(0.1, 0.11, 0.06, 0.008), M.steelLight, bx0, by, face + 0.03);
-  b.put(cbox(0.05, 0.09, 0.055, 0.008), M.steelLight, bx1, by, face + 0.0275);
-  b.put(cyl(0.017, 0.017, bx1 - bx0, 14), M.alu, (bx0 + bx1) / 2, by, face + 0.04, 0, 0, Math.PI / 2);
-  b.put(box(DW - 0.04, 0.25, 0.0016), M.steelLight, x, 0.14, face + 0.0012);
-  // parallel-arm closer on the hinge side, its arm running under the head to a shoe on the frame
-  const cx = x + DW / 2 - 0.2, cy = DH - 0.05;
-  b.put(cbox(0.28, 0.055, 0.05, 0.008), M.steelLight, cx, cy, face + 0.025);
-  b.put(cyl(0.01, 0.01, 0.02, 10), M.steelLight, cx - 0.11, cy + 0.035, face + 0.035);
-  b.put(box(0.26, 0.012, 0.016), M.steelLight, cx - 0.24, 2.125, 0.05);
-  b.put(cbox(0.05, 0.05, 0.03, 0.005), M.steelLight, cx - 0.37, 2.155, 0.045);
   // EXIT sign on a wall plate, flag-mounted so it reads along the aisle; lit faces both sides
   const ey = 2.36;
   b.put(cbox(0.07, 0.2, 0.02, 0.004), K.enamel, x, ey, 0.01);
@@ -332,6 +328,29 @@ function door(b: Builder, M: Materials, K: Kit, x: number) {
   b.put(inSwatch(cbox(0.1, 0.13, 0.05, 0.006), "red"), K.gloss, px, 1.22, 0.025);
   b.put(card(0.088, 0.115, TILE.pull), K.gloss, px, 1.22, 0.052);
   b.put(inSwatch(cbox(0.06, 0.018, 0.022, 0.004), "white"), K.gloss, px, 1.225, 0.06);
+}
+
+function doorLeaf(b: Builder, M: Materials, K: Kit, x: number, DW: number, DH: number) {
+  const face = 0.014;
+  b.put(cbox(DW, DH, 0.012, 0.003), K.door, x, 0.008 + DH / 2, 0.008);
+  // narrow wired-glass vision panel on the latch side, in a painted bead
+  const vx = x - DW / 2 + 0.17, vy = 1.55, vw = 0.1, vh = 0.72;
+  b.put(card(vw, vh, TILE.wire), K.gloss, vx, vy, face + 0.002);
+  for (const s of [-1, 1]) {
+    b.put(cbox(0.02, vh + 0.04, 0.008, 0.003), K.door, vx + s * (vw / 2 + 0.01), vy, face + 0.004);
+    b.put(cbox(vw, 0.02, 0.008, 0.003), K.door, vx, vy + s * (vh / 2 + 0.01), face + 0.004);
+  }
+  b.put(card(0.2, 0.1, TILE.stair), K.gloss, x + 0.14, 1.58, face + 0.002);
+  // push bar (the door swings out into the stairwell), kick plate
+  const by = 1.0, bx0 = x - DW / 2 + 0.1, bx1 = x + DW / 2 - 0.07;
+  b.put(cbox(0.1, 0.11, 0.06, 0.008), M.steelLight, bx0, by, face + 0.03);
+  b.put(cbox(0.05, 0.09, 0.055, 0.008), M.steelLight, bx1, by, face + 0.0275);
+  b.put(cyl(0.017, 0.017, bx1 - bx0, 14), M.alu, (bx0 + bx1) / 2, by, face + 0.04, 0, 0, Math.PI / 2);
+  b.put(box(DW - 0.04, 0.25, 0.0016), M.steelLight, x, 0.14, face + 0.0012);
+  // parallel-arm closer on the hinge side
+  const cx = x + DW / 2 - 0.2, cy = DH - 0.05;
+  b.put(cbox(0.28, 0.055, 0.05, 0.008), M.steelLight, cx, cy, face + 0.025);
+  b.put(cyl(0.01, 0.01, 0.02, 10), M.steelLight, cx - 0.11, cy + 0.035, face + 0.035);
 }
 
 const EXT: V2[] = [[0, 0], [0.055, 0], [0.064, 0.012], [0.065, 0.03], [0.065, 0.34], [0.06, 0.38], [0.045, 0.405], [0.02, 0.415], [0, 0.415]];
@@ -525,11 +544,11 @@ function fit(g: Ctx, text: string, max: number, size: number, font: (px: number)
   return px;
 }
 
-function* paintPrints(g: Ctx, F: OfficeFonts) {
+function* paintPrints(g: Ctx, F: OfficeFonts, before: boolean) {
   g.fillStyle = "#8a8a8a";
   g.fillRect(0, 0, A, A);
   Object.values(SWATCH).forEach((c, i) => { const [x, y] = swatchXY(i); g.fillStyle = c; g.fillRect(x, y, 64, 64); });
-  inTile(g, TILE.board, "#f4f5f4", (w, h) => whiteboardText(g, w, h, F));
+  inTile(g, TILE.board, "#f4f5f4", (w, h) => whiteboardText(g, w, h, F, before));
   yield;
   inTile(g, TILE.poster, "#10203d", (w, h) => coffeePoster(g, w, h, F));
   yield;
@@ -583,8 +602,8 @@ function arrow(g: Ctx, x0: number, y0: number, x1: number, y1: number) {
   g.stroke();
 }
 
-/** Sprint 48, reassigned. Letters 7-13 cm tall so it reads from the camera, 8 m away. */
-function whiteboardText(g: Ctx, w: number, h: number, F: OfficeFonts) {
+/** Sprint 48, reassigned (`before`: still ours). Letters 7-13 cm tall so it reads from the camera, 8 m away. */
+function whiteboardText(g: Ctx, w: number, h: number, F: OfficeFonts, before = false) {
   const r = rng(48);
   const s = g.createLinearGradient(0, 0, w, h);
   stops(s, [[0, "#f7f8f7"], [0.5, "#eef0ef"], [1, "#f5f6f5"]]);
@@ -613,6 +632,7 @@ function whiteboardText(g: Ctx, w: number, h: number, F: OfficeFonts) {
     g.fillText(t, 40, 0);
     const tw = g.measureText(t).width;
     ink(RED, 50); g.lineWidth = 6;
+    if (before) { g.restore(); return; }              // nobody's job has gone anywhere yet
     if (i < 4) {
       g.beginPath(); g.moveTo(30, -17 + (r() - 0.5) * 8); g.lineTo(52 + tw, -22 + (r() - 0.5) * 8); g.stroke();
       arrow(g, 70 + tw, -16, 124 + tw, -18);
