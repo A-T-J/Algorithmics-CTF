@@ -299,6 +299,13 @@ function labelSlots(print: THREE.CanvasTexture, ink: THREE.CanvasTexture, f: Off
   return {
     /** printed insert: name over role */
     plate: (name: string, role: string) => slot(plates, PLATES, `${name}\n${role}`, platePx, pg, print, (g, w, h) => drawPlate(g, w, h, name, role, f)),
+    /** another name on the insert that was painted for `was` */
+    replate(was: readonly [name: string, role: string], now: readonly [name: string, role: string]) {
+      const i = [...plates.keys()].indexOf(was.join("\n"));
+      if (i < 0) return;
+      inCell(pg, platePx(i), (g, w, h) => drawPlate(g, w, h, ...now, f));
+      print.needsUpdate = true;
+    },
     /** felt-tip on cardboard; "\n" breaks the line */
     marker: (s: string) => slot(marks, MARKS, s, markPx, ig, ink, (g, w, h) => drawMarker(g, w, h, s, f)),
   };

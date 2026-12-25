@@ -1,4 +1,4 @@
-import { ROSTER, type Recruit } from "@/lib/crew/roster";
+import { avatarUrl, previewUrl, ROSTER, type Recruit } from "@/lib/crew/roster";
 
 /** Who sits at each of the 19 other desks (world.ts's order: four columns from the left, front to back); "" is out today. */
 const SEATS = [
@@ -15,6 +15,8 @@ export interface Seat { who: Recruit; desk: number }
 
 /** The first to go: next to the door. */
 export const FIRST = 15;
+/** the models of the film's people, to download ahead (lib/preload.ts): the two in close-ups are the sharp ones */
+export const castUrls = () => SEATS.flatMap((id, desk) => (id ? [(desk === FIRST || desk === 5 ? avatarUrl : previewUrl)(id)] : []));
 /** Two people beside your desk, who work with you in a team event: they stay. */
 export const MATES = [14, 10];
 

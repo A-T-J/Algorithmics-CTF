@@ -115,12 +115,42 @@ function createTypewriter(sans: string, mono: string) {
     });
     texture.needsUpdate = true;
   }
+
+  /* a broken picture: strips of it slide sideways, the colours come apart, and in between it is already the other text */
+  const FRAME = 0.045;
+  let broken: { from: string[]; to: string[]; t: number; dur: number; next: number } | null = null;
+  const all = () => lines.join("").length, some = (a: number, b: number) => a + Math.random() * (b - a);
+  function tear(b: NonNullable<typeof broken>) {
+    lines = Math.random() < b.t / b.dur ? b.to : b.from;
+    n = all(); shown = -1;
+    draw();
+    const c = texture.image as HTMLCanvasElement;
+    g.globalCompositeOperation = "lighter";
+    for (const [dx, colour] of [[-some(5, 14), "#ff1f4b"], [some(5, 14), "#12d9ff"]] as const) { g.fillStyle = colour; lines.forEach((l, i) => g.fillText(l, 44 + dx, 146 + i * 60)); }
+    g.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 9; i++) { const y = some(0, 450), h = some(8, 52); g.drawImage(c, 0, y, 640, h, some(-110, 110), y, 640, h); }
+    for (let i = 0; i < 4; i++) { g.fillStyle = ["#12d9ff", "#ff1f4b", "#fff"][i % 3]; g.fillRect(some(0, 560), some(0, 470), some(30, 220), some(3, 12)); }
+    if (Math.random() < 0.2) { g.fillStyle = "rgba(0,0,0,0.7)"; g.fillRect(0, 0, 640, 480); }
+  }
+
   return {
     texture,
+    /** the text on it breaks up for `seconds` and comes back as `to` (blue pictures only) */
+    glitch(to: string[], seconds: number) { broken = { from: lines, to, t: 0, dur: seconds, next: 0 }; },
     /** `typed`: this many letters are there already */
-    write(text: string[], o: { cps?: number; blue?: boolean; typed?: number } = {}) { lines = text; n = o.typed ?? 0; shown = -1; cps = o.cps ?? 14; blue = o.blue ?? true; draw(); },
-    get done() { return n >= lines.join("").length; },
-    update(dt: number) { if (!lines.length) return; n = Math.min(lines.join("").length, n + dt * cps); draw(); },
+    write(text: string[], o: { cps?: number; blue?: boolean; typed?: number } = {}) { broken = null; lines = text; n = o.typed ?? 0; shown = -1; cps = o.cps ?? 14; blue = o.blue ?? true; draw(); },
+    update(dt: number) {
+      if (broken) {
+        const b = broken;
+        b.t += dt;
+        if (b.t >= b.dur) { broken = null; lines = b.to; n = all(); shown = -1; draw(); }
+        else if (b.t >= b.next) { b.next = b.t + FRAME; tear(b); }
+        return;
+      }
+      if (!lines.length) return;
+      n = Math.min(all(), n + dt * cps);
+      draw();
+    },
   };
 }
 
@@ -153,6 +183,9 @@ export function createSet(stage: OfficeStage) {
     return { mesh, code: glow(1.05, map) };
   });
   const show = (i: number, p: Picture) => { monitors[i].mesh.material = p === "code" ? monitors[i].code : flat[p]; };
+  // each picture is on some monitor while the office gets ready, so all of them are on the GPU before the film
+  const all: Picture[] = ["code", "sheet", "mail", "adam", "logo", "write", "off"];
+  monitors.forEach((_, i) => show(i, all[i % all.length]));
 
   /* ---------- ceiling lights: a dark sheet over each lit panel, and less light in the room ---------- */
   const lampGeo = new THREE.PlaneGeometry(0.552, 1.152), dark = new THREE.MeshBasicMaterial({ color: 0x15171a });

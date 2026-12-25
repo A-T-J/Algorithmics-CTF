@@ -12,9 +12,8 @@ import type { Kind, Line } from "@/components/game/useRun";
 import { hintFor } from "@/lib/heist/hints";
 import type { RobotCall, RunDone, RunSpec } from "@/lib/heist/protocol";
 import * as runner from "@/lib/heist/runner";
-import { loadCode } from "@/lib/storage";
+import { loadCode, START_FILE as FILE } from "@/lib/storage";
 
-export const FILE = "start.py";
 const STARTER = `# ADAM switched AlgoBot off.
 # This old computer can still reach him.
 #
@@ -25,10 +24,10 @@ const STARTER = `# ADAM switched AlgoBot off.
 const SPEC: RunSpec = { file: FILE, locks: [], multi: true, sticky: false, rooms: ["room1"] };
 
 /**
- * Your screen before the first room: Python on the left, the office's own camera on the right. What you
- * write runs for real; AlgoBot does it in the office (`perform`), and `goto` ends the page (`onGone`).
+ * The PC before the first room: Python on the left, the office's own camera on the right. What you write
+ * runs for real; AlgoBot does it in the office (`perform`), and with `goto` he leaves it, which ends this page.
  */
-export default function PrologueDesk({ active, signal, feed, still, perform, onType, onGone }: {
+export default function StartDesk({ active, signal, feed, still, perform, onType, onLeave, onReady }: {
   active: boolean;
   /** false: the camera's picture is gone, only static is left */
   signal: boolean;
@@ -38,7 +37,9 @@ export default function PrologueDesk({ active, signal, feed, still, perform, onT
   still: RefObject<HTMLCanvasElement | null>;
   perform: (call: RobotCall) => Promise<void>;
   onType: () => void;
-  onGone: () => void;
+  onLeave: () => void;
+  /** the page is there, to be painted on the monitor */
+  onReady: () => void;
 }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
@@ -51,6 +52,7 @@ export default function PrologueDesk({ active, signal, feed, still, perform, onT
     const off = runner.onStatus(s => setPython(s.phase));
     return () => { alive.current = false; off(); };
   }, []);
+  useEffect(() => onReady(), [onReady]);
   useEffect(() => {
     if (!active) return;
     runner.warmUp();
@@ -108,10 +110,7 @@ export default function PrologueDesk({ active, signal, feed, still, perform, onT
       },
       done: d => {
         finish(d);
-        void queue.then(() => {
-          if (!alive.current) return;
-          if (gone) onGone(); else setBusy(false);
-        });
+        void queue.then(() => { if (alive.current) setBusy(false); });
       },
     });
   }
@@ -138,7 +137,7 @@ export default function PrologueDesk({ active, signal, feed, still, perform, onT
           {say && <p aria-live="polite" className="osd pointer-events-none text-ph-hi" style={{ position: "absolute", left: 12, top: 20, maxWidth: "70%", background: "rgb(6 16 8 / 0.9)", padding: "0 1ch" }}>ALGOBOT&gt; {say}</p>}
         </Panel>
       </main>
-      <KeyBar active={active} keys={[{ key: "F5", label: "Run", onPress: run }]} />
+      <KeyBar active={active} keys={[{ key: "F5", label: "Run", onPress: run }, { key: "F9", label: "Leave PC", onPress: onLeave }]} />
     </Screen>
   );
 }

@@ -3,6 +3,7 @@ import { disposeAvatar, inPlace, loadClips, loadGltf, tidyAvatar } from "@/lib/c
 import { avatarUrl, previewUrl, type Recruit } from "@/lib/crew/roster";
 import { CHAIR_Z, type Desk, KEYBOARD, MOUSE_PAD } from "@/lib/office/world";
 import { HOME_KEYS } from "@/lib/office/props/input";
+import type { OfficeStage } from "@/lib/office/engine";
 import { V } from "@/lib/three/builder";
 import { createArms, type Keys, type Task } from "./arms";
 import { blend, createWalker } from "./walker";
@@ -23,20 +24,19 @@ export interface Props { blob: THREE.Mesh; box: THREE.Object3D }
  * Somebody who works here: a Rocketbox avatar that sits and types, stands, claps, walks out with a box.
  * `near` people are seen close up, so they get the sharp textures.
  */
-export async function createPerson(scene: THREE.Scene, who: Recruit, near: boolean, props: Props, seed: number, prepare: (m: THREE.Object3D) => Promise<unknown>) {
+export async function createPerson({ scene, prepare, warm }: Pick<OfficeStage, "scene" | "prepare" | "warm">, who: Recruit, near: boolean, props: Props, seed: number) {
   const [gltf, pack] = await Promise.all([loadGltf((near ? avatarUrl : previewUrl)(who.id)), loadClips(who.female)]);
   const model = gltf.scene, root = new THREE.Group();
   tidyAvatar(model);
   model.traverse(o => { o.castShadow = o.receiveShadow = false; });   // the room's one shadow map is drawn without people (engine.ts)
   await prepare(model);
   root.add(model);
-  root.visible = false;
-  scene.add(root);
   const blob = props.blob.clone(), box = props.box.clone();
-  blob.visible = box.visible = false;
   box.position.set(0, 0.88, 0.38);
   root.add(box);
-  scene.add(blob);
+  scene.add(root, blob);
+  await warm(root);
+  root.visible = blob.visible = box.visible = false;
 
   const mixer = new THREE.AnimationMixer(model), find = (n: string) => pack.find(a => a.name === n)!;
   const actions: Record<Loop, THREE.AnimationAction> = {

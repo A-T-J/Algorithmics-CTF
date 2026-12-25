@@ -1,5 +1,6 @@
 import { asset, assetsIn, PYODIDE_FILES } from "@/lib/assets";
 import { avatarUrl, clipsUrl, previewUrl, ROSTER } from "@/lib/crew/roster";
+import { castUrls } from "@/lib/prologue/cast";
 import { loadPlayer } from "@/lib/storage";
 
 /*
@@ -54,9 +55,10 @@ export const preloadPython = () => (connection()?.saveData ? Promise.resolve() :
 /** The 3D code, downloaded and parsed now; each module is kept, so the pages that need it start at once. */
 function preloadCode() {
   return Promise.all([
-    import("@/lib/office/standby"),                 // the office engine and three.js
+    import("@/lib/office/standby"),                 // the office engine, the prologue and three.js
     import("@/lib/crew/stage"),
     import("@/lib/game/standby"),                   // the CTF's cameras
+    import("@/components/play/StartDesk"),          // the PC's first page
     import("@/components/game/Game"),               // the CTF page and its code editor
   ]).catch(() => {});
 }
@@ -87,7 +89,8 @@ export async function warmUpGame(prefetch: (href: string) => void) {
     previewUrl((me ?? ROSTER[0]).id),                       // who /crew opens on
     clipsUrl(true), clipsUrl(false),                        // both bodies' motion
     ...(me ? [avatarUrl(me.id)] : []),                      // a new student's avatar loads once they have picked it
-    asset("/assets/models/algobot.glb"),                    // the robot on the cameras
+    asset("/assets/models/algobot.glb"),                    // the robot, in the prologue and on the cameras
+    ...castUrls(),                                          // the people in the prologue
   ]);
   await warm(ROSTER.map(p => previewUrl(p.id)));             // everyone on /crew (~6 MB), once what everybody needs is in
   await preloadPython();

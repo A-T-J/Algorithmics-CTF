@@ -54,6 +54,8 @@ export interface Staffed {
   news: THREE.Group;
   /** the stairwell door's leaf; its origin is the hinge, its width along -x */
   door: THREE.Group;
+  /** somebody else sits at this desk: their name on its plate */
+  rename(desk: number, name: string, role: string): void;
 }
 
 /** The printed and painted things each prop family brings. The engine disposes them. Painted in slices (lib/slice.ts). */
@@ -180,7 +182,7 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
     door.rotation.y = HINGE.ry;
     leaf.bake(door);
     scene.add(papers, door);
-    staffed = { desks, banner, news: papers, door };
+    staffed = { desks, banner, news: papers, door, rename: (desk, name, role) => K.clutter.labels.replate(staff[desk], [name, role]) };
   }
   yield;
 

@@ -45,6 +45,8 @@ export interface OfficeOptions {
   onSeat?: (state: SeatState) => void;
   /** interact only: the page is showing (on the glass, or the whole window) */
   onScreen?: (shown: boolean) => void;
+  /** interact only: about to get up from the PC; if the page has the picture (adopt), this is when it gives it back */
+  onRise?: () => void;
   /** interact only: paints the page as it looks now, for your monitor in the 3D office (pagePicture.ts) */
   paintPage?: ScreenPainter;
   /** interact only: the page is there to be painted; the picture waits for it, for a while */
@@ -56,8 +58,8 @@ export interface OfficeOptions {
    * until adopt() puts it on the page.
    */
   parked?: boolean;
-  /** explore only: these people still work here, and `play` tells what happens to them (the prologue, lib/prologue) */
-  story?: { staff: readonly [name: string, role: string][]; play: (stage: OfficeStage) => OfficeStory };
+  /** explore only: these people still work here, and `play` tells what happens to them (lib/prologue); `me`: who walks, if it is known */
+  story?: { staff: readonly [name: string, role: string][]; play: (stage: OfficeStage, me?: string) => OfficeStory };
 }
 
 /** What a story can use: the scene and everything in it that can move or change. */
@@ -73,8 +75,10 @@ export interface OfficeStage {
   lights: { ceiling: THREE.DirectionalLight; window: THREE.DirectionalLight; sky: THREE.HemisphereLight };
   /** a model's shaders compile and its textures upload before it joins the scene */
   prepare: (model: THREE.Object3D) => Promise<unknown>;
-  /** sit the player down at the PC, from where they stand; false: not near enough, or not ready */
-  sit(): boolean;
+  /** and once it has: its first draw, off screen (visible, or there is nothing to draw) */
+  warm: (model: THREE.Object3D) => Promise<unknown>;
+  /** built in the background, behind another page: a little at a time */
+  readonly parked: boolean;
   /** blur what is not `at` this far from the camera (m), by `amount` (1 is a lot); no argument: all sharp */
   focus(at?: number, amount?: number): void;
   /** draw the office as `camera` sees it, now; the canvas keeps the picture until this task ends */
@@ -82,12 +86,14 @@ export interface OfficeStage {
 }
 
 export interface OfficeStory {
-  /** everyone is here: the picture waits for it */
-  ready: Promise<unknown>;
+  /** this is who walks: whoever has the same face gives up their seat */
+  cast(me: string): void;
+  /** everyone is loaded */
+  readonly ready: Promise<unknown>;
+  /** the office is on screen: tell it. The picture waits for this */
+  start(): Promise<unknown>;
   /** once a frame, after the player and their camera */
   update(dt: number, now: number): void;
-  /** how black the picture is, 0-1 */
-  readonly dark: number;
   /** the player can sit down at the PC and get up (E, F9) */
   readonly free: boolean;
   /** while the player sits: draw the office every this many seconds, for a camera on their screen (0: not at all) */
@@ -247,10 +253,11 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const explore = grid ? createExplore(scene, camera, renderer.domElement, grid, opts.fly ?? true, who, prepareBody, !parked) : null;
     const story = opts.story && explore && office.staffed ? opts.story.play({
       scene, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
+      warm: model => warmDraws(renderer, scene, camera, hdr, cancelled, 4, model),
+      get parked() { return parked; },
       lights: { ceiling: ceilingLight, window: windowLight, sky },
-      sit: () => sitting?.sit(performance.now() / 1000) ?? false,
       focus(at = 1, amount = 0) { post.uniforms.uFocus.value = at; post.uniforms.uAperture.value = amount * hdr.height * 0.003; },
-    }) : null;
+    }, who?.id) : null;
     return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore, story };
   }
   let w: ReturnType<typeof build> extends Generator<unknown, infer W> ? W | null : never = null;
@@ -348,9 +355,14 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       sitting.sit(now);                          // only walking, near the chair, not flying
     } else if (e.code === "F9" && sitting.landed) {
       e.preventDefault();
-      sitting.stand(now);
+      stand();
     }
   };
+  function stand() {
+    if (!sitting?.landed) return;
+    opts.onRise?.();
+    sitting.stand(performance.now() / 1000);
+  }
 
   /* ---------- dev tools: __office in the console ---------- */
   const gpu = process.env.NODE_ENV !== "production" ? createGpuProfiler(renderer.getContext() as WebGL2RenderingContext) : null;
@@ -394,10 +406,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     if (explore) {
       explore.update(dt);
       sitting?.update(dt, now);
-      if (story) {
-        story.update(dt, now);
-        U.uFade.value = Math.max(U.uFade.value, story.dark);
-      }
+      story?.update(dt, now);
       post.setCamera(camera);
       opts.onExplore?.(explore.state);
     } else if (mode === "office") setShot(0, t);
@@ -485,7 +494,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     adjustAt = performance.now() / 1000 + 2.5;
     renderer.setAnimationLoop(frame);
     const ready = w.explore ? Promise.race([Promise.all([w.explore.avatarReady, opts.pageReady]), new Promise(r => setTimeout(r, AVATAR_WAIT))]) : Promise.resolve();
-    Promise.all([ready, w.story?.ready]).then(() => {
+    Promise.all([ready, w.story?.start()]).then(() => {
       if (disposed) return;
       refreshScreen();
       readyAt = performance.now() / 1000;
@@ -580,7 +589,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       setMode("office");
     },
     sit() { sitting?.sit(performance.now() / 1000); },
-    stand() { sitting?.stand(performance.now() / 1000); },
+    stand,
     adopt(el, patch = {}) {
       Object.assign(opts, patch);
       if (el !== host) {
@@ -597,7 +606,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     setCrew(crew) {
       if (crew.id === crewId) return;
       crewId = crew.id;
-      if (w?.explore) w.explore.setCrew(crew);
+      if (w?.explore) { void w.explore.setCrew(crew); w.story?.cast(crew.id); }
       else pendingCrew = crew;
     },
     dispose() {

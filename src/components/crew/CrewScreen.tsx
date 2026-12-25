@@ -16,7 +16,7 @@ import s from "./CrewScreen.module.css";
  * /crew, after joining: who are you? Artificialslop's fired staff as a directory listing; type to
  * filter, arrows to pick, Enter to log in as them. The preview renders them in terminal green.
  * Ported from dev/character-select/03-terminal.html; logging in goes on to the office.
- * Meanwhile the office (and the CTF's cameras) build in the background, so /play opens at once.
+ * Meanwhile the office (and the CTF's cameras) build in the background, so /play opens at once, on the prologue.
  */
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -96,7 +96,7 @@ export default function CrewScreen() {
     setWho(p.handle);
     await sleep(900);                              // a beat to read it, then into the office
     if (run !== loginRun.current) return;
-    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id });
+    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id, story: undefined });   // the prologue comes next
     router.push("/play");
   }
   // leaving the page (Back) cancels a login in progress, so it can't pull you into the office

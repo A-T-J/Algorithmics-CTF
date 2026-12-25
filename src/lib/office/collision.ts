@@ -94,6 +94,16 @@ export function* createFloorGrid(meshes: THREE.Mesh[], bounds: Bounds, ceiling: 
     hits,
     resolve,
 
+    /** Something that isn't part of the room stands at (x, z), `r` wide. Returns what takes it away again. */
+    block(x: number, z: number, r: number) {
+      const taken: number[] = [];
+      for (let dz = -r; dz <= r; dz += CELL) for (let dx = -r; dx <= r; dx += CELL) {
+        const n = dx * dx + dz * dz > r * r ? -1 : cell(x + dx, z + dz);
+        if (n >= 0 && !solid[n]) { solid[n] = 1; taken.push(n); }
+      }
+      return () => { for (const n of taken.splice(0)) solid[n] = 0; };
+    },
+
     /** How far (0..1) along from → to a camera can go and stay `pad` clear of walls, ceiling and furniture. */
     reach(from: THREE.Vector3, to: THREE.Vector3, pad: number) {
       const len = from.distanceTo(to);

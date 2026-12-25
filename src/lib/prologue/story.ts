@@ -4,36 +4,39 @@ import type { RobotCall } from "@/lib/heist/protocol";
 import { V } from "@/lib/three/builder";
 import { type Arms, createArms } from "./arms";
 import { createBot, type Bot } from "./bot";
-import { FIRST, MATES, type Seat } from "./cast";
+import { casting, FIRST, MATES, type Seat } from "./cast";
 import { createPerson, keysAt, type Person } from "./person";
 import { createSet, footBlob, thingsBox, type Picture } from "./set";
 import { P } from "./walker";
 
 /*
  * The prologue: one film, played in the real office. Everyone is at work, you too; ADAM arrives; people are
- * fired one by one, and only you (and your team) are left. You sit down at the one old computer ADAM doesn't
- * run, the camera goes into its screen, and from there you send AlgoBot to the first room in Python.
+ * fired one by one, and only you (and your team) are left. The last shot ends behind you, and the game begins
+ * in the same office: you walk, you sit down at the one old computer ADAM doesn't run, and from there you send
+ * AlgoBot to the first room in Python.
  *
- * Each chapter is a generator: it sets the whole room up itself, so any of them can be started from
- * nowhere, then yields how many seconds to wait, or a test to wait for. They cut straight into each other.
+ * Each part is a generator: it sets the whole room up itself, so any of them can be started from nowhere,
+ * then yields how many seconds to wait, or a test to wait for. The film's parts cut straight into each other.
  */
 
 export const CHAPTERS = ["happy", "adam", "fired", "you"] as const;
-export type Chapter = (typeof CHAPTERS)[number];
+/** a chapter of the film; or the game after it, with AlgoBot switched off in the office, or gone to the rooms */
+export type Part = (typeof CHAPTERS)[number] | "office" | "rooms";
+export const isFilm = (p: Part) => (CHAPTERS as readonly Part[]).includes(p);
 type Script = Generator<number | (() => boolean), void>;
 
 /** One camera position, or a slow move from `a` to `b` over `t` seconds. `blur`: how much is out of focus around what it looks at. */
 interface Shot { a: THREE.Vector3; la: THREE.Vector3; b?: THREE.Vector3; lb?: THREE.Vector3; f: number; fb?: number; t?: number; ease?: boolean; blur?: number }
 
-export interface StoryOptions {
-  seats: Seat[];
+/** What the page wants. Built ahead of the page, the story reads it when it starts. */
+export interface StoryPage {
+  from: Part;
   /** a team event: your team stays too */
   team: boolean;
-  from: Chapter;
   /** `film`: the story has the camera */
-  onState(s: { chapter: Chapter; film: boolean }): void;
+  onState?(s: { part: Part; film: boolean }): void;
   /** the camera on your screen has a new picture */
-  onFeed(): void;
+  onFeed?(): void;
 }
 
 const FOV = 62;                                    // the walking camera's (explore.ts)
@@ -41,22 +44,29 @@ const FOV = 62;                                    // the walking camera's (expl
 const CCTV = { pos: V(-4.6, 2.52, 3.8), look: V(0.45, 0.62, -0.5), fov: 51 };
 /** where AlgoBot was switched off, in the open floor behind your desk */
 const OFF = { x: -2.3, z: 1.45, a: 0.35 };
+/** where the film leaves you: behind your chair, a step too far to sit down (sitting.ts, REACH) */
+const YOU = { x: -0.12, z: 1.5 };
 const DOORWAY = [P(3.45, -1.55), P(3.85, -2.3), P(5.4, -2.35)];
 const smooth = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, k)));
 const facing = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
 
-export function createStory(stage: OfficeStage, o: StoryOptions) {
-  const { scene, camera, explore, staffed } = stage, { desks } = staffed;
+type Named = readonly [name: string, role: string];
+
+/** `me`: who you play, as far as we know (cast() when that changes); `plates`: the names on the desks. */
+export function createStory(stage: OfficeStage, me: string, plates: readonly Named[], o: StoryPage) {
+  const { camera, explore, staffed } = stage, { desks } = staffed;
   const set = createSet(stage), blob = footBlob(), box = thingsBox(stage.materials);
   let people: (Person & { desk: number })[] = [], bot: Bot | null = null;
-  let disposed = false, up = false;                // everyone is loaded, the picture is on
+  const leaving: Person[] = [];                    // not in the story any more: thrown away one a frame
+  let disposed = false, up = false;                // on screen, everyone loaded
 
-  let chapter: Chapter = o.from, script: Script | null = null, wait: number | (() => boolean) = 0;
-  let clock = 0, shot: Shot | null = null, shotAt = 0, dark = 0, free = false, working = false;
+  let part: Part = o.from, script: Script | null = null, wait: number | (() => boolean) = 0;
+  let clock = 0, shot: Shot | null = null, shotAt = 0, free = false, working = false;
   let odd = false, watching = false, hands: { arms: Arms; model: THREE.Object3D } | null = null, typingUntil = 0;
   let next: (() => void) | null = null;            // what the player's program is waiting for
+  let unblock = () => {};                          // AlgoBot standing around is in your way
 
-  const tell = () => o.onState({ chapter, film: !!shot });
+  const tell = () => o.onState?.({ part, film: !!shot });
   const at = (desk: number) => people.find(p => p.desk === desk);
   const isMate = (p: { desk: number }) => o.team && MATES.includes(p.desk);
 
@@ -68,12 +78,15 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
     explore.setFrozen(true);
     if (!was) tell();
   }
-  /** the camera is somebody else's: the one that dives into your screen (sitting.ts) */
-  function cutFilm() {
+  /** the film is over: the camera and your legs are yours */
+  function play(p: "office" | "rooms") {
+    part = p;
     shot = null;
     stage.focus();
     camera.fov = FOV;
     camera.updateProjectionMatrix();
+    explore.setFrozen(false);
+    free = true;
     tell();
   }
   const _p = V(0, 0, 0), _l = V(0, 0, 0);
@@ -119,7 +132,7 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
     typingUntil = 0;
     free = false;
     next = null;
-    dark = 0;
+    unblock();
     set.door(false, true);
     set.banner(how === "before" ? "up" : "down");
     set.news(how !== "before");
@@ -129,10 +142,14 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
       return !p ? "off" : how === "before" ? WORK[i % WORK.length] : "code";
     });
     set.lampsOn((x, z) => how !== "empty" || yours(x, z));
-    for (const p of people) if (how !== "empty" || isMate(p)) p.sit(desks[p.desk]); else p.hide();
-    bot!.face("normal");
-    bot!.power(true, true);
-    bot!.hide();
+    if (how === "empty") {                          // they are not coming back
+      for (const p of people) if (!isMate(p)) { p.hide(); leaving.push(p); }
+      people = people.filter(isMate);
+    }
+    for (const p of people) p.sit(desks[p.desk]);
+    bot?.face("normal");
+    bot?.power(true, true);
+    bot?.hide();
   }
   /** over somebody's shoulder, at their screen */
   const over = (desk: number, t: number): Shot => {
@@ -184,10 +201,13 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
     yield 2.6;
     set.showAll(() => "adam");
     set.show(FIRST, "write");
-    tw.write(["HELLO.", "I AM ADAM.", "", "I AM HERE TO HELP."], { cps: 13 });
+    // it says what it means, and corrects itself
+    tw.write(["HELLO.", "I AM ADAM.", "", "I AM HERE TO", "REPLACE YOU."], { cps: 13 });
     yield 0.4;
     first.hands("none");
-    yield 3.7;
+    yield 3.4;
+    tw.glitch(["HELLO.", "I AM ADAM.", "", "I AM HERE TO", "HELP."], 0.65);
+    yield 2.1;
     // everyone gets up to see
     for (const p of people) {
       const c = CROWD.find(c => c[0] === p.desk), d = desks[p.desk], x = c?.[1] ?? d.x, z = c?.[2] ?? d.z + 0.98;
@@ -212,7 +232,7 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
   /* ---------- 3: one by one ---------- */
   function* fired(): Script {
     room("after");
-    stand(-0.12, 1.25, Math.PI);
+    stand(YOU.x, YOU.z - 0.25, Math.PI);             // out of the way of the people walking out behind you
     const first = at(FIRST)!, d = desks[FIRST], tw = set.typewriter;
     set.show(FIRST, "write");
     tw.write(MINE, { cps: 11, blue: false, typed: 215 });
@@ -316,25 +336,42 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
   /* ---------- 4: you ---------- */
   function* alone(): Script {
     room("empty");
-    stand(-0.12, 1.25, Math.PI);
+    stand(YOU.x, YOU.z, Math.PI);
     bot!.place(OFF.x, OFF.z, OFF.a);
     bot!.face("sad");
-    // he is switched off; from him, in one move, to you
+    // he is switched off; from him, in one move, to where the walking camera has you
     const off = V(-1.05, 1.32, 3.8), him = V(OFF.x, 0.78, OFF.z);
     film({ a: off, b: off.clone().add(V(-0.06, -0.03, -0.12)), la: him, f: 42, t: 3, ease: false, blur: 0.25 });
     yield 0.8;
     bot!.power(false);
     yield 2.2;
-    film({ a: camera.position.clone(), la: him, b: V(-0.75, 1.62, 3.1), lb: V(-0.05, 1.05, 0.2), f: 42, fb: FOV, t: 2.8 });
-    yield 3;
-    yield () => stage.sit();
-    cutFilm();
+    block();
+    const { pos, look } = explore.shot();
+    film({ a: camera.position.clone(), la: him, b: pos, lb: look, f: 42, fb: FOV, t: 2.8 });
+    yield 2.8;
+    play("office");
+  }
+  function block() { unblock(); unblock = explore.grid.block(bot!.root.position.x, bot!.root.position.z, 0.3); }
+
+  /* ---------- the game, for someone who has seen the film ---------- */
+  function* office(): Script {
+    room("empty");
+    stand(YOU.x, YOU.z, Math.PI);
+    bot!.place(OFF.x, OFF.z, OFF.a);
+    bot!.power(false, true);
+    block();
+    play("office");
+  }
+  function* rooms(): Script {
+    room("empty");
+    stand(YOU.x, YOU.z, Math.PI);
+    play("rooms");
   }
 
-  const SCRIPTS: Record<Chapter, () => Script> = { happy, adam, fired, you: alone };
-  function go(c: Chapter) {
-    chapter = c;
-    script = SCRIPTS[c]();
+  const SCRIPTS: Record<Part, () => Script> = { happy, adam, fired, you: alone, office, rooms };
+  function go(p: Part) {
+    part = p;
+    script = SCRIPTS[p]();
     wait = 0;
     tell();
   }
@@ -351,6 +388,7 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
       yield 0.9;
     }
     if (call.kind === "goto") {
+      unblock();
       w.go([P(-1.2, 2.15), P(0.15, 2.05)], 1.35, Math.PI);         // behind your chair
       yield () => w.arrived;
       yield 0.45;
@@ -363,45 +401,76 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
       b.hide();
       set.door(false);
       yield 1.1;
+      part = "rooms";
+      tell();
     } else if (call.kind === "face") { b.face(call.name); yield 0.4; }
     else if (call.kind === "say") yield 0.6 + call.text.length * 0.05;
     else if (call.kind === "walk") {
       const p = b.root.position, a = b.root.rotation.y, d = call.steps * 0.5;
       const x = THREE.MathUtils.clamp(p.x + Math.sin(a) * d, -5.5, -1.3), z = THREE.MathUtils.clamp(p.z + Math.cos(a) * d, 1.15, 3.3);
+      unblock();
       w.go([P(x, z)], 1, a);
       yield () => w.arrived;
+      block();
     } else if (call.kind === "turn_left" || call.kind === "turn_right") { w.turnTo(b.root.rotation.y + (call.kind === "turn_left" ? 1 : -1) * Math.PI / 2); yield 0.8; }
     else yield b.play(CLIPS[call.kind] ?? "Yes");
   }
   function* performing(call: RobotCall): Script { yield* perform(call); const done = next; next = null; done?.(); }
 
   /* ---------- everyone comes in ---------- */
-  const ready = (async () => {
-    const make = async (s: Seat, i: number) =>
-      Object.assign(await createPerson(scene, s.who, s.desk === FIRST || s.desk === 5, { blob, box }, i / o.seats.length, stage.prepare), { desk: s.desk });
-    const [b, all] = await Promise.all([createBot(scene, blob, stage.prepare), Promise.all(o.seats.map(make))]);
-    await explore.avatarReady;                       // you sit at your desk from the first picture
-    if (disposed) { b.dispose(); all.forEach(p => p.dispose()); return; }
-    bot = b;
-    people = all;
-    up = true;
-    go(o.from);
-  })();
-  ready.catch(e => console.error("the prologue could not load its people", e));
+  /** the Wi-Fi may be bad: a few tries, then without them (null) */
+  async function insist<T>(load: () => Promise<T>): Promise<T | null> {
+    for (let tries = 1; !disposed; tries++) {
+      try { return await load(); } catch (e) {
+        if (disposed) break;
+        if (tries === 3) { console.warn("somebody is missing from the story", e); break; }
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    return null;
+  }
+  let casts = 0, names = plates;
+  /** everyone at their desks who isn't yet, for somebody who plays `as`; a later call takes over from this one */
+  async function seat(as: string) {
+    const n = ++casts, { seats, staff } = casting(as), stale = () => disposed || n !== casts;
+    staff.forEach(([name, role], desk) => { if (name !== names[desk][0]) staffed.rename(desk, name, role); });
+    names = staff;
+    const todo = seats.filter(s => at(s.desk)?.who !== s.who && (isFilm(o.from) || isMate(s)));
+    async function some() {
+      for (let s: Seat | undefined; !stale() && (s = todo.shift());) {
+        const { who, desk } = s, p = await insist(() => createPerson(stage, who, desk === FIRST || desk === 5, { blob, box }, desk / desks.length));
+        if (!p) continue;
+        if (stale()) { p.dispose(); return; }
+        const old = at(desk);
+        if (old) { people = people.filter(q => q !== old); leaving.push(old); }
+        people = [...people, Object.assign(p, { desk })].sort((a, b) => a.desk - b.desk);
+      }
+    }
+    await Promise.all(Array.from({ length: stage.parked ? 2 : 6 }, some));
+  }
+  const robot = o.from === "rooms" ? null : insist(() => createBot(stage, blob)).then(b => { if (disposed) b?.dispose(); else bot = b; });
+  let seated = seat(me);
 
   const story: OfficeStory = {
-    ready,
-    get dark() { return dark; },
+    cast(as) { seated = seat(as); },
+    get ready() { return Promise.all([seated, robot]); },
+    async start() {
+      await Promise.all([seated, robot, isFilm(o.from) && explore.avatarReady]);      // in the film you are at your desk from the first picture
+      if (disposed) return;
+      up = true;
+      go(!bot ? "rooms" : isFilm(o.from) && !(at(FIRST) && at(5)) ? "office" : o.from);
+    },
     get free() { return free; },
     get feed() { return watching ? 1 / 20 : 0; },
-    fed: () => o.onFeed(),
+    fed: () => o.onFeed?.(),
     update(dt) {
       if (!up) return;
+      leaving.pop()?.dispose();
       clock += dt;
       for (let i = 0; script && i < 20; i++) {
         if (typeof wait === "number" ? (wait -= i ? 0 : dt) > 0 : !wait()) break;
         const mine: Script = script, r = mine.next();
-        if (script !== mine) { wait = 0; continue; }                 // it went on to the next chapter
+        if (script !== mine) { wait = 0; continue; }                 // it went on to the next part
         if (r.done) { script = null; break; }
         wait = r.value;
       }
@@ -412,7 +481,7 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
         if (p.root.position.distanceToSquared(camera.position) < 36) p.update(dt);
         else if ((i % 2 === 0) === odd) p.update(dt * 2);
       });
-      bot!.update(dt);
+      bot?.update(dt);
       set.update(dt);
       if (watching) {
         camera.position.copy(CCTV.pos);
@@ -425,7 +494,7 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
     dispose() {
       disposed = true;
       bot?.dispose();
-      people.forEach(p => p.dispose());
+      for (const p of [...people, ...leaving]) p.dispose();
       set.dispose();
       blob.geometry.dispose();
       (blob.material as THREE.MeshBasicMaterial).map?.dispose();
@@ -447,16 +516,14 @@ export function createStory(stage: OfficeStage, o: StoryOptions) {
 
   return {
     story,
-    go,
-    /** on to the next chapter */
-    skip() { const i = CHAPTERS.indexOf(chapter); if (up && i < CHAPTERS.length - 1) go(CHAPTERS[i + 1]); },
+    /** on to the next chapter, or out of the last one */
+    skip() { const i = (CHAPTERS as readonly Part[]).indexOf(part); if (up && i >= 0) go(CHAPTERS[i + 1] ?? "office"); },
     /** the camera on your screen: on while you sit there and the office is what it shows */
     watch(v: boolean) {
       if (v === watching) return;
       watching = v;
       if (v) return;
       letGo();
-      free = true;                                   // from here on you can leave your desk
       camera.fov = FOV;
       camera.updateProjectionMatrix();
     },

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { asset } from "@/lib/assets";
 import { disposeAvatar, loadGltf } from "@/lib/crew/avatar";
 import type { Face } from "@/lib/heist/protocol";
+import type { OfficeStage } from "@/lib/office/engine";
 import { blend, createWalker } from "./walker";
 
 /** AlgoBot in the office: he brings the mail, until ADAM switches him off. (On the cameras he is lib/game/robot.ts.) */
@@ -10,7 +11,7 @@ const FACES: Record<Exclude<Face, "normal">, number> = { angry: 0, surprised: 1,
 const LOOPS = new Set(["Idle", "Walking", "Running", "Dance"]);
 const EYES = new THREE.Color(0.12, 1.5, 0.4), DARK = new THREE.Color(0, 0, 0);
 
-export async function createBot(scene: THREE.Scene, blobOf: THREE.Mesh, prepare: (m: THREE.Object3D) => Promise<unknown>) {
+export async function createBot({ scene, prepare, warm }: Pick<OfficeStage, "scene" | "prepare" | "warm">, blobOf: THREE.Mesh) {
   const gltf = await loadGltf(asset("/assets/models/algobot.glb"));
   const model = gltf.scene, root = new THREE.Group(), faces: THREE.Mesh[] = [];
   model.scale.setScalar(HEIGHT / MODEL_HEIGHT);
@@ -26,10 +27,10 @@ export async function createBot(scene: THREE.Scene, blobOf: THREE.Mesh, prepare:
   });
   await prepare(model);
   root.add(model);
-  root.visible = false;
-  scene.add(root);
   const blob = blobOf.clone();
-  scene.add(blob);
+  scene.add(root, blob);
+  await warm(root);
+  root.visible = blob.visible = false;
 
   const mixer = new THREE.AnimationMixer(model), actions = new Map<string, THREE.AnimationAction>();
   for (const clip of gltf.animations) {

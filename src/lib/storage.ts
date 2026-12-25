@@ -10,8 +10,11 @@ const HOSTED = "algoheist.hosted";
 const CODE = "algoheist.code.";
 const SCALE = "algoheist.scale";
 
-/** `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one */
-export interface Player { name: string; team: string | null; event: string; character?: string }
+/**
+ * `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one.
+ * `story`: they have seen the prologue ("office"), and sent AlgoBot to the rooms ("rooms"); missing: it is still to come.
+ */
+export interface Player { name: string; team: string | null; event: string; character?: string; story?: "office" | "rooms" }
 
 // "storage" only fires in other tabs, so writes here tell this tab's hooks themselves
 const listeners = new Set<() => void>();
@@ -58,4 +61,6 @@ export const saveRenderScale = (v: number) => localStorage.setItem(SCALE, v.toFi
 /** The student's code for a task file, so a refresh never loses work. */
 export const loadCode = (file: string) => localStorage.getItem(CODE + file);
 export const saveCode = (file: string, text: string) => localStorage.setItem(CODE + file, text);
+/** the first program, on the PC in the office: it sends AlgoBot to the rooms (components/play/StartDesk.tsx) */
+export const START_FILE = "start.py";
 export const clearCode = (file: string) => localStorage.removeItem(CODE + file);

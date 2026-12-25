@@ -204,14 +204,13 @@ const WARM = 30;
  * Draw the scene into `target` a few meshes at a time, waiting for the GPU in between. The driver does
  * the last of its work at each mesh's first draw (its buffers, its final shader code); all in one frame,
  * that stalls the whole browser. Meshes out of the camera's sight are drawn too, so turning round is smooth.
+ * `only`: just this part of the scene (someone who came in later).
  */
 export async function warmDraws(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera,
-                                target: THREE.WebGLRenderTarget, cancelled: () => boolean, batch = 4) {
+                                target: THREE.WebGLRenderTarget, cancelled: () => boolean, batch = 4, only: THREE.Object3D = scene) {
   const meshes: THREE.Object3D[] = [], mask = camera.layers.mask;
-  scene.traverseVisible(o => {
-    if ((o as THREE.Mesh).isMesh) meshes.push(o);
-    else if ((o as THREE.Light).isLight) o.layers.enable(WARM);     // the same lights, or the programs would differ
-  });
+  only.traverseVisible(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o); });
+  scene.traverseVisible(o => { if ((o as THREE.Light).isLight) o.layers.enable(WARM); });     // the same lights, or the programs would differ
   for (let i = 0; i < meshes.length; i += batch) {
     const some = meshes.slice(i, i + batch), culled = some.map(m => m.frustumCulled);
     for (const m of some) { m.layers.enable(WARM); m.frustumCulled = false; }
