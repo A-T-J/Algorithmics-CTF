@@ -40,9 +40,10 @@
   --text-display--line-height: 1;
 }
 
-/* phosphor glow on text */
+/* phosphor glow on text, and scroll bars to match */
 @utility phosphor {
   text-shadow: 0 0 1px var(--color-ph), 0 0 8px rgb(109 255 142 / 0.28);
+  scrollbar-color: var(--color-ph-dim) transparent;
 }
 
 /* inverse video: lit block, dark letters */

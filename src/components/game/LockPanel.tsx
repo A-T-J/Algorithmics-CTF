@@ -1,23 +1,32 @@
-import type { LockState, Task } from "@/lib/game/tasks";
+import type { LockView } from "@/lib/heist/director";
+import type { RunSpec } from "@/lib/heist/protocol";
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-/** Drawn over the camera picture: the brief, the lock (which places are right), the limits. */
-export default function LockPanel({ task, lock }: { task: Task; lock: LockState }) {
-  const n = task.length;
+/** Drawn over the camera picture: the brief, the lock (which places are right), the tries. */
+export default function LockPanel({ brief, spec, view }: {
+  brief: string;
+  spec: RunSpec;
+  /** the last guess on the lock; null before the first one */
+  view: LockView | null;
+}) {
+  const floors = spec.locks.length, at = view?.lock ?? 0;
+  const lock = spec.locks[at];
+  const n = view?.right.length || lock.length;      // the vault's sentence sets its own length
   const [cols, cell, font, gap] = n <= 8 ? [n, 76, 64, 14] : n <= 16 ? [8, 46, 38, 8] : [20, 27, 24, 4];
-  const right = lock.right.filter(Boolean).length;
+  const right = view?.right.filter(Boolean).length ?? 0;
   const hi = "font-normal text-ph-hi";
 
   return (
     <div className="relative z-[2] flex h-full flex-col gap-3">
-      <p className="osd relative max-w-[85%] self-start bg-crt/85 px-[1ch] text-ph-hi">{task.brief}</p>
+      <p className="osd relative max-w-[85%] self-start bg-crt/85 px-[1ch] whitespace-pre-line text-ph-hi">{brief}</p>
       <div className="flex-1" />
+
+      {view?.alarm && <p className="osd relative self-center bg-crt/85 px-[1ch] text-ph-hi motion-safe:animate-pulse">!! ALARM !!</p>}
+      {view?.opened && !view.alarm && at === floors - 1 && <p className="osd inverse relative self-center px-[1ch] shadow-none">OPEN</p>}
 
       <ol aria-label="Lock" className="grid self-center" style={{ gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gap }}>
         {Array.from({ length: n }, (_, i) => {
-          const ch = lock.guess[i] ?? "";
-          const state = !ch ? "empty" : lock.right[i] ? "right" : "wrong";
+          const ch = view?.guess[i] ?? "";
+          const state = !ch ? "empty" : view?.right[i] ? "right" : "wrong";
           return (
             <li key={i} aria-label={`Place ${i + 1}: ${ch ? `${ch === " " ? "space" : ch}, ${state}` : "not tried"}`} className="grid justify-items-center gap-1">
               <span
@@ -38,9 +47,8 @@ export default function LockPanel({ task, lock }: { task: Task; lock: LockState 
 
       <p className="osd relative flex gap-[5ch] self-center bg-crt/85 px-[1.5ch] whitespace-pre">
         <span><b className={hi}>{right}</b> of {n} right</span>
-        {task.locks && <span>floor <b className={hi}>{lock.lock}</b> of {task.locks}</span>}
-        <span>tries: <b className={hi}>{lock.tries}{task.limit?.kind === "tries" && ` / ${task.limit.max}`}</b></span>
-        {task.limit?.kind === "time" && <span>time: <b className={hi}>{clock(task.limit.seconds)}</b></span>}
+        {floors > 1 && <span>floor <b className={hi}>{at + 1}</b> of {floors}</span>}
+        <span>tries: <b className={hi}>{view?.tries ?? 0}{lock.maxTries != null && ` / ${lock.maxTries}`}</b></span>
       </p>
     </div>
   );

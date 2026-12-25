@@ -205,7 +205,7 @@ export function wordsByUse(pool: readonly string[]): string[] {
   return Array.from(count.keys()).sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0));
 }
 
-/** vault.WORDS for L2 Hard's safe. */
+/** lock.WORDS for L2 Hard's safe. */
 const SENTENCE_WORDS: string[] = wordsByUse(ADAM_SENTENCE);
 
 /* ------------------------------------------------------------------------------------------------
@@ -266,8 +266,11 @@ function s1GuessByHand(guess: string): string {
   return py`
 # One guess, typed by hand. The code changes on every Run,
 # so this almost never opens the door.
+
+import lock
+
 guess = [${list}]
-result = vault.check(guess)
+result = lock.check(guess)
 print(result)
 `;
 }
@@ -276,132 +279,155 @@ function l2GuessByHand(guess: string): string {
   return py`
 # One guess, typed by hand. The code changes on every Run,
 # so this almost never opens the door.
-result = vault.check("${guess}")
+
+import lock
+
+result = lock.check("${guess}")
 print(result)
 `;
 }
 
 const S1_FRONT_STICKY = py`
+import lock
+
 place = 0
-while place < vault.LENGTH:
-    for letter in vault.ALPHABET:
+while place < lock.LENGTH:
+    for letter in lock.ALPHABET:
         guess = []
-        while len(guess) < vault.LENGTH:
+        while len(guess) < lock.LENGTH:
             guess.append('?')
         guess[place] = letter
-        vault.check(guess)
+        lock.check(guess)
     place = place + 1
 `;
 
 const S1_FRONT = py`
+import lock
+
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
 place = 0
-while place < vault.LENGTH:
-    for letter in vault.ALPHABET:
+while place < lock.LENGTH:
+    for letter in lock.ALPHABET:
         guess = []
-        while len(guess) < vault.LENGTH:
+        while len(guess) < lock.LENGTH:
             guess.append('?')
         guess[place] = letter
-        result = vault.check(guess)
+        result = lock.check(guess)
         if result[place]:
             code[place] = letter
     place = place + 1
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 
 const S1_LASER_STICKY = py`
-for letter in vault.ALPHABET:
+import lock
+
+for letter in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    vault.check(guess)
+    lock.check(guess)
 `;
 
 const S1_LASER_STICKY_ROBOT = py`
-robot.say('Lasers. Sure.')
+import algobot
+import lock
 
-for letter in vault.ALPHABET:
+algobot.say('Lasers. Sure.')
+
+for letter in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    vault.check(guess)
+    lock.check(guess)
 
-robot.face('surprised')
-robot.dance()
-robot.say('Nobody saw that.')
+algobot.face('surprised')
+algobot.dance()
+algobot.say('Nobody saw that.')
 `;
 
 const S1_LASER = py`
+import lock
+
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
-for letter in vault.ALPHABET:
+for letter in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    result = vault.check(guess)
+    result = lock.check(guess)
     for place, right in enumerate(result):
         if right:
             code[place] = letter
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 
 const S1_LASER_ROBOT = py`
-robot.say('Lasers. Sure.')
+import algobot
+import lock
+
+algobot.say('Lasers. Sure.')
 
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
-for letter in vault.ALPHABET:
+for letter in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    result = vault.check(guess)
+    result = lock.check(guess)
     for place, right in enumerate(result):
         if right:
             code[place] = letter
 
-robot.face('surprised')
-vault.check(code)
-robot.dance()
-robot.say('Nobody saw that.')
+algobot.face('surprised')
+lock.check(code)
+algobot.dance()
+algobot.say('Nobody saw that.')
 `;
 
 const S1_ELEVATOR_STICKY = py`
-for lock in vault.LOCKS:
-    for digit in lock.ALPHABET:
+import algobot
+import lock
+
+for floor in lock.LOCKS:
+    for digit in floor.ALPHABET:
         guess = []
-        while len(guess) < lock.LENGTH:
+        while len(guess) < floor.LENGTH:
             guess.append(digit)
-        lock.check(guess)
-    robot.say('Next floor!')
+        floor.check(guess)
+    algobot.say('Next floor!')
 `;
 
 function s1Elevator(name: string): string {
   return py`
-for lock in vault.LOCKS:
+import algobot
+import lock
+
+for floor in lock.LOCKS:
     code = []
-    while len(code) < lock.LENGTH:
+    while len(code) < floor.LENGTH:
         code.append('?')
-    for ${name} in lock.ALPHABET:
+    for ${name} in floor.ALPHABET:
         guess = []
-        while len(guess) < lock.LENGTH:
+        while len(guess) < floor.LENGTH:
             guess.append(${name})
-        result = lock.check(guess)
+        result = floor.check(guess)
         for place, right in enumerate(result):
             if right:
                 code[place] = ${name}
-    lock.check(code)
-    robot.say('Next floor!')
+    floor.check(code)
+    algobot.say('Next floor!')
 `;
 }
 
@@ -409,75 +435,87 @@ for lock in vault.LOCKS:
 const S1_ELEVATOR_OLD_STICKY = py`
 # The laser hall program, run on every floor.
 # It still tries the laser hall's 36 keys, A to Z then 0 to 9,
-# instead of the lock's own keys in lock.ALPHABET.
+# instead of the lock's own keys in floor.ALPHABET.
+
+import lock
+
 keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 
-for lock in vault.LOCKS:
+for floor in lock.LOCKS:
     for letter in keys:
         guess = []
-        while len(guess) < lock.LENGTH:
+        while len(guess) < floor.LENGTH:
             guess.append(letter)
-        lock.check(guess)
+        floor.check(guess)
 `;
 
 /** S1 Normal / Hard: the laser hall program on every floor, still trying all 95 keys. */
 const S1_ELEVATOR_OLD = py`
 # The laser hall program, run on every floor.
 # It still tries the laser hall's 95 keys
-# instead of the lock's own keys in lock.ALPHABET.
+# instead of the lock's own keys in floor.ALPHABET.
+
+import lock
+
 keys = ${KEYS_95}
 
-for lock in vault.LOCKS:
+for floor in lock.LOCKS:
     code = []
-    while len(code) < lock.LENGTH:
+    while len(code) < floor.LENGTH:
         code.append('?')
     for letter in keys:
         guess = []
-        while len(guess) < lock.LENGTH:
+        while len(guess) < floor.LENGTH:
             guess.append(letter)
-        result = lock.check(guess)
+        result = floor.check(guess)
         for place, right in enumerate(result):
             if right:
                 code[place] = letter
-    lock.check(code)
+    floor.check(code)
 `;
 
 const S1_SAFE_STICKY = py`
+import lock
+
 letters = 'abcdefghijklmnopqrstuvwxyz '
 
 for letter in letters:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    vault.check(guess)
+    lock.check(guess)
 `;
 
 const S1_SAFE = py`
+import lock
+
 letters = 'abcdefghijklmnopqrstuvwxyz '
 
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
 for letter in letters:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    result = vault.check(guess)
+    result = lock.check(guess)
     for place, right in enumerate(result):
         if right:
             code[place] = letter
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 
 function s1SafeFill(letters: string): string {
   return py`
+import lock
+
 letters = '${letters}'
 
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
 for letter in letters:
@@ -487,40 +525,46 @@ for letter in letters:
             guess.append(letter)
         else:
             guess.append(c)
-    result = vault.check(guess)
+    result = lock.check(guess)
     for place, right in enumerate(result):
         if right and code[place] == '?':
             code[place] = letter
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 }
 
 /** The elevator program for one lock, back on a single vault: it tries all 95 characters. */
 const S1_SAFE_OLD_STICKY = py`
-# The elevator program, for one lock: it tries every character in vault.ALPHABET.
-for digit in vault.ALPHABET:
+# The elevator program, for one lock: it tries every character in lock.ALPHABET.
+
+import lock
+
+for digit in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(digit)
-    vault.check(guess)
+    lock.check(guess)
 `;
 
 const S1_SAFE_OLD = py`
-# The elevator program, for one lock: it tries every character in vault.ALPHABET.
+# The elevator program, for one lock: it tries every character in lock.ALPHABET.
+
+import lock
+
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
-for digit in vault.ALPHABET:
+for digit in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(digit)
-    result = vault.check(guess)
+    result = lock.check(guess)
     for place, right in enumerate(result):
         if right:
             code[place] = digit
-vault.check(code)
+lock.check(code)
 `;
 
 /* ------------------------------------------------------------------------------------------------
@@ -528,22 +572,24 @@ vault.check(code)
  * --------------------------------------------------------------------------------------------- */
 
 const L2_FRONT = py`
+import lock
+
 code = []
-for i in range(vault.LENGTH):
+for i in range(lock.LENGTH):
     code.append("?")
 
-for place in range(vault.LENGTH):
-    for c in vault.ALPHABET:
+for place in range(lock.LENGTH):
+    for c in lock.ALPHABET:
         guess = []
         for known in code:
             guess.append(known)
         guess[place] = c
-        result = vault.check(guess)
+        result = lock.check(guess)
         if result[place]:
             code[place] = c
             break
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 
@@ -571,89 +617,104 @@ def crack(length, alphabet, check):
 `;
 
 const L2_LASER = py`
+import lock
+
 ${L2_CRACK_FN}
-code = crack(vault.LENGTH, vault.ALPHABET, vault.check)
+code = crack(lock.LENGTH, lock.ALPHABET, lock.check)
 print(code)
 `;
 
 const L2_LASER_ROBOT = py`
+import algobot
+import lock
+
 ${L2_CRACK_FN}
-robot.say("Lasers. Sure.")
-code = crack(vault.LENGTH, vault.ALPHABET, vault.check)
-robot.face("surprised")
-robot.dance()
-robot.say("Nobody saw that.")
+algobot.say("Lasers. Sure.")
+code = crack(lock.LENGTH, lock.ALPHABET, lock.check)
+algobot.face("surprised")
+algobot.dance()
+algobot.say("Nobody saw that.")
 `;
 
 const L2_CRACK_LOCK_FN = py`
-def crack(lock):
+def crack(floor):
     code = []
-    for i in range(lock.LENGTH):
+    for i in range(floor.LENGTH):
         code.append(None)
     found = 0
-    for c in lock.ALPHABET:
+    for c in floor.ALPHABET:
         guess = []
-        for i in range(lock.LENGTH):
+        for i in range(floor.LENGTH):
             if code[i] == None:
                 guess.append(c)
             else:
                 guess.append(code[i])
-        result = lock.check(guess)
-        for i in range(lock.LENGTH):
+        result = floor.check(guess)
+        for i in range(floor.LENGTH):
             if result[i] and code[i] == None:
                 code[i] = c
                 found += 1
-        if found == lock.LENGTH:
+        if found == floor.LENGTH:
             break
     return code
 `;
 
 const L2_ELEVATOR = py`
+import algobot
+import lock
+
 ${L2_CRACK_LOCK_FN}
-for lock in vault.LOCKS:
-    lock.check(crack(lock))
-    robot.say("Next floor!")
+for floor in lock.LOCKS:
+    floor.check(crack(floor))
+    algobot.say("Next floor!")
 `;
 
 const L2_ELEVATOR_OLD = py`
 # The laser hall function, called on every floor.
-# It still gets the laser hall's 95 keys instead of lock.ALPHABET.
+# It still gets the laser hall's 95 keys instead of floor.ALPHABET.
+
+import lock
+
 KEYS = ${KEYS_95}
 
 ${L2_CRACK_FN}
-for lock in vault.LOCKS:
-    lock.check(crack(lock.LENGTH, KEYS, lock.check))
+for floor in lock.LOCKS:
+    floor.check(crack(floor.LENGTH, KEYS, floor.check))
 `;
 
 const L2_SAFE_LOWER = py`
+import lock
+
 letters = "abcdefghijklmnopqrstuvwxyz "
 
 code = []
-for i in range(vault.LENGTH):
+for i in range(lock.LENGTH):
     code.append("?")
 
 for c in letters:
     guess = []
-    for i in range(vault.LENGTH):
+    for i in range(lock.LENGTH):
         if code[i] == "?":
             guess.append(c)
         else:
             guess.append(code[i])
-    result = vault.check(guess)
-    for i in range(vault.LENGTH):
+    result = lock.check(guess)
+    for i in range(lock.LENGTH):
         if result[i] and code[i] == "?":
             code[i] = c
 
-vault.check(code)
+lock.check(code)
 print(code)
 `;
 
 const L2_SAFE_PER_PLACE = py`
+import lock
+
 CAPITALS = "TPWSYCGLNADHBEFIJKMOQRUVXZ"
 MIDDLE = " etaoinshrdlcumwfgypbvkjxqz"
 END = ".?!"
 
-n = vault.LENGTH
+n = lock.LENGTH
 code = []
 found = []
 for i in range(n):
@@ -675,23 +736,25 @@ for k in range(len(MIDDLE)):
             guess.append(code[i])
         else:
             guess.append(order[k])
-    result = vault.check(guess)
+    result = lock.check(guess)
     for i in range(n):
         if result[i] and not found[i]:
             code[i] = guess[i]
             found[i] = True
 
-vault.check(code)
+lock.check(code)
 `;
 
 const L2_SAFE_WORDS = py`
-n = vault.LENGTH
-words = vault.WORDS                 # ADAM's words, most used first
+import lock
+
+n = lock.LENGTH
+words = lock.WORDS                 # ADAM's words, most used first
 
 guess = []                          # try 1: spaces show where the words are
 for i in range(n):
     guess.append(" ")
-result = vault.check(guess)
+result = lock.check(guess)
 
 known = []                          # the right character at each place, or None
 wrong = []                          # characters the lock said are NOT at each place
@@ -733,7 +796,7 @@ for attempt in range(30):
         word = next_word(start, end)
         for k in range(len(word)):
             guess[start + k] = word[k]
-    result = vault.check(guess)
+    result = lock.check(guess)
     for i in range(n):
         if result[i]:
             known[i] = guess[i]
@@ -747,12 +810,15 @@ for attempt in range(30):
         break
 `;
 
-/** The elevator's crack(lock), on the one-lock vault: it tries all 95 characters. */
+/** The elevator's crack(floor), on the one-lock vault: it tries all 95 characters. */
 const L2_SAFE_OLD = py`
-# The elevator function. The vault is one lock, so crack(vault) works,
-# but it tries every character in vault.ALPHABET.
+# The elevator function. The vault is one lock, so crack(lock) works,
+# but it tries every character in lock.ALPHABET.
+
+import lock
+
 ${L2_CRACK_LOCK_FN}
-vault.check(crack(vault))
+lock.check(crack(lock))
 `;
 
 /* ------------------------------------------------------------------------------------------------
@@ -765,10 +831,12 @@ function s1FrontStarter(places: number, chars: string, guess: string): string {
 # Task 1 - The front door
 # The keypad changes its code every time you press Run,
 # so you can't find it by hand. Your program must find it in one go.
-# The code has ${places} places${chars}. vault.ALPHABET holds every character it can use.
+# The code has ${places} places${chars}. lock.ALPHABET holds every character it can use.
+
+import lock
 
 guess = [${list}]
-result = vault.check(guess)
+result = lock.check(guess)
 print(result)
 
 # Your turn: use loops to try every character in every place.
@@ -780,9 +848,11 @@ function l2FrontStarter(places: number, guess: string): string {
 # Task 1 - The front door
 # The keypad changes its code every time you press Run,
 # so you can't find it by hand. Your program must find it in one go.
-# The code has ${places} places. vault.ALPHABET holds every character it can use.
+# The code has ${places} places. lock.ALPHABET holds every character it can use.
 
-result = vault.check("${guess}")
+import lock
+
+result = lock.check("${guess}")
 print(result)
 
 # Your turn: use loops to try every character in every place.
@@ -796,32 +866,34 @@ function l2LaserStarter(places: number, budget: number, naive: number): string {
 # Your front door program would need about ${naive} tries here. Find a smarter way.
 # Write it as a function: you will want it again in the elevator.
 
+import lock
+
 def crack(length, alphabet, check):
     code = []
     # your code here
     return code
 
-print(crack(vault.LENGTH, vault.ALPHABET, vault.check))
+print(crack(lock.LENGTH, lock.ALPHABET, lock.check))
 `;
 }
 
 const S1_FRONT_HINTS: [string, string, string] = [
-  "Start with one place: loop over vault.ALPHABET, put each character in the first place, and print which one makes result[0] True.",
+  "Start with one place: loop over lock.ALPHABET, put each character in the first place, and print which one makes result[0] True.",
   "Keep your guess in a list so you can change one place: guess[place] = letter.",
-  "Wrap it in a second loop over the places (while place < vault.LENGTH:), save each right character in code[place], and check code at the end.",
+  "Wrap it in a second loop over the places (while place < lock.LENGTH:), save each right character in code[place], and check code at the end.",
 ];
 
 const L2_FRONT_HINTS: [string, string, string] = [
-  "Start with one place: loop over vault.ALPHABET, put each character in place 0, and print which one makes result[0] True.",
+  "Start with one place: loop over lock.ALPHABET, put each character in place 0, and print which one makes result[0] True.",
   "Keep your guess in a list so you can change one place: guess[place] = c.",
-  "Wrap it in for place in range(vault.LENGTH):, save each right character in code[place], and break as soon as the place is found.",
+  "Wrap it in for place in range(lock.LENGTH):, save each right character in code[place], and break as soon as the place is found.",
 ];
 
 function s1LaserHints(places: number): [string, string, string] {
   return [
     `One check tells you about all ${places} places. Your front door program only learns about one place per check.`,
-    `What would vault.check('${"A".repeat(places)}') tell you? Every place that holds an A lights up, all in one try.`,
-    `Loop over vault.ALPHABET; for each letter build a guess of ${places} copies; then for place, right in enumerate(result): and save the letter where it is right.`,
+    `What would lock.check('${"A".repeat(places)}') tell you? Every place that holds an A lights up, all in one try.`,
+    `Loop over lock.ALPHABET; for each letter build a guess of ${places} copies; then for place, right in enumerate(result): and save the letter where it is right.`,
   ];
 }
 
@@ -834,14 +906,14 @@ function l2LaserHints(places: number): [string, string, string] {
 }
 
 const L2_ELEVATOR_HINTS: [string, string, string] = [
-  "Your laser hall code already opens one lock. Make it a function that takes the lock.",
-  "Every floor is different. Never write 6 or 10 or vault.ALPHABET inside crack: use lock.LENGTH and lock.ALPHABET.",
+  "Your laser hall code already opens one lock. Make it a function that takes the floor.",
+  "Every floor is different. Never write 6 or 10 or lock.ALPHABET inside crack: use floor.LENGTH and floor.ALPHABET.",
   "return code at the end, and stop (break) once every place is found.",
 ];
 
 const SAFE_LOWER_HINTS: [string, string, string] = [
   "Read the brief again. Which of the 95 characters can be in ADAM's message?",
-  "You don't have to use vault.ALPHABET. Make your own text with only the characters you need, and loop over it.",
+  "You don't have to use lock.ALPHABET. Make your own text with only the characters you need, and loop over it.",
   "letters = 'abcdefghijklmnopqrstuvwxyz ' (with the space at the end). That's 27 tries, plus one to check the code.",
 ];
 
@@ -859,19 +931,21 @@ const S1_EASY: DemoRoom[] = [
 # Task 1 - The front door
 # The keypad changes its code every time you press Run,
 # so you can't find it by hand. Your program must find it in one go.
-# The code has 4 places. vault.ALPHABET holds every character it can use.
+# The code has 4 places. lock.ALPHABET holds every character it can use.
 # Easy mode: a place stays lit once you get it right.
 
+import lock
+
 place = 0
-for letter in vault.ALPHABET:
+for letter in lock.ALPHABET:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append('?')
     guess[place] = letter
-    vault.check(guess)
+    lock.check(guess)
 
 # That only tries place 0. Put the for loop inside
-# while place < vault.LENGTH: and add 1 to place after it.
+# while place < lock.LENGTH: and add 1 to place after it.
 `,
     solutions: [
       { label: "Intended", code: S1_FRONT_STICKY },
@@ -880,7 +954,7 @@ for letter in vault.ALPHABET:
     hints: [
       "Press F5 and watch: the starter lights up place 0. The other places need the same loop.",
       "Keep your guess in a list so you can change one place: guess[place] = letter.",
-      "Put the for loop inside while place < vault.LENGTH: and add 1 to place after it. Lit places stay lit, so that's all.",
+      "Put the for loop inside while place < lock.LENGTH: and add 1 to place after it. Lit places stay lit, so that's all.",
     ],
   },
   {
@@ -893,14 +967,16 @@ for letter in vault.ALPHABET:
 # 10 places, 36 possible characters, and the alarm goes off after 50 tries.
 # Your front door program would need up to 360 tries here. Find a smarter way.
 
+import lock
+
 # One guess can test the same character in every place:
 guess = []
-while len(guess) < vault.LENGTH:
+while len(guess) < lock.LENGTH:
     guess.append('A')
-result = vault.check(guess)
+result = lock.check(guess)
 print(result)        # every place that holds an A says True
 
-# Your turn: do this for every character in vault.ALPHABET.
+# Your turn: do this for every character in lock.ALPHABET.
 `,
     solutions: [
       { label: "Intended", code: S1_LASER_STICKY },
@@ -910,7 +986,7 @@ print(result)        # every place that holds an A says True
     hints: [
       "One check tells you about all 10 places. Your front door program only learns about one place per check.",
       "The starter checks AAAAAAAAAA. Every place that holds an A lights up, all in one try.",
-      "Put the starter inside for letter in vault.ALPHABET: and append letter instead of 'A'. Lit places stay lit, so that opens it.",
+      "Put the starter inside for letter in lock.ALPHABET: and append letter instead of 'A'. Lit places stay lit, so that opens it.",
     ],
   },
   {
@@ -923,10 +999,12 @@ print(result)        # every place that holds an A says True
 # 5 floors to go, and every floor has its own lock.
 # Each keypad only has digits, and calls security after 15 tries.
 
-for lock in vault.LOCKS:
-    print(lock.LENGTH, lock.ALPHABET)
+import lock
+
+for floor in lock.LOCKS:
+    print(floor.LENGTH, floor.ALPHABET)
     # Your code here: open this lock like you did in the laser hall.
-    # Say lock instead of vault: lock.LENGTH, lock.ALPHABET, lock.check()
+    # Say floor instead of lock: floor.LENGTH, floor.ALPHABET, floor.check()
 `,
     solutions: [
       { label: "Intended", code: S1_ELEVATOR_STICKY },
@@ -934,8 +1012,8 @@ for lock in vault.LOCKS:
     ],
     hints: [
       "You already opened one lock in the laser hall. The elevator is 5 of those in a row.",
-      "Put your laser hall code inside for lock in vault.LOCKS: and say lock instead of vault: lock.LENGTH, lock.ALPHABET, lock.check().",
-      "The elevator keypad only has 10 keys. Loop over lock.ALPHABET: that's 10 tries per floor.",
+      "Put your laser hall code inside for floor in lock.LOCKS: and say floor instead of lock: floor.LENGTH, floor.ALPHABET, floor.check().",
+      "The elevator keypad only has 10 keys. Loop over floor.ALPHABET: that's 10 tries per floor.",
     ],
   },
   {
@@ -947,15 +1025,17 @@ for lock in vault.LOCKS:
 # Task 4 - ADAM's vault
 # The code is a message ADAM wrote, about 40 places.
 # ADAM only types small letters and spaces.
-# vault.ALPHABET has 95 characters. The alarm goes off after 35 tries.
+# lock.ALPHABET has 95 characters. The alarm goes off after 35 tries.
+
+import lock
 
 letters = 'abc'
 
 for letter in letters:
     guess = []
-    while len(guess) < vault.LENGTH:
+    while len(guess) < lock.LENGTH:
         guess.append(letter)
-    vault.check(guess)
+    lock.check(guess)
 
 # Fill in letters: every character ADAM types, and nothing else.
 `,
@@ -965,7 +1045,7 @@ for letter in letters:
     ],
     hints: [
       "Read the brief again. Which of the 95 characters can be in ADAM's message?",
-      "Looping over vault.ALPHABET tries 95 characters. Your own letters text only needs the ones ADAM types.",
+      "Looping over lock.ALPHABET tries 95 characters. Your own letters text only needs the ones ADAM types.",
       "letters = 'abcdefghijklmnopqrstuvwxyz ' (with the space at the end). That's 27 tries.",
     ],
   },
@@ -994,13 +1074,15 @@ const S1_NORMAL: DemoRoom[] = [
 # 16 places, 95 possible characters, and the alarm goes off after 120 tries.
 # Your front door program would need well over 700 tries here. Find a smarter way.
 
+import lock
+
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
 # Your code here
 
-vault.check(code)
+lock.check(code)
 print(code)
 `,
     solutions: [
@@ -1020,8 +1102,10 @@ print(code)
 # 10 floors to go, and every floor has its own lock.
 # Each keypad only has digits, and calls security after 15 tries.
 
-for lock in vault.LOCKS:
-    print(lock.LENGTH, lock.ALPHABET)
+import lock
+
+for floor in lock.LOCKS:
+    print(floor.LENGTH, floor.ALPHABET)
     # Your code here: open this lock like you did in the laser hall
 `,
     solutions: [
@@ -1030,8 +1114,8 @@ for lock in vault.LOCKS:
     ],
     hints: [
       "You already opened one lock in the laser hall. The elevator is 10 of those in a row.",
-      "Put your laser hall code inside for lock in vault.LOCKS: and say lock instead of vault: lock.LENGTH, lock.ALPHABET, lock.check().",
-      "The elevator keypad only has 10 keys. If you still try the laser hall's 95 characters, that's 96 tries per floor. Loop over lock.ALPHABET.",
+      "Put your laser hall code inside for floor in lock.LOCKS: and say floor instead of lock: floor.LENGTH, floor.ALPHABET, floor.check().",
+      "The elevator keypad only has 10 keys. If you still try the laser hall's 95 characters, that's 96 tries per floor. Loop over floor.ALPHABET.",
     ],
   },
   {
@@ -1043,15 +1127,17 @@ for lock in vault.LOCKS:
 # Task 4 - ADAM's vault
 # The code is a message ADAM wrote, about 40 places.
 # ADAM only types small letters and spaces.
-# vault.ALPHABET has 95 characters. The alarm goes off after 32 tries.
+# lock.ALPHABET has 95 characters. The alarm goes off after 32 tries.
+
+import lock
 
 code = []
-while len(code) < vault.LENGTH:
+while len(code) < lock.LENGTH:
     code.append('?')
 
 # Your code here
 
-vault.check(code)
+lock.check(code)
 print(code)
 `,
     solutions: [
@@ -1084,6 +1170,8 @@ const S1_HARD: DemoRoom[] = [
 # Task 2 - The laser hall
 # 20 places, 95 possible characters, and the alarm goes off after 105 tries.
 # Your front door program would need about 960 tries here. Find a smarter way.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: S1_LASER },
@@ -1099,8 +1187,10 @@ const S1_HARD: DemoRoom[] = [
     spec: runSpec(3, sameFloors(10, 8, CHARSETS.upperDigits, 42), false),
     starter: py`
 # Task 3 - The elevator
-# 10 floors to go, and every floor has its own lock, in vault.LOCKS.
+# 10 floors to go, and every floor has its own lock, in lock.LOCKS.
 # Each lock has 8 places from A-Z and 0-9, and calls security after 42 tries.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: s1Elevator("key") },
@@ -1108,8 +1198,8 @@ const S1_HARD: DemoRoom[] = [
     ],
     hints: [
       "You already opened one lock in the laser hall. The elevator is 10 of those in a row.",
-      "Put your laser hall code inside for lock in vault.LOCKS: and say lock instead of vault: lock.LENGTH, lock.ALPHABET, lock.check().",
-      "The elevator keypads have 36 keys. If you still try the laser hall's 95 characters, that's 96 tries per floor. Loop over lock.ALPHABET.",
+      "Put your laser hall code inside for floor in lock.LOCKS: and say floor instead of lock: floor.LENGTH, floor.ALPHABET, floor.check().",
+      "The elevator keypads have 36 keys. If you still try the laser hall's 95 characters, that's 96 tries per floor. Loop over floor.ALPHABET.",
     ],
   },
   {
@@ -1121,7 +1211,9 @@ const S1_HARD: DemoRoom[] = [
 # Task 4 - ADAM's vault
 # The code is a message ADAM wrote, about 40 places.
 # ADAM only types small letters and spaces, and he skips the rare letters.
-# vault.ALPHABET has 95 characters. The alarm goes off after 20 tries.
+# lock.ALPHABET has 95 characters. The alarm goes off after 20 tries.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: s1SafeFill(" etaoinshrdlcumwfgypbvkjxqz") },
@@ -1172,22 +1264,25 @@ const L2_EASY: DemoRoom[] = [
 # 10 floors to go, and every floor has its own lock.
 # Each keypad only has digits, and calls security after 15 tries.
 
-def crack(lock):
+import algobot
+import lock
+
+def crack(floor):
     code = []
-    # find the code of this lock with lock.LENGTH, lock.ALPHABET and lock.check()
+    # find the code of this lock with floor.LENGTH, floor.ALPHABET and floor.check()
     return code
 
-for lock in vault.LOCKS:
-    lock.check(crack(lock))
-    robot.say("Next floor!")
+for floor in lock.LOCKS:
+    floor.check(crack(floor))
+    algobot.say("Next floor!")
 `,
     solutions: [
       { label: "Intended", code: L2_ELEVATOR },
       { label: "Last room's program", code: L2_ELEVATOR_OLD },
     ],
     hints: [
-      "Your laser hall function already opens one lock. crack(lock) is the same idea: it takes the lock.",
-      "Inside crack, use lock.LENGTH, lock.ALPHABET and lock.check(). The keypad only has 10 keys, not the laser hall's 95.",
+      "Your laser hall function already opens one lock. crack(floor) is the same idea: it takes the floor.",
+      "Inside crack, use floor.LENGTH, floor.ALPHABET and floor.check(). The keypad only has 10 keys, not the laser hall's 95.",
       "return code at the end. The loop at the bottom checks it for you.",
     ],
   },
@@ -1200,15 +1295,17 @@ for lock in vault.LOCKS:
 # Task 4 - ADAM's vault
 # The code is a message ADAM wrote, about 40 places.
 # ADAM only types small letters and spaces.
-# vault.ALPHABET has 95 characters. The alarm goes off after 32 tries.
+# lock.ALPHABET has 95 characters. The alarm goes off after 32 tries.
+
+import lock
 
 code = []
-for i in range(vault.LENGTH):
+for i in range(lock.LENGTH):
     code.append("?")
 
 # Your code here
 
-vault.check(code)
+lock.check(code)
 print(code)
 `,
     solutions: [
@@ -1254,13 +1351,15 @@ const L2_NORMAL: DemoRoom[] = [
 # Task 3 - The elevator
 # 10 floors, 10 different keypads. Each lock has its own LENGTH, ALPHABET and MAX_TRIES.
 
-def crack(lock):
+import lock
+
+def crack(floor):
     code = []
     # find the code of one lock, and return it
     return code
 
-for lock in vault.LOCKS:
-    lock.check(crack(lock))
+for floor in lock.LOCKS:
+    floor.check(crack(floor))
 `,
     solutions: [
       { label: "Intended", code: L2_ELEVATOR },
@@ -1278,17 +1377,19 @@ for lock in vault.LOCKS:
 # The code is one sentence ADAM wrote, 36 to 46 places.
 # It starts with a capital, has small letters and spaces inside,
 # and ends with . ? or !
-# vault.ALPHABET has 95 characters. The alarm goes off after 30 tries.
+# lock.ALPHABET has 95 characters. The alarm goes off after 30 tries.
 # Tip: a text can be indexed like a list: 'abc'[1] is 'b'.
 
-n = vault.LENGTH
+import lock
+
+n = lock.LENGTH
 code = []
 for i in range(n):
     code.append(" ")
 
 # Your code here
 
-vault.check(code)
+lock.check(code)
 `,
     solutions: [
       { label: "Intended", code: L2_SAFE_PER_PLACE },
@@ -1311,7 +1412,9 @@ const L2_HARD: DemoRoom[] = [
     starter: py`
 # Task 1 - The front door
 # The keypad changes its code every time you press Run. 10 places.
-# vault.ALPHABET holds every character it can use: all 95 of them.
+# lock.ALPHABET holds every character it can use: all 95 of them.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: L2_FRONT },
@@ -1328,6 +1431,8 @@ const L2_HARD: DemoRoom[] = [
 # Task 2 - The laser hall
 # 24 places, 95 possible characters, and the alarm goes off after 100 tries.
 # You will want this code again in the elevator.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: L2_LASER },
@@ -1343,8 +1448,10 @@ const L2_HARD: DemoRoom[] = [
     spec: runSpec(3, mixedFloors(2), false),
     starter: py`
 # Task 3 - The elevator
-# 10 floors, 10 different keypads, in vault.LOCKS.
+# 10 floors, 10 different keypads, in lock.LOCKS.
 # Each lock has its own LENGTH, ALPHABET and MAX_TRIES: its alphabet size plus 2.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: L2_ELEVATOR },
@@ -1359,14 +1466,16 @@ const L2_HARD: DemoRoom[] = [
   {
     cam: 3,
     name: "ADAM's vault",
-    brief: "One sentence from ADAM, 36 to 46 places. vault.WORDS has every word he uses.\n95 characters on the keypad. The alarm goes off after 12 tries.",
+    brief: "One sentence from ADAM, 36 to 46 places. lock.WORDS has every word he uses.\n95 characters on the keypad. The alarm goes off after 12 tries.",
     spec: runSpec(4, [poolLock(ADAM_SENTENCE, 12)], false, SENTENCE_WORDS),
     starter: py`
 # Task 4 - ADAM's vault
 # The code is one sentence ADAM wrote, 36 to 46 places:
 # a capital, small letters and spaces, then . ? or !
-# vault.WORDS lists every word ADAM uses, most used first.
-# vault.ALPHABET has 95 characters. The alarm goes off after 12 tries.
+# lock.WORDS lists every word ADAM uses, most used first.
+# lock.ALPHABET has 95 characters. The alarm goes off after 12 tries.
+
+import lock
 `,
     solutions: [
       { label: "Intended", code: L2_SAFE_WORDS },
@@ -1375,7 +1484,7 @@ const L2_HARD: DemoRoom[] = [
     ],
     hints: [
       "One try with spaces everywhere shows where the words are, so you know every word's length.",
-      "vault.WORDS lists every word ADAM uses, most used first. For each gap, try the first word of the right length.",
+      "lock.WORDS lists every word ADAM uses, most used first. For each gap, try the first word of the right length.",
       "After each check, skip words that disagree with what you know: a right letter must be there, and a letter that was wrong at a place can't be there.",
     ],
   },
@@ -1397,6 +1506,6 @@ export const LEVEL_NOTES: Record<Track, Record<Level, string>> = {
   L2: {
     easy: "The S1 numbers in L2 syntax, with a crack() stub for the elevator.",
     normal: "Longer codes, ten different elevator floors, and a list per place in the safe.",
-    hard: "Bare starters, no spare tries in the elevator, and a 12-try safe that needs vault.WORDS.",
+    hard: "Bare starters, no spare tries in the elevator, and a 12-try safe that needs lock.WORDS.",
   },
 };

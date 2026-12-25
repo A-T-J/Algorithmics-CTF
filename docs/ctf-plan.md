@@ -3158,7 +3158,7 @@ This is how the app works today. `lookupEvent()` accepts every code, `saveHosted
 - **Firebase:** Realtime DB allows 100 simultaneous connections. Firestore allows 50K reads and 20K writes per day ([pricing](https://firebase.google.com/pricing)). **Cloud Functions cannot be deployed on the free Spark plan**, because they need Blaze ([GitHub issue](https://github.com/firebase/codelab-friendlychat-web/issues/603)). So the secret-keeping code would still need Next routes somewhere.
 - **PartyKit:** the hosted platform **shut down on 23 Oct 2026** ([PartyKit blog](https://blog.partykit.io/posts/hosted-platform-shutdown)). Its successor, PartyServer, runs on Cloudflare Durable Objects. These are available on the Workers Free plan with 100K requests/day, and incoming WebSocket messages count at a 20:1 ratio ([Cloudflare](https://developers.cloudflare.com/durable-objects/platform/pricing/)). It is a good fit technically, but it is a third platform with its own deploy tool.
 
-**What the repo uses:** Supabase. The draft in `supabase/migrations/` keeps the server code in the database itself (row-level security for reads, `security definer` functions for every write), so it needs no Next.js server routes, and Realtime pushes the scoreboard (§7).
+**What the repo uses:** Supabase. `supabase/migrations/` keeps the server code in the database itself (`security definer` functions, called from `src/lib/api.ts`), so it needs no Next.js server routes, and Realtime pushes the scoreboard (§7).
 
 #### 1.6 Live updates by hosting type
 
@@ -3166,7 +3166,7 @@ This is how the app works today. `lookupEvent()` accepts every code, `saveHosted
 |---|---|---|
 | VPS | **SSE** (`text/event-stream` from a route handler) plus an in-memory bus | One process, so the bus sees every write. The Next docs show streaming from route handlers (`app/guides/streaming.md`, "Streaming in Route Handlers"). |
 | Vercel | **Polling** every 3-5 s (`GET /api/events/[code]/board`) | Functions are short-lived and do not share memory. The docs warn that WebSockets do not work on hosts that run route handlers as lambdas (`app/guides/backend-for-frontend.md`). SSE would need reconnecting every 300 s and still couldn't see other instances' writes. |
-| Supabase (the repo's draft) | **Realtime** push | The draft publishes `events`, `players` and `solves` (`5___scoreboard.sql`). |
+| Supabase (the repo's draft) | **Realtime** push | Triggers on `events`, `players` and `solves` tell everyone watching (§7.3). |
 
 The client code should treat them the same way: a `useLive(code)` hook subscribes to Realtime and falls back to polling.
 
@@ -3226,7 +3226,7 @@ Spend the effort on per-team codes, server-side tries and timing, and server-ver
 
 - In Phase 0, a `LocalBackend` plays the server's part inside the browser, so the worker code is identical.
 - (d) gives nothing that (c) doesn't: both need the same HMAC library, and (c) keeps the plain code off the client.
-- (b) is too slow over the internet (§2.1). Note that the Supabase draft's `check_guess` currently does (b), one server call per guess (§7): fine for the front door and the safe, too slow for the elevator.
+- (b) is too slow over the internet (§2.1). The backend sends fresh codes per Run and replays the guesses afterwards (§7.2).
 
 ```ts
 // Worker side (the Python runtime section owns the worker; this is only the lock part).
@@ -3409,7 +3409,7 @@ The board is a separate page. Open it on the teacher's laptop and mirror it to t
 └─ http://192.168.8.23 · join with S1-7KQ4 ──────────────────────────────────┘
 ```
 
-- Updates come by Supabase Realtime (the draft publishes `events`, `players` and `solves`), or by polling every 3-5 s. First blood and alarm lines flash inverse for 3 s.
+- Updates come by Supabase Realtime (§7.3). First blood and alarm lines flash inverse for 3 s.
 - **Scoreboard freeze (optional):** in the last 10 minutes the board stops updating and shows "SCOREBOARD FROZEN", for suspense. Students still see their own progress.
 - In the lobby (before Start) the board shows the join URL, the code, and the teams as they arrive.
 
@@ -3467,56 +3467,41 @@ create → LOBBY ──start──► RUNNING ◄──pause/resume──► PAU
 
 ---
 
-### 7. Data model and API (the Supabase draft)
+### 7. Data model and API (Supabase)
 
-The backend is drafted in Supabase, in `supabase/migrations/`. (An earlier version of this section designed Next.js route handlers over a SQLite file on the teacher's laptop, with an SSE bus; that setup isn't used, see the note at the top of this part.)
+One file per table in `supabase/migrations/`, with its triggers and functions; what several tables share is in `0___shared.sql`. The browser never touches a table. It calls database functions, and `src/lib/api.ts` has one function for each.
 
-#### 7.1 Tables (`0___schema.sql`)
+#### 7.1 Tables
 
-- `events`: one class playing together: `code` (like `S1-7KQ4`), `host_id` (the teacher's account), `track` (`senior_1` or `level_2`), `team_size`, `minutes`, `started_at`, `ends_at`.
-- `teams` and `players`: who plays together. Students sign in anonymously; teachers sign in with a real account.
-- `tasks`: the four rooms per track (`1___tasks.sql`, placeholder numbers that `src/lib/game/tasks.ts` mirrors), and `private.phrases` for the safe.
-- `runs` and `private.run_locks`: one run of a student's program against one room, with fresh combinations each time. The combinations stay in the `private` schema, which the API never exposes.
-- `solves` (only a team's first solve of a room counts) and `drafts` (each student's code per room, so a refresh or another computer never loses work).
+- `events`: one class playing together: `code` (like `S1-7KQ4`), the teacher who hosts it, `track`, `team_size`, `minutes`, `started_at`, `ends_at`.
+- `rooms`: the event's own copy of its rooms: brief, starter code, points, and the engine's `RunSpec` (from `PRESETS` or the settings panel). Changing the difficulty never touches a game that is on.
+- `teams` and `players`: who plays together. Students get an anonymous account; teachers sign in with a real one.
+- `runs`: every press of Run: the program, its codes, the tries, and whether it opened the room.
+- `solves`: the first time a team opens a room. The scoreboard adds these up.
 
-#### 7.2 Who can do what (`2___security.sql`, `3___events_api.sql`, `4___locks_api.sql`)
+#### 7.2 One press of Run
 
-- Clients only read tables, under row-level security (and write their own drafts). Every other write goes through `security definer` functions, so nobody can hand themselves points.
-- Events: `create_event`, `start_event`, `end_event` (teachers); `find_event`, `team_members`, `join_event` (students).
-- Runs: `start_run(event_id, task)` makes fresh combinations; `check_guess(run_id, guess, lock)` only says which positions were right. Game endings (alarm, timeout, stopped) are returned, not raised, so they are committed.
+1. `start_run` saves the program, makes fresh codes and returns a `RunSpec` with them in it.
+2. The engine runs the program in the browser, so every `vault.check()` is instant.
+3. `finish_run` gets the list of guesses, replays them against the codes, and decides.
 
-#### 7.3 Scoreboard and live updates (`5___scoreboard.sql`)
+That is two requests per run. The codes are in the browser while the program runs, but they are new on every Run, so reading them in the Network tab doesn't help with the next one. A student who writes their own script against the API could still cheat; the host sees their tries and program.
 
-- The `scoreboard` view ranks teams within an event.
-- `events`, `players` and `solves` are published to Supabase Realtime, so the board and the lobby update without polling.
+There is no time limit per room: the engine has none, and programs finish in an instant. The tries force the better algorithm, in the elevator per floor.
 
-#### 7.4 Where the draft differs from §2
+#### 7.3 Live updates
 
-`check_guess` checks every guess on the server: option (b) in §2.2. Over the internet that is fine for the front door and the safe, but §2.1 shows it is too slow for the elevator (hundreds of checks per run). The hybrid in §2.4 (checks in the worker against hashes, attempts sent in batches) is not in the draft yet.
+`events`, `players` and `solves` have a trigger that sends "changed" to everyone watching the event (Supabase Realtime, a private channel). They then ask for `event_state` again, which holds everything a screen shows. If websockets are blocked, `watchEvent` also asks every 20 s.
 
-#### 7.5 What changes in the existing client code
+#### 7.4 In class
 
-- **`src/lib/events.ts`:**
-  - `createEvent()` moves to the `create_event()` function. Keep `ALPHABET` and the code shape in a shared helper.
-  - `lookupEvent()` and `teamMembers()` become calls to `find_event()` and `team_members()`. The "accept every code" fallback stays only in Phase 0's `LocalBackend`.
-- **`src/lib/storage.ts`:** `Player` gains `teamId` (Supabase keeps the sign-in session). Add the `algoheist.outbox` helpers if attempts are batched (§7.4).
-- **`src/components/game/Game.tsx`:** `cracked` and `locks` come from a `useTeamState()` hook (Supabase Realtime or polling) instead of local state. `LockState` gains `gen`, and the hook returns the lock commitments that the worker needs.
-- **`src/lib/game/tasks.ts`:** add `alphabet`, `points`, and `minPlausibleTries` (puzzles section). The event's `tasks_json` snapshot overrides them for a running event.
-- **`src/components/home/HostScreen.tsx`:** `HostedEvent` (which has the `TODO` for the player list and scoreboard) becomes the lobby plus controls.
-- **One interface the UI talks to**, so that Phase 0, 1 and 2 swap cleanly:
+- A student who has to change laptops: the host calls `release_player`, and they join again with the same name.
+- `remove_player` takes a player out (a rude name, a wrong team). Players can do it to themselves, to leave.
+- In the Supabase dashboard: turn on anonymous sign-ins, and raise their limit (30 per hour per network by default, and a whole class shares one).
 
-```ts
-export interface HeistBackend {
-  event(code: string): Promise<EventInfo | null>;
-  join(code: string, team: string | null, name: string): Promise<Session>;
-  state(after?: number): Promise<TeamState>;                 // progress, lock commitments, announcements, remainingMs
-  report(room: number, gen: number, items: Attempt[]): Promise<ReportResult>;
-  startRun(room: number): Promise<Run>;
-  finishRun(runId: string, answers: string[]): Promise<RunResult>;
-}
-// LocalBackend (Phase 0): localStorage + derive.ts with a random local secret.
-// Phase 1-2: the Supabase functions in supabase/migrations/ (§7.2).
-```
+#### 7.5 Not connected yet
+
+The screens still use `src/lib/events.ts`, `src/lib/storage.ts` and the "normal" preset rooms (`src/lib/game/tasks.ts`). Those give way to `api.ts`.
 
 ---
 

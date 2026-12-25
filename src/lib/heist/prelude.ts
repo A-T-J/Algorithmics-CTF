@@ -1,6 +1,6 @@
 /*
  * The heist runtime, both halves:
- *  - PRELUDE: the Python that runs once at worker start-up (vault, robot, sandbox, run_student).
+ *  - PRELUDE: the Python that runs once at worker start-up (the lock and algobot modules, sandbox, run_student).
  *  - createHeistRun(): the JavaScript half of one run. It makes the secrets and counts the tries
  *    in a closure, and its `api` is what Python sees as the `_heist` module.
  * No runtime imports, so the worker and a plain Node test can both load this file.
@@ -77,6 +77,7 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
       return JSON.stringify({
         multi: spec.multi,
         words: spec.words ?? null,
+        rooms: spec.rooms ?? null,
         locks: spec.locks.map((l, i) => ({ length: locks[i].chars.length, alphabet: l.alphabet, maxTries: l.maxTries })),
       });
     },
@@ -116,6 +117,7 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
       let call: RobotCall;
       if (kind === "say") call = { kind: "say", text: String(arg ?? "").slice(0, 120) };
       else if (kind === "face" && (FACES as readonly string[]).includes(String(arg))) call = { kind: "face", name: String(arg) as Face };
+      else if (kind === "goto" && spec.rooms?.includes(String(arg))) call = { kind: "goto", room: String(arg) };
       else if (kind === "walk" && Number.isInteger(arg) && Math.abs(arg as number) <= 20) call = { kind: "walk", steps: arg as number };
       else if ((GESTURES as readonly string[]).includes(kind)) call = { kind: kind as Gesture };
       else return;
@@ -161,11 +163,11 @@ _STEPS_MSG = ("Stopped: your loop went round 5,000,000 times without finishing. 
 _LIMIT_MSG = ("Stopped: your program checked the vault 20,000 times without finishing. "
               "Does something inside the loop change, so the loop can end?")
 _ALARM_MSG = "ALARM! The alarm went off after {} tries. Fix your code and press F5."
-_IMPORT_MSG = "AlgoBot only packed random, string, math and time."
+_IMPORT_MSG = "AlgoBot only packed algobot, lock, random, string, math and time."
 _INPUT_MSG = ("AlgoBot can't hear you: there's no keyboard inside the vault. "
               "Put the value in a variable instead.")
 
-_run = {"file": "", "alarm": None, "live": False, "stopped": False}
+_run = {"file": "", "alarm": None, "live": False, "stopped": False, "rooms": None}
 # set once the alarm, the check limit or a Stop trips: every later loop step raises it again,
 # so a bare except inside a loop cannot keep the program going
 _halt = []
@@ -193,8 +195,9 @@ _LOCK_NAMES = ["LENGTH", "ALPHABET", "MAX_TRIES", "tries", "check", "WORDS"]
 
 
 class Lock:
-    """A keypad. Type help(vault) to see how it works."""
+    """A keypad. Type help(lock) to see how it works."""
     __slots__ = ("_n", "LENGTH", "ALPHABET", "MAX_TRIES", "WORDS")
+    __name__ = "lock"
 
     def __init__(self, n, info, words):
         s = object.__setattr__
@@ -212,13 +215,13 @@ class Lock:
     def check(self, guess=None, *extra, **kw):
         _flush()
         if extra or kw:
-            raise TypeError('vault.check() takes one guess, like vault.check("AB12").')
+            raise TypeError('lock.check() takes one guess, like lock.check("AB12").')
         if isinstance(guess, str):
             text = guess
         elif isinstance(guess, (list, tuple)) and all(isinstance(c, str) and len(c) == 1 for c in guess):
             text = "".join(guess)
         else:
-            raise TypeError('vault.check() wants text like "AB12", or a list of single characters.')
+            raise TypeError('lock.check() wants text like "AB12", or a list of single characters.')
         n = self.LENGTH
         if len(text) != n:
             raise ValueError(f"The keypad has {n} places; your guess has {len(text)}.")
@@ -238,27 +241,32 @@ class Lock:
         return [c == "1" for c in r]
 
     def __setattr__(self, name, value):
-        raise AttributeError("The vault's settings can't be changed from Python.")
+        raise AttributeError("The lock's settings can't be changed from Python.")
 
     def __getattr__(self, name):
         if name == "WORDS":
-            raise AttributeError("This vault has no WORDS list.")
+            raise AttributeError("This lock has no WORDS list.")
         close = difflib.get_close_matches(name, _LOCK_NAMES, n=1, cutoff=0.6)
-        hint = f" Did you mean vault.{close[0]}?" if close else " Type help(vault) to see what it has."
-        raise AttributeError(f'The vault has no "{name}".{hint}')
+        hint = f" Did you mean lock.{close[0]}?" if close else " Type help(lock) to see what it has."
+        raise AttributeError(f'The lock has no "{name}".{hint}')
 
     def __dir__(self):
         return [x for x in _LOCK_NAMES if x != "WORDS" or hasattr(self, "WORDS")]
 
+    @property
+    def __all__(self):
+        return [x for x in dir(self) if x != "tries"]  # for "from lock import *": a copied number would never change
+
     def __repr__(self):
-        return f"<keypad: {self.LENGTH} places, type help(vault) to see how it works>"
+        return f"<keypad: {self.LENGTH} places, type help(lock) to see how it works>"
 
     __str__ = __repr__
 
 
 class Vault:
-    """A vault with several locks, in vault.LOCKS."""
+    """The lock module of a room with several locks, in lock.LOCKS."""
     __slots__ = ("LOCKS", "WORDS")
+    __name__ = "lock"
 
     def __init__(self, locks, words):
         object.__setattr__(self, "LOCKS", locks)
@@ -266,21 +274,25 @@ class Vault:
             object.__setattr__(self, "WORDS", list(words))
 
     def __setattr__(self, name, value):
-        raise AttributeError("The vault's settings can't be changed from Python.")
+        raise AttributeError("The lock's settings can't be changed from Python.")
 
     def __getattr__(self, name):
         if name == "WORDS":
-            raise AttributeError("This vault has no WORDS list.")
+            raise AttributeError("This lock has no WORDS list.")
         if name in _LOCK_NAMES:
-            raise AttributeError(f"This vault has {len(self.LOCKS)} locks, so it has no {name} of its own. "
-                                 f"Use vault.LOCKS[0].{name}, one lock at a time.")
-        raise AttributeError(f'The vault has no "{name}". Type help(vault) to see what it has.')
+            raise AttributeError(f"This room has {len(self.LOCKS)} locks, so lock has no {name} of its own. "
+                                 f"Use lock.LOCKS[0].{name}, one lock at a time.")
+        raise AttributeError(f'The lock has no "{name}". Type help(lock) to see what it has.')
 
     def __dir__(self):
         return ["LOCKS"] + (["WORDS"] if hasattr(self, "WORDS") else [])
 
+    @property
+    def __all__(self):
+        return dir(self)
+
     def __repr__(self):
-        return f"<vault: {len(self.LOCKS)} locks, type help(vault) to see how it works>"
+        return f"<lock: {len(self.LOCKS)} locks, type help(lock) to see how it works>"
 
     __str__ = __repr__
 
@@ -296,31 +308,30 @@ def _make_vault(info):
 def _vault_manual(v):
     if isinstance(v, Vault):
         lines = [
-            f"This vault has {len(v.LOCKS)} locks, in vault.LOCKS.",
-            "Each lock works like a one-lock vault:",
-            "  lock = vault.LOCKS[0]",
-            "  lock.LENGTH      places on its keypad",
-            "  lock.ALPHABET    the characters it can use",
-            "  lock.MAX_TRIES   tries before the alarm",
-            "  lock.tries       tries used so far",
-            "  lock.check(guess)",
+            f"This room has {len(v.LOCKS)} locks, one per floor, in lock.LOCKS.",
+            "  floor = lock.LOCKS[0]",
+            "  floor.LENGTH      places on its keypad",
+            "  floor.ALPHABET    the characters it can use",
+            "  floor.MAX_TRIES   tries before the alarm",
+            "  floor.tries       tries used so far",
+            "  floor.check(guess)",
             "      one True/False per place,",
             "      like [True, False, True]",
         ]
     else:
         mt = "no limit" if v.MAX_TRIES is None else v.MAX_TRIES
         lines = [
-            "The vault's keypad:",
-            f"  vault.LENGTH      places on the keypad: {v.LENGTH}",
-            f"  vault.ALPHABET    characters it can use: {len(v.ALPHABET)}",
-            f"  vault.MAX_TRIES   tries before the alarm: {mt}",
-            "  vault.tries       tries used so far",
-            "  vault.check(guess)",
+            "The lock's keypad:",
+            f"  lock.LENGTH      places on the keypad: {v.LENGTH}",
+            f"  lock.ALPHABET    characters it can use: {len(v.ALPHABET)}",
+            f"  lock.MAX_TRIES   tries before the alarm: {mt}",
+            "  lock.tries       tries used so far",
+            "  lock.check(guess)",
             "      one True/False per place,",
             "      like [True, False, True]",
         ]
     if hasattr(v, "WORDS"):
-        lines.append("  vault.WORDS       words ADAM uses, most used first")
+        lines.append("  lock.WORDS       words ADAM uses, most used first")
     return "\n".join(lines)
 
 
@@ -332,16 +343,17 @@ _FACES = ["normal", "angry", "sad", "surprised"]
 _ROBOT_NAMES = _GESTURES + ["say", "face", "walk"]
 
 _ROBOT_MANUAL = "\n".join([
-    "AlgoBot can do these things:",
-    "  robot.wave()         robot.dance()",
-    "  robot.jump()         robot.sit()",
-    "  robot.yes()          robot.no()",
-    "  robot.thumbs_up()    robot.punch()",
-    "  robot.fall()",
-    "  robot.turn_left()    robot.turn_right()",
-    "  robot.walk(3)        steps, from -20 to 20",
-    '  robot.say("Hi!")     a speech bubble',
-    '  robot.face("sad")    normal, angry, sad, surprised',
+    "Useful:",
+    "  algobot.walk(3)        steps, from -20 to 20",
+    "  algobot.turn_left()    algobot.turn_right()",
+    "Just for fun:",
+    "  algobot.wave()         algobot.dance()",
+    "  algobot.jump()         algobot.sit()",
+    "  algobot.yes()          algobot.no()",
+    "  algobot.thumbs_up()    algobot.punch()",
+    "  algobot.fall()",
+    '  algobot.say("Hi!")     a speech bubble',
+    '  algobot.face("sad")    normal, angry, sad, surprised',
 ])
 
 
@@ -353,18 +365,19 @@ def _send(kind, arg=None):
 def _gesture(name):
     def move(self, *args, **kwargs):
         if args or kwargs:
-            raise RobotError(f"robot.{name}() doesn't need anything in the brackets.")
+            raise RobotError(f"algobot.{name}() doesn't need anything in the brackets.")
         _send(name)
     move.__name__ = move.__qualname__ = name
     return move
 
 
 class AlgoBot:
-    """AlgoBot, the robot you are programming. Type help(robot) to see what he can do."""
+    """AlgoBot, the robot you are programming. Type help(algobot) to see what he can do."""
     __slots__ = ()
+    __all__ = _ROBOT_NAMES
 
     def walk(self, *args, **kwargs):
-        base = "robot.walk() needs a whole number of steps, like robot.walk(3)."
+        base = "algobot.walk() needs a whole number of steps, like algobot.walk(3)."
         if kwargs or len(args) != 1:
             raise RobotError(base)
         a = args[0]
@@ -375,36 +388,49 @@ class AlgoBot:
         if type(a) is not int:
             raise RobotError(base)
         if not -20 <= a <= 20:
-            raise RobotError(f"robot.walk() can go from -20 to 20 steps; you asked for {a}.")
+            raise RobotError(f"algobot.walk() can go from -20 to 20 steps; you asked for {a}.")
         _send("walk", a)
+
+    def goto(self, *args, **kwargs):
+        rooms = _run["rooms"]
+        if not rooms:
+            return self.__getattr__("goto")
+        if kwargs or len(args) != 1 or not isinstance(args[0], str):
+            raise RobotError(f'algobot.goto() needs the name of a room, in quotes: algobot.goto("{rooms[0]}").')
+        room = args[0].strip().lower().replace(" ", "")
+        if room not in rooms:
+            if room in ("room1", "room2", "room3", "room4"):
+                raise RobotError(f'{room} is still locked. Start with algobot.goto("{rooms[0]}").')
+            raise RobotError(f'AlgoBot doesn\'t know a room called "{args[0]}". Try algobot.goto("{rooms[0]}").')
+        _send("goto", room)
 
     def say(self, *args, **kwargs):
         if kwargs or len(args) != 1:
-            raise RobotError('robot.say() needs one thing to say, like robot.say("Hello").')
+            raise RobotError('algobot.say() needs one thing to say, like algobot.say("Hello").')
         _send("say", str(args[0])[:120])
 
     def face(self, *args, **kwargs):
         name = str(args[0]).strip().lower() if len(args) == 1 and not kwargs else ""
         if name not in _FACES:
-            raise RobotError('robot.face() knows these faces: "normal", "angry", "sad", "surprised". '
-                             'Like robot.face("angry").')
+            raise RobotError('algobot.face() knows these faces: "normal", "angry", "sad", "surprised". '
+                             'Like algobot.face("angry").')
         _send("face", name)
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
         close = difflib.get_close_matches(name.lower(), _ROBOT_NAMES, n=1, cutoff=0.6)
-        hint = f" Did you mean robot.{close[0]}()?" if close else " Type help(robot) to see what he can do."
+        hint = f" Did you mean algobot.{close[0]}()?" if close else " Type help(algobot) to see what he can do."
         raise RobotError(f'AlgoBot doesn\'t know how to "{name}".{hint}')
 
     def __setattr__(self, name, value):
-        raise RobotError("AlgoBot's parts can't be changed from Python. Use his functions, like robot.dance().")
+        raise RobotError("AlgoBot's parts can't be changed from Python. Use his functions, like algobot.dance().")
 
     def __dir__(self):
         return list(_ROBOT_NAMES)
 
     def __repr__(self):
-        return "<AlgoBot: type help(robot) to see what he can do>"
+        return "<AlgoBot: type help(algobot) to see what he can do>"
 
     __str__ = __repr__
 
@@ -417,9 +443,14 @@ for _g in _GESTURES:
 
 _ALLOWED = frozenset({"random", "string", "math", "time", "itertools", "collections"})
 _real_import = builtins.__import__
+_modules = {}  # algobot and lock, new for every run
 
 
 def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level == 0 and name in _modules:
+        return _modules[name]
+    if name.lower() in _modules:
+        raise ImportError(f"Python cares about capital letters. Write it like this: import {name.lower()}")
     if level != 0 or name.split(".")[0] not in _ALLOWED:
         raise ImportError(_IMPORT_MSG)
     return _real_import(name, globals, locals, fromlist, level)
@@ -429,22 +460,20 @@ def _no_input(*args, **kwargs):
     raise RuntimeError(_INPUT_MSG)
 
 
-def _make_help(robot, vault):
-    def help(thing=None, *args, **kwargs):
-        _flush()
-        if isinstance(thing, AlgoBot):
-            print(_ROBOT_MANUAL)
-        elif isinstance(thing, (Lock, Vault)):
-            print(_vault_manual(thing))
-        elif thing is None:
-            print("Try help(robot) or help(vault).")
-        else:
-            real = getattr(builtins, "help", None)
-            try:
-                real(thing)
-            except BaseException:
-                print("No manual for that. Try help(robot) or help(vault).")
-    return help
+def _help(thing=None, *args, **kwargs):
+    _flush()
+    if isinstance(thing, AlgoBot):
+        print(_ROBOT_MANUAL)
+    elif isinstance(thing, (Lock, Vault)):
+        print(_vault_manual(thing))
+    elif thing is None:
+        print("Try help(algobot) or help(lock), after you import them.")
+    else:
+        real = getattr(builtins, "help", None)
+        try:
+            real(thing)
+        except BaseException:
+            print("No manual for that. Try help(algobot) or help(lock).")
 
 
 # ---------------------------------------------------------------- errors
@@ -581,11 +610,12 @@ def run_student(src, fn, max_jumps=5_000_000):
     _run["stopped"] = False
     _halt.clear()
     linecache.cache[fn] = (len(src), None, src.splitlines(True), fn)
-    vault = _make_vault(json.loads(_heist.info()))
-    robot = AlgoBot()
+    info = json.loads(_heist.info())
+    _run["rooms"] = info["rooms"]
+    _modules.update(algobot=AlgoBot(), lock=_make_vault(info))
     safe = dict(vars(builtins))
-    safe.update(__import__=_guarded_import, input=_no_input, help=_make_help(robot, vault))
-    ns = {"__name__": "__main__", "__builtins__": safe, "vault": vault, "robot": robot}
+    safe.update(__import__=_guarded_import, input=_no_input, help=_help)
+    ns = {"__name__": "__main__", "__builtins__": safe}
     result = None
     try:
         try:

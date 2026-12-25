@@ -23,13 +23,13 @@ export interface RoomSettings {
   on: boolean;
   /** null = a new random code on every Run; text = this exact code, every Run */
   code: string | null;
-  /** random codes only: which kinds of keys the code is made of (also `vault.ALPHABET`) */
+  /** random codes only: which kinds of keys the code is made of (also `lock.ALPHABET`) */
   keys: KeyGroup[];
   /** places, for a random code (your own code has its own length) */
   length: number;
   /** tries before the alarm, per lock; null = no limit */
   tries: number | null;
-  /** 1 = one lock (`vault.check`); more = one per floor (`vault.LOCKS`) */
+  /** 1 = one lock (`lock.check`); more = one per floor (`lock.LOCKS`) */
   locks: number;
   /** places stay lit once found */
   sticky: boolean;
@@ -61,7 +61,7 @@ export const DEFAULT: Settings = {
   ],
 };
 
-/** The keys on the keypad (`vault.ALPHABET`), in ASCII order. Your own code gets the whole keypad, so it gives nothing away. */
+/** The keys on the keypad (`lock.ALPHABET`), in ASCII order. Your own code gets the whole keypad, so it gives nothing away. */
 export function keysOf(s: RoomSettings): string {
   if (s.code != null) return CHARSETS.printable;
   return [...GROUPS.filter(g => s.keys.includes(g)).flatMap(g => [...KEY_GROUPS[g].chars])].sort().join("");
@@ -139,8 +139,8 @@ export function shapeWarning(s: Settings, i: number): string | null {
   const multi = s.rooms[i].locks > 1;
   if (ROOMS[i].spec.multi === multi) return null;
   return multi
-    ? "This room's starter and examples use vault.check, but with several locks the vault only has vault.LOCKS."
-    : "This room's starter and examples use vault.LOCKS, but with one lock there is only vault.check.";
+    ? "This room's starter and examples use lock.check, but with several locks there is only lock.LOCKS."
+    : "This room's starter and examples use lock.LOCKS, but with one lock there is only lock.check.";
 }
 
 const sameRooms = (a: RoomSettings[], b: RoomSettings[]) => JSON.stringify(a) === JSON.stringify(b);

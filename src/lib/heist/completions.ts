@@ -1,65 +1,32 @@
 /*
- * CodeMirror completion for `robot.`, `vault.` and (in the elevator) `lock.`, and nothing else,
+ * CodeMirror completion for `algobot.`, `lock.` and (in the elevator) `floor.`, and nothing else,
  * so beginners aren't flooded with Python built-ins. Plus a theme so the popup looks like the screen.
  */
 import { autocompletion, snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { modules, type Member } from "./modules";
 
-const move = (label: string, info: string): Completion =>
-  ({ label, apply: `${label}()`, type: "method", detail: "()", info });
-const prop = (label: string, info: string): Completion => ({ label, type: "property", info });
-
-const ROBOT: Completion[] = [
-  move("wave", "Waves at the camera."),
-  move("dance", "Dances for 3 seconds."),
-  move("jump", "Jumps."),
-  move("yes", "Nods."),
-  move("no", "Shakes his head."),
-  move("thumbs_up", "Thumbs up."),
-  move("punch", "Punches straight ahead. Please, not the keypad."),
-  move("sit", "Sits down. His next move stands him up."),
-  move("fall", "Falls over, then gets up."),
-  move("turn_left", "Turns a quarter to the left."),
-  move("turn_right", "Turns a quarter to the right."),
-  snippetCompletion('say("${}")', { label: "say", type: "method", detail: "(text)", info: "Says something on camera." }),
-  snippetCompletion('face("${}")', { label: "face", type: "method", detail: "(name)", info: '"normal", "angry", "sad" or "surprised".' }),
-  snippetCompletion("walk(${steps})", { label: "walk", type: "method", detail: "(steps)", info: "Walks that many steps. A negative number walks backwards." }),
-];
-
-/** What one lock has: `vault` in one-lock rooms, each `lock` in `vault.LOCKS`. */
-const lockOptions = (who: string): Completion[] => [
-  snippetCompletion("check(${guess})", {
-    label: "check", type: "method", detail: "(guess)",
-    info: `AlgoBot types the guess on ${who} keypad. You get back a list with True for every right place.`,
-  }),
-  prop("LENGTH", "How many places the code has."),
-  prop("ALPHABET", "Every character the code can use, as a list."),
-  prop("MAX_TRIES", "Tries before the alarm. None means there is no limit."),
-  prop("tries", "How many tries you have used so far."),
-];
-
-const VAULT_ONE = lockOptions("the");
-const LOCK = lockOptions("this lock's");
-const LOCKS = prop("LOCKS", "A list of locks, one per floor. Each has its own check(), LENGTH, ALPHABET and MAX_TRIES.");
-const WORDS = prop("WORDS", "Every word ADAM uses, most used first.");
+const completion = ({ name: label, args: detail, snippet, info }: Member): Completion =>
+  !detail ? { label, type: "property", info }
+    : snippet ? snippetCompletion(`${label}(${snippet})`, { label, type: "method", detail, info })
+    : { label, apply: `${label}()`, type: "method", detail, info };
 
 const QUIET = new Set(["Comment", "String", "FormatString"]);
 
-/** Completion for the game objects only. `multi`: the elevator (`vault.LOCKS`, `lock.`). `words`: clue rooms (`vault.WORDS`). */
+/** Completion for the game's modules only. `multi`: the elevator (`lock.LOCKS`, `floor.`). `words`: clue rooms (`lock.WORDS`). */
 export function heistCompletions(opts: { multi: boolean; words: boolean }): Extension {
-  const vault = [...(opts.multi ? [LOCKS] : VAULT_ONE), ...(opts.words ? [WORDS] : [])];   // the elevator's vault only has LOCKS
-  const pattern = opts.multi ? /\b(robot|vault|lock)\.\w*$/ : /\b(robot|vault)\.\w*$/;
+  const options = new Map<string, Completion[]>();
+  for (const p of modules(opts).flatMap(m => m.parts)) options.set(p.of, [...(options.get(p.of) ?? []), ...p.members.map(completion)]);
+  const pattern = new RegExp(`\\b(${[...options.keys()].join("|")})\\.\\w*$`);
 
   const source = (ctx: CompletionContext): CompletionResult | null => {
     const word = ctx.matchBefore(pattern);
     if (!word) return null;
     if (QUIET.has(syntaxTree(ctx.state).resolveInner(ctx.pos, -1).name)) return null;
     const dot = word.text.indexOf(".");
-    const obj = word.text.slice(0, dot);
-    const options = obj === "robot" ? ROBOT : obj === "vault" ? vault : LOCK;
-    return { from: word.from + dot + 1, options, validFor: /^\w*$/ };
+    return { from: word.from + dot + 1, options: options.get(word.text.slice(0, dot))!, validFor: /^\w*$/ };
   };
 
   return autocompletion({ override: [source], icons: false, activateOnTyping: true });

@@ -1,0 +1,147 @@
+"use client";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { MonitorHandle } from "@/lib/game/monitor";
+import { createDirector, type Director, type LockView, type SpeedMode } from "@/lib/heist/director";
+import { hintFor } from "@/lib/heist/hints";
+import type { RunDone, RunSpec } from "@/lib/heist/protocol";
+import * as runner from "@/lib/heist/runner";
+
+export type Kind = "out" | "err" | "say" | "sys" | "cmd";
+export interface Line { text: string; kind: Kind }
+/** running: Python is still going. replaying: it is done, and AlgoBot is still playing it back. */
+export type Phase = "idle" | "running" | "replaying";
+
+const MAX_LINES = 1500;
+/** errors that come from the runner and not from Python, so no traceback has told the student yet */
+const OURS = new Set(["LoadError", "WorkerError", "Timeout"]);
+
+/**
+ * One press of Run, start to finish. Python runs the program at full speed (heist/runner.ts), then the
+ * director plays it back on the output, the lock and AlgoBot (heist/director.ts). `monitor` holds the
+ * cameras once they are on; without them the program still runs and the lock still moves.
+ */
+export function useRun(monitor: RefObject<MonitorHandle | null>) {
+  const [lines, setLines] = useState<Line[]>([]);
+  const [view, setView] = useState<LockView | null>(null);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [open, setOpen] = useState(false);
+  const [osd, setOsd] = useState("");
+  const [say, setSay] = useState("");
+  const [python, setPython] = useState<runner.RunnerPhase>("loading");
+
+  const director = useRef<Director | null>(null);
+  const runId = useRef(0);
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** the program opened the lock, but the playback may not have got there yet */
+  const won = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const off = runner.onStatus(s => setPython(s.phase));
+    const runs = runId, timer = sayTimer;           // the same ref objects for the whole life of the page
+    return () => { off(); director.current?.dispose(); runs.current++; clearTimeout(timer.current); };
+  }, []);
+
+  function print(text: string, kind: Kind = "sys") {
+    setLines(ls => {
+      const last = ls[ls.length - 1];
+      const next = last && last.kind === kind && kind !== "cmd" ? [...ls.slice(0, -1), { text: last.text + text, kind }] : [...ls, { text, kind }];
+      return next.length > MAX_LINES ? next.slice(-MAX_LINES) : next;
+    });
+  }
+
+  /** Throw away the current run (another room, other settings, or a new run). A lock it opened stays opened. */
+  function abandon() {
+    runId.current++;
+    director.current?.dispose();
+    director.current = null;
+    if (phase === "running") runner.stop();
+    won.current?.();
+    won.current = null;
+    monitor.current?.robot.clear();
+    monitor.current?.robot.setRate(1);               // it may have been fast-forwarding
+    monitor.current?.alarm(false);
+    setPhase("idle");
+    setOpen(false);
+    setView(null);
+    setOsd("");
+    setSay("");
+  }
+
+  function summary(spec: RunSpec, done: RunDone, next?: string) {
+    const tries = `${done.checks} ${done.checks === 1 ? "try" : "tries"}`;
+    if (done.error && OURS.has(done.error.type)) print(`${done.error.message}\n`);
+    else if (done.status === "opened") print(`${spec.multi ? `ALL ${spec.locks.length} FLOORS OPEN` : "DOOR OPEN"} in ${tries}.\n${next ? `${next}\n` : ""}`);
+    else if (done.status === "alarm") print("The code changes on every Run, so press F5 to try again.\n");
+    else if (done.status === "shut") print(`The program ended after ${tries}, and the lock is still shut.\n`);
+    else if (done.status === "stopped") print("Stopped.\n");
+    const hint = done.error && hintFor(done.error);
+    if (hint) print(`hint: ${hint}\n`);
+  }
+
+  return {
+    lines, view, phase, osd, say, python,
+    /** this run has opened the last lock, and the playback has shown it */
+    open,
+    print,
+
+    /** Runs a program, or stops it if Python is still going. `onOpen`: it opened the last lock (once a run at most). */
+    run(program: string, spec: RunSpec, { mode, next, onOpen }: { mode?: SpeedMode; next?: string; onOpen?: () => void } = {}) {
+      if (phase === "running") { runner.stop(); return; }
+      abandon();
+      const id = runId.current;
+      const live = () => id === runId.current;
+      let told = false;
+      const opened = () => { if (!told) { told = true; onOpen?.(); } };
+      print(`$ python ${spec.file}\n`, "cmd");
+      setPhase("running");
+
+      const d = createDirector({
+        print: (text, kind) => {
+          if (!live()) return;
+          if (kind === "say") {
+            print(`AlgoBot: ${text}\n`, "say");
+            setSay(text);
+            clearTimeout(sayTimer.current);
+            sayTimer.current = setTimeout(() => setSay(""), 1200 + 50 * text.length);
+          } else print(kind === "sys" ? `${text}\n` : text, kind);
+        },
+        lock: v => { if (live()) setView(v); },
+        robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
+        setRate: r => monitor.current?.robot.setRate(r),
+        osd: label => { if (live()) setOsd(label); },
+        opened: (_lock, last) => { if (live() && last) { setOpen(true); opened(); } },
+        alarm: () => { if (live()) monitor.current?.alarm(true); },
+        end: done => {
+          if (!live()) return;
+          won.current = null;
+          setPhase("idle");
+          setOsd("");
+          monitor.current?.robot.setRate(1);
+          summary(spec, done, next);
+        },
+      }, { mode, locks: spec.locks.length });
+      director.current = d;
+
+      runner.run(program, spec, {
+        events: e => { if (live()) d.push(e); },
+        done: done => {
+          if (!live()) return;
+          if (done.status === "opened") won.current = opened;
+          setPhase(p => (p === "running" ? "replaying" : p));
+          d.finish(done);
+        },
+      });
+    },
+
+    /** Jump to the end of the playback. */
+    skip: () => director.current?.skip(),
+    setMode: (m: SpeedMode) => director.current?.setMode(m),
+
+    /** Another room: nothing left of the last run. */
+    reset() {
+      abandon();
+      setLines([]);
+    },
+  };
+}

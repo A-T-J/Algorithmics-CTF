@@ -48,14 +48,8 @@ export function warm(urls: string[]): Promise<void> {
   return Promise.all(fresh.map(pull)).then(() => {});
 }
 
-/**
- * The CTF's Run key doesn't run Python yet (components/game/Game.tsx, `run`). Set this to true with it:
- * until then the runtime, ~5 MB for every student, would come down the class's Wi-Fi for nothing.
- */
-const PYTHON_RUNS = false;
-
 /** The Python runtime (~5 MB compressed), for the CTF's Run key. */
-export const preloadPython = () => (!PYTHON_RUNS || connection()?.saveData ? Promise.resolve() : warm(PYODIDE_FILES));
+export const preloadPython = () => (connection()?.saveData ? Promise.resolve() : warm(PYODIDE_FILES));
 
 /** The 3D code, downloaded and parsed now; each module is kept, so the pages that need it start at once. */
 function preloadCode() {

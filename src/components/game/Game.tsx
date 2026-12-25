@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { emptyLock, TASKS, type LockState } from "@/lib/game/tasks";
-import { clearCode } from "@/lib/storage";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MonitorHandle } from "@/lib/game/monitor";
+import { roomsFor } from "@/lib/game/tasks";
+import * as runner from "@/lib/heist/runner";
+import { clearCode, loadCode, loadPlayer } from "@/lib/storage";
 import CameraMonitor from "./CameraMonitor";
 import CodeEditor from "./CodeEditor";
 import GameFooter from "./GameFooter";
 import GameHeader from "./GameHeader";
 import LockPanel from "./LockPanel";
+import ModulesPanel from "./ModulesPanel";
+import Output from "./Output";
+import { useRun } from "./useRun";
 import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
 
@@ -19,28 +24,41 @@ const ALL_OPEN = process.env.NODE_ENV !== "production";
  *  `onReady` says the whole page is there, cameras included. */
 export default function Game({ active = true, onLeave, onReady }: { active?: boolean; onLeave?: () => void; onReady?: () => void }) {
   const [current, setCurrent] = useState(0);
-  const [cracked] = useState<boolean[]>(() => TASKS.map(() => false));
-  const [locks] = useState<LockState[]>(() => TASKS.map(emptyLock));
-  const [output, setOutput] = useState<string[]>([]);
+  const [rooms] = useState(() => roomsFor(loadPlayer()?.event));
+  const [cracked, setCracked] = useState<boolean[]>(() => rooms.map(() => false));
   const [resets, setResets] = useState(0);
   const [resetArmed, setResetArmed] = useState(false);
-  const task = TASKS[current];
+  const [modules, setModules] = useState(false);     // the modules' folders are open, in place of the cameras
+  const room = rooms[current], { spec } = room;
+  const names = useMemo(() => rooms.map(r => r.name), [rooms]);
+  const monitor = useRef<MonitorHandle | null>(null);
+  const program = useRun(monitor);
+  const { phase, open } = program;
 
   const canOpen = (i: number) => ALL_OPEN || i === 0 || cracked[i - 1];
 
-  const run = useCallback(() => {
-    // TODO: run the code with Python in the browser and send every vault.check() to the lock
-    // (and set PYTHON_RUNS in lib/preload.ts, so the runtime downloads ahead; runner.warmUp() starts it)
-    setOutput(o => [...o, `$ python ${task.file}`, "The Python runner isn't connected yet."]);
-  }, [task.file]);
+  // an opened room stays open; running a program there again shuts its door until that program opens it too
+  const doors = useMemo(() => cracked.map((c, i) => (i === current && phase !== "idle" ? open : c)), [cracked, current, phase, open]);
+
+  // Python starts once they sit down: the office has stopped drawing by then, so it gets the whole laptop
+  useEffect(() => { if (active) runner.warmUp(); }, [active]);
+
+  function run() {
+    setModules(false);                               // back to the cameras, to watch him
+    const at = current, next = names[at + 1];
+    program.run(loadCode(spec.file) ?? room.starter, spec, {
+      next: next && `Next: ${at + 2} ${next.toLowerCase()}, at the bottom right.`,
+      onOpen: () => setCracked(c => c.map((x, i) => x || i === at)),
+    });
+  }
 
   // resetting throws away the student's code, so it asks once more
   const reset = useCallback(() => {
     if (!resetArmed) { setResetArmed(true); return; }
     setResetArmed(false);
-    clearCode(task.file);
+    clearCode(spec.file);
     setResets(n => n + 1);                           // remounts the editor with the starter code
-  }, [resetArmed, task.file]);
+  }, [resetArmed, spec.file]);
 
   useEffect(() => {
     if (!resetArmed) return;
@@ -48,54 +66,65 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
     return () => clearTimeout(t);
   }, [resetArmed]);
 
-  function open(i: number) {
+  function enter(i: number) {
     if (i === current) return;
+    program.reset();
     setCurrent(i);
-    setOutput([]);
     setResetArmed(false);
   }
 
   return (
     <Screen>
-      <GameHeader task={task} index={current} total={TASKS.length} />
+      <GameHeader name={room.name} index={current} total={rooms.length} />
 
       <main className="grid min-h-0 grid-cols-[47fr_53fr] gap-[2ch]">
         <div className="grid min-h-0 grid-rows-[1fr_minmax(110px,28%)] gap-[18px]">
-          <Panel name={task.file} active>
+          <Panel name={spec.file} active>
             <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
-              <CodeEditor key={`${task.file}:${resets}`} file={task.file} starter={task.starter} onRun={run} />
+              <CodeEditor key={`${spec.file}:${resets}`} file={spec.file} starter={room.starter} onRun={run} />
             </div>
           </Panel>
-          <Panel name="output">
-            <pre aria-live="polite" className="absolute inset-x-[2ch] top-[18px] bottom-2.5 overflow-auto font-[inherit] whitespace-pre-wrap">
-              {[...output, "$ "].map((line, i) => (
-                <span key={i}>
-                  {line.startsWith("$") ? <><span className="text-ph-dim">$</span>{line.slice(1)}</> : line}
-                  {"\n"}
-                </span>
-              ))}
-            </pre>
+          <Panel name={program.python === "loading" ? "output · starting python" : "output"}>
+            <Output lines={program.lines} busy={phase !== "idle"} />
           </Panel>
         </div>
 
-        {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
-        <Panel name={task.room.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
-          <CameraMonitor room={current} cracked={cracked} active={active} onReady={onReady} />
-          <LockPanel task={task} lock={locks[current]} />
-        </Panel>
+        <div className="grid min-h-0 *:[grid-area:1/1]">
+          {/* hidden and not removed, so the cameras stay built; inline, because the monitor's picture looks for that (pagePicture.ts) */}
+          <div className="grid min-h-0" style={{ visibility: modules ? "hidden" : undefined }}>
+            {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
+            <Panel name={room.name.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
+              <CameraMonitor
+                names={names}
+                room={current}
+                cracked={doors}
+                active={active && !modules}
+                osd={program.osd}
+                say={program.say}
+                onMonitor={m => { monitor.current = m; }}
+                onReady={onReady}
+              />
+              <LockPanel brief={room.brief} spec={spec} view={program.view} />
+            </Panel>
+          </div>
+          {modules && <ModulesPanel multi={spec.multi} words={!!spec.words} />}
+        </div>
       </main>
 
       <GameFooter
         active={active}
         keys={[
-          { key: "F5", label: "Run", onPress: run },
+          { key: "F5", label: phase === "running" ? "Stop" : "Run", onPress: run },
+          ...(phase === "replaying" ? [{ key: "Escape", label: "Skip", onPress: program.skip }] : []),
+          { key: "F2", label: modules ? "Cameras" : "Modules", onPress: () => setModules(m => !m) },
           { key: "F8", label: resetArmed ? "Press again to reset" : "Reset", onPress: reset },
           ...(onLeave ? [{ key: "F9", label: "Leave PC", onPress: onLeave }] : []),
         ]}
+        names={names}
         current={current}
         cracked={cracked}
         canOpen={canOpen}
-        onOpen={open}
+        onOpen={enter}
       />
     </Screen>
   );

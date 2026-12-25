@@ -20,7 +20,7 @@ export type Charset = keyof typeof CHARSETS;
 export interface LockSpec {
   /** places, for random codes (a pool code takes its length from the chosen sentence) */
   length: number;
-  /** shown to Python as `vault.ALPHABET` / `lock.ALPHABET`, a list in ASCII order */
+  /** shown to Python as `lock.ALPHABET`, a list in ASCII order */
   alphabet: string;
   secret: { kind: "random"; charset: string } | { kind: "pool"; pool: string[] };
   /** tries before the alarm; null = no limit */
@@ -32,23 +32,26 @@ export interface RunSpec {
   /** the student's file name, used in tracebacks, e.g. "task2.py" */
   file: string;
   locks: LockSpec[];
-  /** true: Python gets `vault.LOCKS` (the elevator); false: `vault` is the one lock */
+  /** true: the lock module has `lock.LOCKS` (the elevator); false: it is the one lock */
   multi: boolean;
-  /** `vault.WORDS`, most used first (clue rooms only) */
+  /** `lock.WORDS`, most used first (clue rooms only) */
   words?: string[];
   /** places stay lit once found, and the lock opens when every place has been right once */
   sticky: boolean;
+  /** the rooms `algobot.goto()` knows; without it he has no goto (the prologue has it, the rooms don't yet) */
+  rooms?: string[];
 }
 
 export type Gesture = "wave" | "dance" | "jump" | "yes" | "no" | "thumbs_up" | "punch" | "sit" | "fall" | "turn_left" | "turn_right";
 export type Face = "normal" | "angry" | "sad" | "surprised";
 
-/** One `robot.*` call from Python. */
+/** One `algobot.*` call from Python. */
 export type RobotCall =
   | { kind: Gesture }
   | { kind: "say"; text: string }
   | { kind: "face"; name: Face }
-  | { kind: "walk"; steps: number };
+  | { kind: "walk"; steps: number }
+  | { kind: "goto"; room: string };
 
 /** What the robot plays: the calls, plus the moves the director adds around them. */
 export type RobotCommand =

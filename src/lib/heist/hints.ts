@@ -27,8 +27,8 @@ export function hintFor(err: RunError): string | null {
     case "NameError":
       if ((m = msg.match(/name '(\w+)' is not defined/))) {
         const name = m[1];
-        if (name === "Robot") return "Did you mean robot (with a small r)?";
-        if (name === "Vault") return "Did you mean vault (with a small v)?";
+        if (/^(algobot|robot)$/i.test(name)) return "Put import algobot at the top of your program, then write algobot.dance().";
+        if (/^(lock|vault)$/i.test(name)) return "Put import lock at the top of your program, then write lock.check(guess).";
         if (/^(true|false|none)$/.test(name)) return `Python writes it with a capital letter: ${name[0].toUpperCase()}${name.slice(1)}.`;
         return `AlgoBot doesn't know the word "${name}". Check the spelling; Python also cares about capital letters. Text needs quotes around it.`;
       }
@@ -103,7 +103,7 @@ export function hintFor(err: RunError): string | null {
 
     case "ValueError":
       if ((m = msg.match(/^The keypad has (\d+) places/)))
-        return `Your guess needs exactly ${m[1]} characters. Make a list with vault.LENGTH places (one character in each), then check that.`;
+        return `Your guess needs exactly ${m[1]} characters. Make a list with lock.LENGTH places (one character in each), then check that.`;
       if ((m = msg.match(/invalid literal for int\(\) with base 10: (.+)/)))
         return `int() only turns digits into a number, and ${m[1]} isn't only digits.`;
       return null;
@@ -114,7 +114,7 @@ export function hintFor(err: RunError): string | null {
         if (t === "list" && attr === "join") return `join belongs to text, not lists. Write "".join(guess).`;
         if (t === "str" && attr === "append") return "Text can't append. Use a list, or glue text together with +.";
         if (t === "NoneType") return `This value is None, so it has no ${attr}. ${NONE_TIP}`;
-        if (t === "Vault" || t === "Lock") return `The vault has no ${attr}. Type help(vault) to see what it has.`;
+        if (t === "Vault" || t === "Lock") return `The lock has no ${attr}. Type help(lock) to see what it has.`;
         return `${kind(t)[0].toUpperCase()}${kind(t).slice(1)} has no ${attr}. Check the spelling, and check this value is the kind you think.`;
       }
       return null;
