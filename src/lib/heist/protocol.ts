@@ -6,10 +6,8 @@
 /** The characters a lock can use. Always shown to Python in ASCII order. */
 export const CHARSETS = {
   digits: "0123456789",
-  hex: "0123456789ABCDEF",
   upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
   upperDigits: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-  letters: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
   lettersDigits: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
   /** the 95 printable ASCII characters, space to ~ */
   printable: Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join(""),
@@ -18,10 +16,13 @@ export type Charset = keyof typeof CHARSETS;
 
 /** One lock for one run. The worker makes the secret; the page never sees it. */
 export interface LockSpec {
-  /** places, for random codes (a pool code takes its length from the chosen sentence) */
+  /** 1: the lock is a list of characters. More: a list of rows, each one a list of characters */
+  rows: number;
+  /** characters in each row */
   length: number;
   /** shown to Python as `lock.ALPHABET`, a list in ASCII order */
   alphabet: string;
+  /** a pool's codes are written row after row, `rows * length` characters */
   secret: { kind: "random"; charset: string } | { kind: "pool"; pool: string[] };
   /** tries before the alarm; null = no limit */
   maxTries: number | null;
@@ -31,12 +32,11 @@ export interface LockSpec {
 export interface RunSpec {
   /** the student's file name, used in tracebacks, e.g. "task2.py" */
   file: string;
-  locks: LockSpec[];
-  /** true: the lock module has `lock.LOCKS` (the elevator); false: it is the one lock */
-  multi: boolean;
+  /** null where there is nothing to open (the PC before the first room) */
+  lock: LockSpec | null;
   /** `lock.WORDS`, most used first (clue rooms only) */
   words?: string[];
-  /** places stay lit once found, and the lock opens when every place has been right once */
+  /** right characters stay lit, and the lock opens when each has been right once */
   sticky: boolean;
   /** the rooms `algobot.goto()` knows; without it he has no goto (the prologue has it, the rooms don't yet) */
   rooms?: string[];
@@ -65,8 +65,9 @@ export type RobotCommand =
 export type RunEvent =
   | { k: "out"; text: string }
   | { k: "err"; text: string }
-  | { k: "check"; lock: number; guess: string; right: boolean[]; tries: number; opened: boolean }
-  | { k: "alarm"; lock: number; tries: number }
+  /** `guess` and `right` go row after row */
+  | { k: "check"; guess: string; right: boolean[]; tries: number; opened: boolean }
+  | { k: "alarm"; tries: number }
   | { k: "robot"; call: RobotCall };
 
 export type RunStatus = "opened" | "shut" | "alarm" | "error" | "steps" | "stopped";
@@ -100,7 +101,7 @@ export type FromWorker =
   | { type: "events"; runId: number; events: RunEvent[] }
   | ({ type: "done"; runId: number } & RunDone);
 
-/** A room of the interactive demo: one of the four existing camera rooms with a preset applied. */
+/** One of the four camera rooms with its settings applied (settings.ts), ready to play. */
 export interface DemoRoom {
   /** camera index in rooms.ts: 0 front door, 1 laser hall, 2 elevator, 3 safe */
   cam: number;
@@ -109,10 +110,7 @@ export interface DemoRoom {
   brief: string;
   spec: RunSpec;
   starter: string;
-  /** example programs to load into the editor: the intended one, and the one that fails here */
+  /** the dev demo's other example programs, like the last room's one, which fails here */
   solutions: { label: string; code: string }[];
   hints: [string, string, string];
 }
-
-export type Track = "S1" | "L2";
-export type Level = "easy" | "normal" | "hard";

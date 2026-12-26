@@ -11,14 +11,10 @@
 create schema if not exists private;
 grant usage on schema private to authenticated;   -- only for can_watch, in the policy below
 
-/* 's1 7kq4', 'S17KQ4' and 'S1-7KQ4' all become 'S1-7KQ4' */
+/* '7kq4', '7K Q4' and '7K-Q4' all become '7KQ4' */
 create function private.normalize_code(code text) returns text
 language sql immutable set search_path = '' as $$
-  select case
-    when char_length(c.s) = 6 then substr(c.s, 1, 2) || '-' || substr(c.s, 3)
-    else c.s
-  end
-  from (select regexp_replace(upper(normalize_code.code), '[[:space:]-]', '', 'g') as s) c
+  select regexp_replace(upper(normalize_code.code), '[[:space:]-]', '', 'g')
 $$;
 
 create function private.require_host(event_id uuid) returns void

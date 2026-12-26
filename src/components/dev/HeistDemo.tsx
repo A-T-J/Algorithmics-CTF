@@ -11,23 +11,24 @@ import TitleBar from "@/components/crt/TitleBar";
 import type { MonitorHandle } from "@/lib/game/monitor";
 import { completionTheme, heistCompletions } from "@/lib/heist/completions";
 import type { SpeedMode } from "@/lib/heist/director";
-import { buildRooms, maths, saveSettings, settingsLabel, useSavedSetups, useSettings } from "@/lib/heist/settings";
+import { buildRooms, saveSettings, settingsLabel, useSavedSetups, useSettings } from "@/lib/heist/settings";
+import { explain, solution } from "@/lib/heist/solution";
 import * as runner from "@/lib/heist/runner";
 import { clearCode, loadCode, saveCode } from "@/lib/storage";
 import DemoCamera from "./DemoCamera";
 import DemoLockPanel from "./DemoLockPanel";
-import SettingsPanel from "./SettingsPanel";
+import SettingsPanel from "@/components/rooms/SettingsPanel";
 
 const SPEEDS: SpeedMode[] = ["auto", "1x", "max"];
 
 /**
- * Interactive example of the plan (docs/ctf-plan.md): the four camera rooms with a difficulty
- * preset applied, real Python in the browser, and AlgoBot replaying every lock.check().
+ * Interactive example of the plan (docs/ctf-plan.md): the four camera rooms with the settings
+ * applied, real Python in the browser, and AlgoBot replaying every lock.check().
  */
 export default function HeistDemo() {
   const settings = useSettings();
   const saved = useSavedSetups();
-  const rooms = useMemo(() => buildRooms(settings), [settings]);
+  const rooms = useMemo(() => buildRooms(settings.rooms), [settings]);
   const [picked, setPicked] = useState(0);
   const current = settings.rooms[picked]?.on ? picked : Math.max(0, settings.rooms.findIndex(r => r.on));
   const room = rooms[current];
@@ -45,7 +46,7 @@ export default function HeistDemo() {
 
   const store = `dev-heist/${room.spec.file}`;
   const extensions = useMemo(
-    () => [heistCompletions({ multi: room.spec.multi, words: !!room.spec.words }), completionTheme],
+    () => [heistCompletions({ rows: room.spec.lock!.rows > 1, words: !!room.spec.words }), completionTheme],
     [room],
   );
 
@@ -97,14 +98,14 @@ export default function HeistDemo() {
           <fieldset>
             <legend className="text-ph-dim">load an example program</legend>
             <div className="mt-1 flex flex-wrap gap-x-[2ch]">
-              {room.solutions.map(s => (
+              {[{ label: "Intended", code: solution(settings.rooms[current]) }, ...room.solutions].map(s => (
                 <button key={s.label} type="button" onClick={() => load(s.code)} className="cursor-pointer whitespace-pre hover:text-ph-hi focus-visible:outline-2 focus-visible:outline-ph">
                   [{s.label}]
                 </button>
               ))}
             </div>
           </fieldset>
-          <p className="basis-full text-ph-dim">{room.name}: {maths(settings.rooms[current]).lines.at(-1)}</p>
+          <p className="basis-full text-ph-dim">{room.name}: {explain(settings.rooms[current])}</p>
         </div>
 
         <div className="grid min-h-0 grid-cols-[47fr_53fr] gap-[2ch]">

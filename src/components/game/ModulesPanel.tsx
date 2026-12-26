@@ -11,7 +11,7 @@ const Folder = ({ open }: { open: boolean }) => (
 );
 
 /** The modules players can import, as folders: open one to see what is in it. */
-export default function ModulesPanel(room: { multi: boolean; words: boolean }) {
+export default function ModulesPanel(room: { rows: boolean; words: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (

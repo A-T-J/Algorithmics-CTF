@@ -1,9 +1,9 @@
 /*
  * The runs table: every press of Run.
- *   start_run   makes fresh codes and hands them to the browser, which runs the program at once
- *   finish_run  gets every guess the program made, replays them against the codes and decides
+ *   start_run   makes a fresh code and hands it to the browser, which runs the program at once
+ *   finish_run  gets every guess the program made, replays them against the code and decides
  * So a run costs two requests however many guesses it makes, and wifi can't make a good program fail. The
- * browser does hold the codes while the program runs, but they are new on every Run, so seeing them is no help
+ * browser does hold the code while the program runs, but it is new on every Run, so seeing it is no help
  * next time.
  */
 create table public.runs (
@@ -11,7 +11,7 @@ create table public.runs (
   player_id   uuid not null references public.players on delete cascade,
   room        smallint not null,
   program     text not null check (char_length(program) <= 20000),   -- also the student's saved work
-  codes       text[] not null,                    -- one per lock
+  code        text not null,                      -- the lock's, row after row
   started_at  timestamptz not null default now(),
   finished_at timestamptz,                        -- null if the browser never reported back (stopped, closed)
   tries       integer,
@@ -23,7 +23,7 @@ create index on public.runs (player_id, room, started_at desc);
 alter table public.runs enable row level security;
 revoke all on public.runs from anon, authenticated;
 
-/* Returns { id, spec }: the room's RunSpec with this run's codes in it, ready for the engine. */
+/* Returns { id, spec }: the room's RunSpec with this run's code in it, ready for the engine. */
 create function public.start_run(event_id uuid, room integer, program text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -31,7 +31,7 @@ declare
   v_event public.events;
   v_spec jsonb;
   v_before smallint;
-  v_codes text[];
+  v_code text;
   v_run uuid;
 begin
   select * into v_event from public.events e where e.id = start_run.event_id;
@@ -60,30 +60,25 @@ begin
     raise exception 'Open the room before it first.';
   end if;
 
-  select array_agg(private.new_code(l.lock) order by l.n) into v_codes
-  from jsonb_array_elements(v_spec -> 'locks') with ordinality l (lock, n);
-  insert into public.runs (player_id, room, program, codes)
-  values (v_player.id, start_run.room, start_run.program, v_codes)
+  v_code := private.new_code(v_spec -> 'lock');
+  insert into public.runs (player_id, room, program, code)
+  values (v_player.id, start_run.room, start_run.program, v_code)
   returning id into v_run;
 
-  return jsonb_build_object('id', v_run, 'spec', jsonb_set(v_spec, '{locks}', (
-    select jsonb_agg(
-      l.lock || jsonb_build_object('secret', jsonb_build_object('kind', 'pool', 'pool', jsonb_build_array(v_codes[l.n])))
-      order by l.n)
-    from jsonb_array_elements(v_spec -> 'locks') with ordinality l (lock, n)
-  )));
+  return jsonb_build_object('id', v_run, 'spec',
+    jsonb_set(v_spec, '{lock,secret}', jsonb_build_object('kind', 'pool', 'pool', jsonb_build_array(v_code))));
 end $$;
 
 /*
  * Which try opened the lock (from 1), or null. The same rule as the engine (src/lib/heist/prelude.ts):
- * one guess with every place right, or, when places stay lit (sticky), every place right at some point.
+ * one guess that is all right, or, when right characters stay lit (sticky), every character right at some point.
  */
 create function private.opened_at(code text, guesses jsonb, sticky boolean) returns integer
 language sql immutable set search_path = '' as $$
   with guess as (
     select g.text, g.try from jsonb_array_elements_text(opened_at.guesses) with ordinality g (text, try)
   ),
-  place as (
+  character as (
     select min(guess.try) as lit
     from guess, generate_series(1, char_length(opened_at.code)) i
     where opened_at.sticky and substr(guess.text, i, 1) = substr(opened_at.code, i, 1)
@@ -91,12 +86,12 @@ language sql immutable set search_path = '' as $$
   )
   select (case
     when not opened_at.sticky then (select min(guess.try) from guess where guess.text = opened_at.code)
-    when (select count(*) from place) = char_length(opened_at.code) then (select max(place.lit) from place)
+    when (select count(*) from character) = char_length(opened_at.code) then (select max(character.lit) from character)
   end)::integer
 $$;
 
 /*
- * `guesses`: one list per lock, each guess in the order it was made. Returns { opened, tries, points }, where
+ * `guesses`: every guess in the order it was made, each one row after row. Returns { opened, tries, points }, where
  * points is what this run earned the team (0 if a teammate was first). Asking again gives the same answer, so
  * the browser can resend after a lost connection.
  */
@@ -125,12 +120,10 @@ begin
     end if;
     select * into v_room from public.rooms r where r.event_id = v_player.event_id and r.number = v_run.room;
 
-    -- open = every lock opened, within its tries
-    select bool_and(coalesce(o.try <= coalesce((l.lock ->> 'maxTries')::integer, o.try), false)),
-           coalesce(sum(jsonb_array_length(finish_run.guesses -> (l.n::integer - 1))), 0)
-    into v_opened, v_tries
-    from jsonb_array_elements(v_room.spec -> 'locks') with ordinality l (lock, n),
-         private.opened_at(v_run.codes[l.n], finish_run.guesses -> (l.n::integer - 1), (v_room.spec ->> 'sticky')::boolean) o (try);
+    -- open = opened within its tries
+    v_opened := coalesce(private.opened_at(v_run.code, finish_run.guesses, (v_room.spec ->> 'sticky')::boolean)
+                         <= coalesce((v_room.spec #>> '{lock,maxTries}')::integer, 2147483647), false);
+    v_tries := jsonb_array_length(finish_run.guesses);
 
     update public.runs r set finished_at = now(), opened = v_opened, tries = v_tries where r.id = v_run.id
     returning * into v_run;

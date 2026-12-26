@@ -43,24 +43,24 @@ const FUN: Member[] = [
   { name: "face", args: '("sad")', snippet: '"${}"', info: '"normal", "angry", "sad" or "surprised".' },
 ];
 
-const LOCK: Member[] = [
-  { name: "check", args: "(guess)", snippet: "${guess}", info: "AlgoBot types the guess on the keypad. You get back a list with True for every right place." },
-  { name: "LENGTH", info: "How many places the code has." },
+const lockMembers = (rows: boolean): Member[] => [
+  { name: "check", args: "(guess)", snippet: "${guess}", info: `AlgoBot types the guess on the keypad. You get back a list${rows ? " of lists, one for every row," : ""} with True where you were right.` },
+  ...(rows ? [{ name: "ROWS", info: "How many rows the lock has. Every row is a list." }] : []),
+  { name: "LENGTH", info: rows ? "How many characters are in each row." : "How many characters the lock has." },
   { name: "ALPHABET", info: "Every character the code can use, as a list." },
   { name: "MAX_TRIES", info: "Tries before the alarm. None means there is no limit." },
   { name: "tries", info: "How many tries you have used so far." },
 ];
-const LOCKS: Member = { name: "LOCKS", info: "A list of locks, one per floor. Go through it with: for floor in lock.LOCKS:" };
 const WORDS: Member = { name: "WORDS", info: "Every word ADAM uses, most used first." };
 
-/** The modules in one room. `multi`: the elevator, where `lock` only has the list of locks. `words`: rooms with ADAM's words as a clue. */
-export function modules({ multi, words = false }: { multi: boolean; words?: boolean }): Module[] {
-  const lock = [...(multi ? [LOCKS] : LOCK), ...(words ? [WORDS] : [])];
+/** The modules in one room. `rows`: its lock is a list of rows. `words`: rooms with ADAM's words as a clue. */
+export function modules({ rows, words = false }: { rows: boolean; words?: boolean }): Module[] {
+  const lock = [...lockMembers(rows), ...(words ? [WORDS] : [])];
   return [
     { name: "algobot", about: "the robot", parts: [
       { of: "algobot", title: "useful", members: USEFUL },
       { of: "algobot", title: "just for fun", members: FUN },
     ] },
-    { name: "lock", about: "the keypad on the door", parts: [{ of: "lock", members: lock }, ...(multi ? [{ of: "floor", members: LOCK }] : [])] },
+    { name: "lock", about: "the keypad on the door", parts: [{ of: "lock", members: lock }] },
   ];
 }

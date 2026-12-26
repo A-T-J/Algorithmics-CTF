@@ -34,22 +34,22 @@ export function makeSecret(lock: LockSpec, pick: (n: number) => number = randomI
   }
   const cs = Array.from(lock.secret.charset);
   const out: string[] = [];
-  for (let i = 0; i < lock.length; i++) out.push(cs[pick(cs.length)]);
+  for (let i = 0; i < lock.rows * lock.length; i++) out.push(cs[pick(cs.length)]);
   return out;
 }
 
 /** What Python's `_heist` module exposes. Only plain strings and numbers cross the bridge. */
 export interface HeistApi {
-  /** JSON: { multi, words, locks: [{ length, alphabet, maxTries }] } */
+  /** JSON: { words, rooms, lock: { rows, length, alphabet, maxTries } or null } */
   info(): string;
-  /** "1011..." one digit per place, or "alarm:N", "limit" or "len" */
-  check(lock: number, guess: string): string;
-  tries(lock: number): number;
+  /** the guess row after row; "1011..." one digit per character, or "alarm:N", "limit" or "len" */
+  check(guess: string): string;
+  tries(): number;
   robot(kind: string, arg?: unknown): void;
 }
 
 export interface HeistOutcome {
-  allOpen: boolean;
+  opened: boolean;
   /** the alarm went off (even if Python swallowed the exception) */
   dead: boolean;
   /** checks that cost a try */
@@ -63,55 +63,48 @@ export interface HeistRun {
 
 /** One run's vault: secrets and counters live only in this closure. */
 export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick: (n: number) => number = randomIndex): HeistRun {
-  const locks = spec.locks.map((l) => {
-    const chars = makeSecret(l, pick);
-    return { chars, max: l.maxTries, tries: 0, open: false, found: chars.map(() => false) };
-  });
+  const max = spec.lock?.maxTries ?? null;
+  const chars = spec.lock ? makeSecret(spec.lock, pick) : [];
+  const found = chars.map(() => false);
+  let tries = 0;
+  let open = false;
   let dead = false;
   let deadTries = 0;
-  let checks = 0;
   let robotCalls = 0;
 
   const api: HeistApi = {
     info() {
       return JSON.stringify({
-        multi: spec.multi,
         words: spec.words ?? null,
         rooms: spec.rooms ?? null,
-        locks: spec.locks.map((l, i) => ({ length: locks[i].chars.length, alphabet: l.alphabet, maxTries: l.maxTries })),
+        lock: spec.lock && { rows: spec.lock.rows, length: spec.lock.length, alphabet: spec.lock.alphabet, maxTries: spec.lock.maxTries },
       });
     },
-    check(n, guess) {
-      const L = locks[n];
-      if (!L) return "len";
+    check(guess) {
+      if (!spec.lock) return "len";
       if (dead) return `alarm:${deadTries}`;
-      if (L.open) return "1".repeat(L.chars.length);
+      if (open) return "1".repeat(chars.length);
       const g = Array.from(String(guess));
-      if (g.length !== L.chars.length) return "len";
-      if (checks >= MAX_CHECKS) return "limit";
-      if (L.max !== null && L.tries + 1 > L.max) {
+      if (g.length !== chars.length) return "len";
+      if (tries >= MAX_CHECKS) return "limit";
+      if (max !== null && tries + 1 > max) {
         dead = true;
-        deadTries = L.tries;
-        emit({ k: "alarm", lock: n, tries: L.tries });
+        deadTries = tries;
+        emit({ k: "alarm", tries });
         return `alarm:${deadTries}`;
       }
-      L.tries++;
-      checks++;
-      const right = g.map((c, i) => c === L.chars[i]);
-      let opened: boolean;
+      tries++;
+      const right = g.map((c, i) => c === chars[i]);
       if (spec.sticky) {
-        right.forEach((r, i) => { if (r) L.found[i] = true; });
-        opened = L.found.every(Boolean);
+        right.forEach((r, i) => { if (r) found[i] = true; });
+        open = found.every(Boolean);
       } else {
-        opened = right.every(Boolean);
+        open = right.every(Boolean);
       }
-      if (opened) L.open = true;
-      emit({ k: "check", lock: n, guess: g.join(""), right, tries: L.tries, opened });
+      emit({ k: "check", guess: g.join(""), right, tries, opened: open });
       return right.map((r) => (r ? "1" : "0")).join("");
     },
-    tries(n) {
-      return locks[n]?.tries ?? 0;
-    },
+    tries: () => tries,
     robot(kind, arg) {
       if (robotCalls >= MAX_ROBOT_CALLS) return;
       let call: RobotCall;
@@ -128,7 +121,7 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
 
   return {
     api,
-    outcome: () => ({ allOpen: locks.length > 0 && locks.every((l) => l.open), dead, checks }),
+    outcome: () => ({ opened: open, dead, checks: tries }),
   };
 }
 
@@ -191,17 +184,26 @@ def _student_line():
 
 # ---------------------------------------------------------------- the vault
 
-_LOCK_NAMES = ["LENGTH", "ALPHABET", "MAX_TRIES", "tries", "check", "WORDS"]
+_LOCK_NAMES = ["ROWS", "LENGTH", "ALPHABET", "MAX_TRIES", "tries", "check", "WORDS"]
+_OPTIONAL = {
+    "WORDS": "This lock has no WORDS list.",
+    "ROWS": "This lock is one list of characters, so it has no ROWS.",
+}
+
+
+def _is_row(x):
+    return isinstance(x, str) or (isinstance(x, (list, tuple)) and all(isinstance(c, str) and len(c) == 1 for c in x))
 
 
 class Lock:
-    """A keypad. Type help(lock) to see how it works."""
-    __slots__ = ("_n", "LENGTH", "ALPHABET", "MAX_TRIES", "WORDS")
+    """The lock: a list of characters, or a list of rows. Type help(lock) to see how it works."""
+    __slots__ = ("ROWS", "LENGTH", "ALPHABET", "MAX_TRIES", "WORDS")
     __name__ = "lock"
 
-    def __init__(self, n, info, words):
+    def __init__(self, info, words):
         s = object.__setattr__
-        s(self, "_n", n)
+        if info["rows"] > 1:
+            s(self, "ROWS", info["rows"])
         s(self, "LENGTH", info["length"])
         s(self, "ALPHABET", list(info["alphabet"]))
         s(self, "MAX_TRIES", info["maxTries"])
@@ -210,22 +212,32 @@ class Lock:
 
     @property
     def tries(self):
-        return _heist.tries(self._n)
+        return _heist.tries()
+
+    def _text(self, guess):
+        """The guess row after row, or an error that says what is wrong with it."""
+        n, rows = self.LENGTH, getattr(self, "ROWS", None)
+        if rows is None:
+            if not _is_row(guess):
+                raise TypeError('lock.check() wants a list of single characters, like ["A", "B"], or text like "AB".')
+            if len(guess) != n:
+                raise ValueError(f"The lock has {n} characters; your guess has {len(guess)}.")
+            return "".join(guess)
+        flat = isinstance(guess, (list, tuple)) and n > 1 and guess and all(isinstance(x, str) and len(x) == 1 for x in guess)
+        if flat or not isinstance(guess, (list, tuple)) or not all(_is_row(row) for row in guess):
+            raise TypeError(f'This lock has {rows} rows, so lock.check() wants a list of {rows} lists, like [["A", "B"], ["C", "D"]].')
+        if len(guess) != rows:
+            raise ValueError(f"The lock has {rows} rows; your guess has {len(guess)}.")
+        for i, row in enumerate(guess):
+            if len(row) != n:
+                raise ValueError(f"Every row has {n} characters; guess[{i}] has {len(row)}.")
+        return "".join("".join(row) for row in guess)
 
     def check(self, guess=None, *extra, **kw):
         _flush()
         if extra or kw:
-            raise TypeError('lock.check() takes one guess, like lock.check("AB12").')
-        if isinstance(guess, str):
-            text = guess
-        elif isinstance(guess, (list, tuple)) and all(isinstance(c, str) and len(c) == 1 for c in guess):
-            text = "".join(guess)
-        else:
-            raise TypeError('lock.check() wants text like "AB12", or a list of single characters.')
-        n = self.LENGTH
-        if len(text) != n:
-            raise ValueError(f"The keypad has {n} places; your guess has {len(text)}.")
-        r = _heist.check(self._n, text)
+            raise TypeError('lock.check() takes one guess, like lock.check(guess).')
+        r = _heist.check(self._text(guess))
         if r.startswith("alarm"):
             msg = _ALARM_MSG.format(r.split(":")[1])
             if _run["alarm"] is None:
@@ -236,100 +248,70 @@ class Lock:
             if not _halt:
                 _halt.append((TooManySteps, _LIMIT_MSG))
             raise TooManySteps(_LIMIT_MSG)
-        if r == "len":
-            raise ValueError(f"The keypad has {n} places; your guess has {len(text)}.")
-        return [c == "1" for c in r]
+        right = [c == "1" for c in r]
+        if not hasattr(self, "ROWS"):
+            return right
+        return [right[i:i + self.LENGTH] for i in range(0, len(right), self.LENGTH)]
 
     def __setattr__(self, name, value):
         raise AttributeError("The lock's settings can't be changed from Python.")
 
     def __getattr__(self, name):
-        if name == "WORDS":
-            raise AttributeError("This lock has no WORDS list.")
+        if name in _OPTIONAL:
+            raise AttributeError(_OPTIONAL[name])
         close = difflib.get_close_matches(name, _LOCK_NAMES, n=1, cutoff=0.6)
         hint = f" Did you mean lock.{close[0]}?" if close else " Type help(lock) to see what it has."
         raise AttributeError(f'The lock has no "{name}".{hint}')
 
     def __dir__(self):
-        return [x for x in _LOCK_NAMES if x != "WORDS" or hasattr(self, "WORDS")]
+        return [x for x in _LOCK_NAMES if x not in _OPTIONAL or hasattr(self, x)]
 
     @property
     def __all__(self):
         return [x for x in dir(self) if x != "tries"]  # for "from lock import *": a copied number would never change
 
     def __repr__(self):
-        return f"<keypad: {self.LENGTH} places, type help(lock) to see how it works>"
+        shape = f"{self.ROWS} rows of {self.LENGTH}" if hasattr(self, "ROWS") else f"{self.LENGTH}"
+        return f"<lock: {shape} characters, type help(lock) to see how it works>"
 
     __str__ = __repr__
 
 
-class Vault:
-    """The lock module of a room with several locks, in lock.LOCKS."""
-    __slots__ = ("LOCKS", "WORDS")
+class NoLock:
+    """The lock module where there is nothing to open."""
+    __slots__ = ()
     __name__ = "lock"
-
-    def __init__(self, locks, words):
-        object.__setattr__(self, "LOCKS", locks)
-        if words is not None:
-            object.__setattr__(self, "WORDS", list(words))
-
-    def __setattr__(self, name, value):
-        raise AttributeError("The lock's settings can't be changed from Python.")
+    __all__ = []
 
     def __getattr__(self, name):
-        if name == "WORDS":
-            raise AttributeError("This lock has no WORDS list.")
-        if name in _LOCK_NAMES:
-            raise AttributeError(f"This room has {len(self.LOCKS)} locks, so lock has no {name} of its own. "
-                                 f"Use lock.LOCKS[0].{name}, one lock at a time.")
-        raise AttributeError(f'The lock has no "{name}". Type help(lock) to see what it has.')
+        raise AttributeError("There is no lock here.")
 
     def __dir__(self):
-        return ["LOCKS"] + (["WORDS"] if hasattr(self, "WORDS") else [])
-
-    @property
-    def __all__(self):
-        return dir(self)
+        return []
 
     def __repr__(self):
-        return f"<lock: {len(self.LOCKS)} locks, type help(lock) to see how it works>"
+        return "<lock: there is no lock here>"
 
     __str__ = __repr__
 
 
-def _make_vault(info):
-    words = info["words"]
-    locks = [Lock(i, l, words) for i, l in enumerate(info["locks"])]
-    if info["multi"]:
-        return Vault(locks, words)
-    return locks[0]
-
-
-def _vault_manual(v):
-    if isinstance(v, Vault):
-        lines = [
-            f"This room has {len(v.LOCKS)} locks, one per floor, in lock.LOCKS.",
-            "  floor = lock.LOCKS[0]",
-            "  floor.LENGTH      places on its keypad",
-            "  floor.ALPHABET    the characters it can use",
-            "  floor.MAX_TRIES   tries before the alarm",
-            "  floor.tries       tries used so far",
-            "  floor.check(guess)",
-            "      one True/False per place,",
-            "      like [True, False, True]",
-        ]
-    else:
-        mt = "no limit" if v.MAX_TRIES is None else v.MAX_TRIES
-        lines = [
-            "The lock's keypad:",
-            f"  lock.LENGTH      places on the keypad: {v.LENGTH}",
-            f"  lock.ALPHABET    characters it can use: {len(v.ALPHABET)}",
-            f"  lock.MAX_TRIES   tries before the alarm: {mt}",
-            "  lock.tries       tries used so far",
-            "  lock.check(guess)",
-            "      one True/False per place,",
-            "      like [True, False, True]",
-        ]
+def _lock_manual(v):
+    if isinstance(v, NoLock):
+        return "There is no lock here."
+    many = hasattr(v, "ROWS")
+    mt = "no limit" if v.MAX_TRIES is None else v.MAX_TRIES
+    lines = ["The lock is a list of rows, and every row is a list of characters." if many else "The lock is a list of characters."]
+    if many:
+        lines.append(f"  lock.ROWS        rows: {v.ROWS}")
+    lines += [
+        f"  lock.LENGTH      characters{' in every row' if many else ''}: {v.LENGTH}",
+        f"  lock.ALPHABET    characters it can use: {len(v.ALPHABET)}",
+        f"  lock.MAX_TRIES   tries before the alarm: {mt}",
+        "  lock.tries       tries used so far",
+        "  lock.check(guess)",
+        "      True or False for every character,",
+        "      like [[True, False], [False, True]]" if many else "      like [True, False, True]",
+    ]
     if hasattr(v, "WORDS"):
         lines.append("  lock.WORDS       words ADAM uses, most used first")
     return "\n".join(lines)
@@ -464,8 +446,8 @@ def _help(thing=None, *args, **kwargs):
     _flush()
     if isinstance(thing, AlgoBot):
         print(_ROBOT_MANUAL)
-    elif isinstance(thing, (Lock, Vault)):
-        print(_vault_manual(thing))
+    elif isinstance(thing, (Lock, NoLock)):
+        print(_lock_manual(thing))
     elif thing is None:
         print("Try help(algobot) or help(lock), after you import them.")
     else:
@@ -612,7 +594,7 @@ def run_student(src, fn, max_jumps=5_000_000):
     linecache.cache[fn] = (len(src), None, src.splitlines(True), fn)
     info = json.loads(_heist.info())
     _run["rooms"] = info["rooms"]
-    _modules.update(algobot=AlgoBot(), lock=_make_vault(info))
+    _modules.update(algobot=AlgoBot(), lock=Lock(info["lock"], info["words"]) if info["lock"] else NoLock())
     safe = dict(vars(builtins))
     safe.update(__import__=_guarded_import, input=_no_input, help=_help)
     ns = {"__name__": "__main__", "__builtins__": safe}

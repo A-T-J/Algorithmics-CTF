@@ -77,33 +77,37 @@ export function hintFor(err: RunError): string | null {
       if ((m = msg.match(/'(\w+)' object is not subscriptable/))) {
         if (m[1] === "NoneType") return `You used [ ] on None. ${NONE_TIP}`;
         if (KIND[m[1]] === "a function") return "Functions use round brackets: len(x), not len[x].";
-        return `You used [ ] on ${kind(m[1])}. Only text and lists have places you can pick with [ ].`;
+        return `You used [ ] on ${kind(m[1])}. Only text and lists have items you can pick with [ ].`;
       }
       if (/'str' object does not support item assignment/.test(msg))
-        return "Text can't be changed one place at a time. Use a list instead: guess = list(guess). check() takes a list too.";
+        return "Text can't be changed one character at a time. Use a list instead: guess = list(guess). check() takes a list too.";
       if ((m = msg.match(/(\w+)\(\) takes (\d+) positional arguments? but (\d+) (?:were|was) given/)))
         return `${m[1]}() takes ${m[2]} value${m[2] === "1" ? "" : "s"} in its brackets, but you gave it ${m[3]}.`;
       if ((m = msg.match(/(\w+)\(\) missing \d+ required positional arguments?: (.+)/)))
         return `${m[1]}() needs more values in its brackets. You left out ${m[2]}.`;
       if ((m = msg.match(/'(\w+)' object is not callable/))) {
-        if (m[1] === "list") return "You put ( ) after a list. To pick a place, use square brackets: guess[0].";
-        if (m[1] === "str") return "You put ( ) after some text. To pick a place, use square brackets: word[0].";
+        if (m[1] === "list") return "You put ( ) after a list. To pick an item, use square brackets: guess[0].";
+        if (m[1] === "str") return "You put ( ) after some text. To pick a character, use square brackets: word[0].";
         if (isNum(m[1])) return "You put ( ) right after a number. To multiply, write *: 2 * (3 + 4).";
         return `You put ( ) after ${kind(m[1])}, which isn't a function.`;
       }
       if ((m = msg.match(/object of type '(\w+)' has no len\(\)/)))
-        return `len() counts the places in text or a list. ${kind(m[1])[0].toUpperCase()}${kind(m[1]).slice(1)} has no places.`;
+        return `len() counts what is in text or a list. It can't count ${kind(m[1])}.`;
       return null;
 
     case "IndexError":
-      if (/assignment index out of range/.test(msg)) return "That place doesn't exist yet. A list doesn't grow by itself: add to it with append().";
+      if (/assignment index out of range/.test(msg)) return "That item doesn't exist yet. A list doesn't grow by itself: add to it with append().";
       if ((m = msg.match(/(list|string|tuple) index out of range/)))
-        return `You asked for a place that isn't in the ${m[1] === "string" ? "text" : m[1]}. Places start at 0, so the last one is len(x) - 1.`;
+        return `You asked for an item that isn't in the ${m[1] === "string" ? "text" : m[1]}. Counting starts at 0, so the last one is len(x) - 1.`;
       return null;
 
     case "ValueError":
-      if ((m = msg.match(/^The keypad has (\d+) places/)))
-        return `Your guess needs exactly ${m[1]} characters. Make a list with lock.LENGTH places (one character in each), then check that.`;
+      if ((m = msg.match(/^The lock has (\d+) characters/)))
+        return `Your guess needs exactly ${m[1]} characters: append to it while len(guess) < lock.LENGTH.`;
+      if ((m = msg.match(/^The lock has (\d+) rows/)))
+        return `Your guess needs exactly ${m[1]} rows: append a row to it while len(guess) < lock.ROWS.`;
+      if ((m = msg.match(/^Every row has (\d+) characters/)))
+        return `Every row needs exactly ${m[1]} characters: append to it while len(row) < lock.LENGTH.`;
       if ((m = msg.match(/invalid literal for int\(\) with base 10: (.+)/)))
         return `int() only turns digits into a number, and ${m[1]} isn't only digits.`;
       return null;
@@ -114,7 +118,7 @@ export function hintFor(err: RunError): string | null {
         if (t === "list" && attr === "join") return `join belongs to text, not lists. Write "".join(guess).`;
         if (t === "str" && attr === "append") return "Text can't append. Use a list, or glue text together with +.";
         if (t === "NoneType") return `This value is None, so it has no ${attr}. ${NONE_TIP}`;
-        if (t === "Vault" || t === "Lock") return `The lock has no ${attr}. Type help(lock) to see what it has.`;
+        if (t === "Lock") return `The lock has no ${attr}. Type help(lock) to see what it has.`;
         return `${kind(t)[0].toUpperCase()}${kind(t).slice(1)} has no ${attr}. Check the spelling, and check this value is the kind you think.`;
       }
       return null;
@@ -129,7 +133,7 @@ export function hintFor(err: RunError): string | null {
       return "A function keeps calling itself and never stops. Give it a way out.";
 
     case "AlarmTriggered":
-      return "Too many tries for this lock. Try the same character in every place at once?";
+      return "Too many tries for this lock. Try the same character everywhere at once?";
 
     case "TooManySteps":
       return "Your program took too many steps. Is there a while loop that never stops?";

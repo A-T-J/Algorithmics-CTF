@@ -21,7 +21,7 @@ const STARTER = `# ADAM switched AlgoBot off.
 #   algobot.goto("room1")
 
 `;
-const SPEC: RunSpec = { file: FILE, locks: [], multi: true, sticky: false, rooms: ["room1"] };
+const SPEC: RunSpec = { file: FILE, lock: null, sticky: false, rooms: ["room1"] };
 
 /**
  * The PC before the first room: Python on the left, the office's own camera on the right. What you write

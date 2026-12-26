@@ -1,5 +1,5 @@
 /*
- * CodeMirror completion for `algobot.`, `lock.` and (in the elevator) `floor.`, and nothing else,
+ * CodeMirror completion for `algobot.` and `lock.`, and nothing else,
  * so beginners aren't flooded with Python built-ins. Plus a theme so the popup looks like the screen.
  */
 import { autocompletion, snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -15,8 +15,8 @@ const completion = ({ name: label, args: detail, snippet, info }: Member): Compl
 
 const QUIET = new Set(["Comment", "String", "FormatString"]);
 
-/** Completion for the game's modules only. `multi`: the elevator (`lock.LOCKS`, `floor.`). `words`: clue rooms (`lock.WORDS`). */
-export function heistCompletions(opts: { multi: boolean; words: boolean }): Extension {
+/** Completion for the game's modules only. `rows`: the lock is a list of rows (`lock.ROWS`). `words`: clue rooms (`lock.WORDS`). */
+export function heistCompletions(opts: { rows: boolean; words: boolean }): Extension {
   const options = new Map<string, Completion[]>();
   for (const p of modules(opts).flatMap(m => m.parts)) options.set(p.of, [...(options.get(p.of) ?? []), ...p.members.map(completion)]);
   const pattern = new RegExp(`\\b(${[...options.keys()].join("|")})\\.\\w*$`);

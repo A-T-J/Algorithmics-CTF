@@ -1,10 +1,11 @@
 /*
- * The demo's settings: every knob of every room, chosen by hand, and named setups the user saves.
- * Starter code, hints and example programs come from the Senior 1 rooms (they only use lists).
+ * The rooms' setup: every knob of every room, chosen by hand, and named setups the user saves. The host
+ * sets up an event with it (/host), and the dev demo plays with it (/dev/heist).
+ * The rooms' names, starter code and hints are in rooms.ts, and the program that opens them in solution.ts.
  */
 import { useMemo, useSyncExternalStore } from "react";
 import { CHARSETS, type DemoRoom, type LockSpec } from "./protocol";
-import { PRESETS } from "./presets";
+import { ROOMS } from "./rooms";
 
 export type KeyGroup = "digits" | "upper" | "lower" | "symbols" | "space";
 
@@ -13,25 +14,25 @@ export const KEY_GROUPS: Record<KeyGroup, { label: string; chars: string }> = {
   digits: { label: "0-9", chars: CHARSETS.digits },
   upper: { label: "A-Z", chars: CHARSETS.upper },
   lower: { label: "a-z", chars: "abcdefghijklmnopqrstuvwxyz" },
-  symbols: { label: "symbols !?#…", chars: [...CHARSETS.printable].filter(c => c !== " " && !ALNUM.includes(c)).join("") },
+  symbols: { label: "!?#…", chars: [...CHARSETS.printable].filter(c => c !== " " && !ALNUM.includes(c)).join("") },
   space: { label: "space", chars: " " },
 };
-const GROUPS = Object.keys(KEY_GROUPS) as KeyGroup[];
+export const GROUPS = Object.keys(KEY_GROUPS) as KeyGroup[];
 
 export interface RoomSettings {
-  /** the room is in the game */
+  /** false = the room is skipped */
   on: boolean;
-  /** null = a new random code on every Run; text = this exact code, every Run */
+  /** null = a new random code on every Run; text = this exact code, every Run, one line for each row of the lock */
   code: string | null;
   /** random codes only: which kinds of keys the code is made of (also `lock.ALPHABET`) */
   keys: KeyGroup[];
-  /** places, for a random code (your own code has its own length) */
+  /** random codes only: 1 = the lock is a list of characters; more = a list of rows, each one a list of characters */
+  rows: number;
+  /** random codes only: characters in each row */
   length: number;
-  /** tries before the alarm, per lock; null = no limit */
+  /** tries before the alarm; null = no limit */
   tries: number | null;
-  /** 1 = one lock (`lock.check`); more = one per floor (`lock.LOCKS`) */
-  locks: number;
-  /** places stay lit once found */
+  /** right characters stay lit once found */
   sticky: boolean;
   /** an extra line for the brief over the camera (a clue, a joke) */
   note: string;
@@ -45,19 +46,18 @@ export interface Settings {
 
 export interface SavedSetup { name: string; rooms: RoomSettings[] }
 
-export const LIMITS = { length: [1, 40], code: 48, locks: [1, 12], tries: [1, 999], note: 90 } as const;
+export const LIMITS = { rows: [1, 12], length: [1, 40], tries: [1, 999], note: 90 } as const;
 
-/** The Senior 1 rooms: camera, file, starter code, hints and examples. */
-const ROOMS = PRESETS.S1.normal;
+export const ROOM_NAMES: readonly string[] = ROOMS.map(r => r.name);
 
 const ALL: KeyGroup[] = [...GROUPS];
 export const DEFAULT: Settings = {
   name: null,
   rooms: [
-    { on: true, code: null, keys: ["digits", "upper"], length: 6, tries: null, locks: 1, sticky: false, note: "" },
-    { on: true, code: null, keys: ALL, length: 16, tries: 120, locks: 1, sticky: false, note: "" },
-    { on: true, code: null, keys: ["digits"], length: 6, tries: 15, locks: 10, sticky: false, note: "" },
-    { on: true, code: "i need a raise ai also likes money", keys: ALL, length: 16, tries: 32, locks: 1, sticky: false, note: "ADAM only types small letters and spaces." },
+    { on: true, code: null, keys: ["digits", "upper"], rows: 1, length: 6, tries: null, sticky: false, note: "" },
+    { on: true, code: null, keys: ALL, rows: 1, length: 16, tries: 120, sticky: false, note: "" },
+    { on: true, code: null, keys: ["digits"], rows: 10, length: 6, tries: 15, sticky: false, note: "" },
+    { on: true, code: "i need a raise ai also likes money", keys: ALL, rows: 1, length: 16, tries: 32, sticky: false, note: "ADAM only types small letters and spaces." },
   ],
 };
 
@@ -67,99 +67,145 @@ export function keysOf(s: RoomSettings): string {
   return [...GROUPS.filter(g => s.keys.includes(g)).flatMap(g => [...KEY_GROUPS[g].chars])].sort().join("");
 }
 
+/** The lock's rows, and your own code if there is one: row after row, short rows filled up with spaces. */
+export function shape(s: RoomSettings): { rows: number; length: number; code: string | null } {
+  const lines = (s.code ?? "").replace(/\n+$/, "").split("\n");
+  const length = Math.max(...lines.map(l => l.length));
+  if (!length) return { rows: s.rows, length: s.length, code: null };
+  return { rows: lines.length, length, code: lines.map(l => l.padEnd(length)).join("") };
+}
+
 /** A random code from the room's keys (to start "my own code" with something). */
 export function sampleCode(s: RoomSettings): string {
   const keys = keysOf({ ...s, code: null }) || CHARSETS.upperDigits;
-  return Array.from({ length: Math.min(s.length, LIMITS.code) }, () => keys[Math.floor(Math.random() * keys.length)]).join("");
+  const row = () => Array.from({ length: s.length }, () => keys[Math.floor(Math.random() * keys.length)]).join("");
+  return Array.from({ length: s.rows }, row).join("\n");
 }
 
-/** The brief over the camera, written from the numbers. */
-export function describe(s: RoomSettings): string {
-  const parts: string[] = [];
-  if (s.locks > 1) parts.push(`${s.locks} floors, a lock on each.`);
-  parts.push(`${s.code ? s.code.length : s.length} places, ${keysOf(s).length} keys on the keypad.`);
-  parts.push(s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} tries${s.locks > 1 ? " per floor" : ""}.`);
-  parts.push(s.code ? "The code is the same every Run." : "New code on every Run.");
-  if (s.sticky) parts.push("Places stay lit once found.");
-  if (s.note.trim()) parts.push(s.note.trim());
-  return parts.join(" ");
+/** "6 characters" or "2 rows of 6 characters" */
+function size(s: RoomSettings): string {
+  const { rows, length } = shape(s), each = `${length} character${length === 1 ? "" : "s"}`;
+  return rows > 1 ? `${rows} rows of ${each}` : each;
 }
 
-/** A few lines of maths for the settings screen: what each approach costs, and what the budget forces. */
-export function maths(s: RoomSettings): { lines: string[]; warn: string | null } {
-  const keys = keysOf(s);
-  const a = keys.length;
-  const length = s.code ? s.code.length : s.length;
-  const smart = a + 1, naive = Math.round((length * a) / 2), naiveMax = length * a + 1;
-  const per = s.locks > 1 ? " per floor" : "";
-  const lines = [
-    `Same character in every place: up to ${smart} tries${per}.`,
-    `One place at a time: about ${naive}, up to ${naiveMax}${per}.`,
+/** The room's rules in sentences, written from the numbers. */
+function facts(s: RoomSettings): string[] {
+  const { code } = shape(s);
+  return [
+    `${size(s)}, ${keysOf(s).length} keys on the keypad.`,
+    s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} ${s.tries === 1 ? "try" : "tries"}.`,
+    code ? "The code is the same every Run." : "New code on every Run.",
+    ...(s.sticky ? ["Right characters stay lit."] : []),
+    ...(s.note.trim() ? [s.note.trim()] : []),
   ];
-  if (s.code) {
-    const distinct = new Set(s.code).size;
-    lines.push(`Your code uses ${distinct} different keys: trying only those needs up to ${distinct + 1}.`);
-  }
-  if (s.tries == null) lines.push("No limit on tries: any working loop opens it.");
-  else if (naive <= s.tries) lines.push(`Budget ${s.tries}: loose. One place at a time can still open it.`);
-  else if (smart <= s.tries) lines.push(`Budget ${s.tries}: forces the same-character trick.`);
-  else if (s.code && new Set(s.code).size + 1 <= s.tries) lines.push(`Budget ${s.tries}: students need a clue to find which keys your code uses.`);
-  else lines.push(`Budget ${s.tries}: too tight. Even the best program can't always open it.`);
-  if (s.code) lines.push("Your own code stays the same every Run, so it can also be found by hand over several runs.");
-
-  let warn: string | null = null;
-  if (s.code === "") warn = "Type your code (a random one is used until you do).";
-  else if (s.code) {
-    const bad = [...new Set(s.code)].filter(c => !keys.includes(c));
-    if (bad.length) warn = `The keypad can't type: ${bad.join(" ")}. Use plain keyboard characters.`;
-  } else if (!a) warn = "Pick at least one kind of key.";
-  return { lines, warn };
 }
 
-/** A room with the settings applied, on top of its Senior 1 room (camera, file, starter, hints, examples). */
-function buildRoom(base: DemoRoom, s: RoomSettings): DemoRoom {
-  const keys = keysOf(s) || CHARSETS.upperDigits;
-  const one = (): LockSpec => s.code
-    ? { length: s.code.length, alphabet: keys, secret: { kind: "pool", pool: [s.code] }, maxTries: s.tries }
-    : { length: s.length, alphabet: keys, secret: { kind: "random", charset: keys }, maxTries: s.tries };
-  const locks = Array.from({ length: s.locks }, one);
+/** The brief over the camera. */
+export const describe = (s: RoomSettings): string => facts(s).join(" ");
+
+/** A room in a few words, for lists of rooms. */
+export function summary(s: RoomSettings): string {
+  if (!s.on) return "skipped";
+  return [
+    shape(s).code ? `own code, ${size(s)}` : `${size(s)}, ${keysOf(s).length} keys`,
+    s.tries == null ? "no alarm" : `${s.tries} tries`,
+    s.sticky && "right ones stay lit",
+  ].filter(Boolean).join(", ");
+}
+
+/** The code under a written starter's comments, for a lock that is a list and for one with rows. */
+const ONE_ROW = `code = []
+while len(code) < lock.LENGTH:
+    code.append('?')
+
+# Your code here
+
+lock.check(code)
+print(code)
+`;
+const MANY_ROWS = `code = []
+while len(code) < lock.ROWS:
+    row = []
+    while len(row) < lock.LENGTH:
+        row.append('?')
+    code.append(row)
+
+# Your code here
+
+lock.check(code)
+print(code)
+`;
+
+/** What a starter's comments and example guess depend on. */
+const lockOf = (s: RoomSettings) => JSON.stringify([shape(s), keysOf(s), s.tries]);
+
+/** A Python comment, wrapped to fit the editor. */
+export const comment = (text: string) => text.replace(/(\S.{0,53}(?=\s|$)|\S+)\s*/g, "# $1\n").trimEnd();
+
+/** The code in the editor at first: the room's own while it has the default numbers, which that one states; otherwise written from the settings. */
+function starter(i: number, s: RoomSettings): string {
+  const own = ROOMS[i].starter;
+  if (lockOf(s) === lockOf(DEFAULT.rooms[i])) return own;
+  const many = shape(s).rows > 1;
+  const comments = [
+    ...facts(s),
+    ...(many ? ["The lock is a list of rows, and every row is a list of characters."] : []),
+    "lock.ALPHABET holds every character the code can use.",
+    "lock.check(guess) says True or False for every character.",
+  ];
+  return [
+    own.split("\n", 1)[0],                           // "# Task 1 - The front door"
+    ...comments.map(comment),
+    "",
+    "import lock",
+    "",
+    many ? MANY_ROWS : ONE_ROW,
+  ].join("\n");
+}
+
+/** A room with the settings applied. */
+function buildRoom(s: RoomSettings, i: number): DemoRoom {
+  const { cam, name, file, solutions, hints } = ROOMS[i];
+  const keys = keysOf(s) || CHARSETS.upperDigits, { rows, length, code } = shape(s);
+  const lock: LockSpec = {
+    rows, length, alphabet: keys, maxTries: s.tries,
+    secret: code ? { kind: "pool", pool: [code] } : { kind: "random", charset: keys },
+  };
   return {
-    ...base,
+    cam, name, solutions, hints,
     brief: describe(s),
-    spec: { file: base.spec.file, locks, multi: locks.length > 1, sticky: s.sticky },
+    starter: starter(i, s),
+    spec: { file, lock, sticky: s.sticky },
   };
 }
 
-export function buildRooms(s: Settings): DemoRoom[] {
-  return ROOMS.map((room, i) => buildRoom(room, s.rooms[i]));
-}
+/** All four rooms, the ones that are off included (see RoomSettings.on). */
+export const buildRooms = (rooms: RoomSettings[]): DemoRoom[] => rooms.map(buildRoom);
 
-/** The starter code and examples were written for one lock or many; say so when the settings disagree. */
-export function shapeWarning(s: Settings, i: number): string | null {
-  const multi = s.rooms[i].locks > 1;
-  if (ROOMS[i].spec.multi === multi) return null;
-  return multi
-    ? "This room's starter and examples use lock.check, but with several locks there is only lock.LOCKS."
-    : "This room's starter and examples use lock.LOCKS, but with one lock there is only lock.check.";
-}
+const values = (rooms: RoomSettings[]) => JSON.stringify(rooms.map(r => [r.on, r.code, r.keys, r.rows, r.length, r.tries, r.sticky, r.note]));
+const sameRooms = (a: RoomSettings[], b: RoomSettings[]) => values(a) === values(b);
 
-const sameRooms = (a: RoomSettings[], b: RoomSettings[]) => JSON.stringify(a) === JSON.stringify(b);
+export const isDefault = (rooms: RoomSettings[]) => sameRooms(rooms, DEFAULT.rooms);
 
 /** What to call the current settings: a saved setup's name, "(changed)" after edits, or "default" / "custom". */
 export function settingsLabel(s: Settings, saved: SavedSetup[]): string {
   const setup = saved.find(p => p.name === s.name);
   if (setup) return sameRooms(setup.rooms, s.rooms) ? setup.name : `${setup.name} (changed)`;
-  return sameRooms(s.rooms, DEFAULT.rooms) ? "default" : "custom";
+  return isDefault(s.rooms) ? "default" : "custom";
 }
 
 /* ---------- kept in this browser ---------- */
+
+// named after the dev demo, where they started; renaming them would lose saved setups
 
 const SETTINGS_KEY = "algoheist.dev-heist.settings.v3";
 const SAVED_KEY = "algoheist.dev-heist.setups";
 
 const validRoom = (r: RoomSettings) => !!r && Array.isArray(r.keys) && r.keys.every(k => k in KEY_GROUPS)
-  && (r.code === null || typeof r.code === "string") && typeof r.note === "string";
-const validSettings = (v: Settings) => !!v && Array.isArray(v.rooms) && v.rooms.length === 4 && v.rooms.every(validRoom);
+  && (r.code === null || typeof r.code === "string") && typeof r.note === "string" && r.rows >= 1 && r.length >= 1;
+export const validRooms = (rooms: RoomSettings[] | undefined): rooms is RoomSettings[] =>
+  Array.isArray(rooms) && rooms.length === 4 && rooms.every(validRoom) && rooms.some(r => r.on);
+const validSettings = (v: Settings) => !!v && validRooms(v.rooms);
 
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => {
@@ -173,9 +219,13 @@ function useStored(key: string): string | null {
   return useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
 }
 
+/** Rooms saved before the lock had rows said `locks` (floors). */
+const renamed = (key: string, v: unknown) =>
+  key === "rooms" && Array.isArray(v) ? v.map(({ locks, ...r }: RoomSettings & { locks?: number }) => ({ ...r, rows: r.rows ?? locks ?? 1 })) : v;
+
 function parse<T>(raw: string | null, ok: (v: T) => boolean, fallback: T): T {
   try {
-    const v = raw ? (JSON.parse(raw) as T) : null;
+    const v = raw ? (JSON.parse(raw, renamed) as T) : null;
     if (v && ok(v)) return v;
   } catch { /* fall through */ }
   return fallback;

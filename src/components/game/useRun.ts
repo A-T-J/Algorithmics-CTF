@@ -71,8 +71,8 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
   function summary(spec: RunSpec, done: RunDone, next?: string) {
     const tries = `${done.checks} ${done.checks === 1 ? "try" : "tries"}`;
     if (done.error && OURS.has(done.error.type)) print(`${done.error.message}\n`);
-    else if (done.status === "opened") print(`${spec.multi ? `ALL ${spec.locks.length} FLOORS OPEN` : "DOOR OPEN"} in ${tries}.\n${next ? `${next}\n` : ""}`);
-    else if (done.status === "alarm") print("The code changes on every Run, so press F5 to try again.\n");
+    else if (done.status === "opened") print(`DOOR OPEN in ${tries}.\n${next ? `${next}\n` : ""}`);
+    else if (done.status === "alarm") print(`${spec.lock?.secret.kind === "random" ? "The code changes on every Run, so press" : "Press"} F5 to try again.\n`);
     else if (done.status === "shut") print(`The program ended after ${tries}, and the lock is still shut.\n`);
     else if (done.status === "stopped") print("Stopped.\n");
     const hint = done.error && hintFor(done.error);
@@ -110,7 +110,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
         robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
         setRate: r => monitor.current?.robot.setRate(r),
         osd: label => { if (live()) setOsd(label); },
-        opened: (_lock, last) => { if (live() && last) { setOpen(true); opened(); } },
+        opened: () => { if (live()) { setOpen(true); opened(); } },
         alarm: () => { if (live()) monitor.current?.alarm(true); },
         end: done => {
           if (!live()) return;
@@ -120,7 +120,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
           monitor.current?.robot.setRate(1);
           summary(spec, done, next);
         },
-      }, { mode, locks: spec.locks.length });
+      }, { mode, sticky: spec.sticky });
       director.current = d;
 
       runner.run(program, spec, {

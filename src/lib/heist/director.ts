@@ -5,7 +5,7 @@
  * on the output pane, the lock panel and the robot (docs/ctf-plan.md, Part 3 §5 and §6):
  * - the speed ladder: checks 1-3 at 1x, 4-10 at 3x, then a turbo sized so the rest takes about 8 s;
  * - at 8x and more the robot stops typing each guess, and the lock panel shows at most ~20 views a second;
- * - a new best is held for 0.25 s; the check that opens the last lock, or the alarm, always plays at 1x;
+ * - a new best is held for 0.25 s; the check that opens the lock, or the alarm, always plays at 1x;
  * - the first 12 cosmetic robot calls play at 1x; later ones are dropped (and counted) while the speed is 3x or more;
  * - prints appear when the playhead reaches them; skip() applies everything that is left at once.
  *
@@ -15,7 +15,8 @@ import type { RobotCall, RobotCommand, RunDone, RunEvent } from "./protocol";
 
 export type SpeedMode = "auto" | "1x" | "max";
 
-export interface LockView { lock: number; guess: string; right: boolean[]; tries: number; opened: boolean; alarm: boolean }
+/** `guess` and `right` go row after row */
+export interface LockView { guess: string; right: boolean[]; tries: number; opened: boolean; alarm: boolean }
 
 export interface DirectorOutputs {
   print(text: string, kind: "out" | "err" | "say" | "sys"): void;
@@ -25,8 +26,8 @@ export interface DirectorOutputs {
   setRate(rate: number): void;
   /** VCR label on the camera: "PLAY", "FF x8", "SKIP", or "" */
   osd(label: string): void;
-  /** a lock opened; last = every lock is now open (the door should open) */
-  opened(lock: number, last: boolean): void;
+  /** the lock opened, so the door should too */
+  opened(): void;
   alarm(): void;
   /** everything has been played */
   end(done: RunDone): void;
@@ -34,12 +35,8 @@ export interface DirectorOutputs {
 
 export interface DirectorOptions {
   mode?: SpeedMode;
-  /**
-   * How many locks the run has (RunSpec.locks.length). Optional, but pass it: with it, the check that opens the
-   * last lock is known at once. Without it, the director looks ahead in the stream and, at the end, trusts
-   * done.status === "opened", waiting for finish() when it can't tell yet.
-   */
-  locks?: number;
+  /** right characters stay lit (RunSpec.sticky) */
+  sticky?: boolean;
 }
 
 export interface Director {
@@ -70,6 +67,8 @@ const TURBO_BLIND_RATE = 12;
 const MAX_RATE = 60;
 /** at this rate and above the robot no longer types each guess */
 const NO_TYPE_RATE = 8;
+/** he types this many characters of a long guess: a lock with many rows would keep everyone waiting */
+const MOST_TYPED = 40;
 /** cosmetic robot calls that always play */
 const FREE_MOVES = 12;
 
@@ -81,7 +80,6 @@ const ABORT = Symbol("director-abort");
 
 export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {}): Director {
   let mode: SpeedMode = opts.mode ?? "auto";
-  const lockCount = opts.locks && opts.locks > 0 ? opts.locks : null;
 
   const queue: RunEvent[] = [];
   /** the event being played (or the next one) */
@@ -106,14 +104,15 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   /** index of the last event whose print (out, err or say) has been shown */
   let printedThrough = -1;
 
-  const best = new Map<number, number>();
-  const views = new Map<number, LockView>();
-  /** views not drawn yet: only the newest per lock is kept */
-  const pending = new Map<number, LockView>();
-  const openedLocks = new Set<number>();
-  const alarmedLocks = new Set<number>();
-  /** locks whose alarm attempt was already typed by the check before the alarm event */
-  const alarmTyped = new Set<number>();
+  let best = 0;
+  /** what the lock shows, or will once `pending` is drawn */
+  let shown: LockView | null = null;
+  /** the newest view, if it isn't drawn yet */
+  let pending: LockView | null = null;
+  let opened = false;
+  let alarmed = false;
+  /** the try that sets off the alarm was already typed by the check before it */
+  let alarmTyped = false;
 
   let rate = NaN;
   /** playback time owed by fast checks, slept in one go once it reaches a frame */
@@ -198,17 +197,16 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   }
 
   function flushViews() {
-    for (const v of pending.values()) out.lock(v);
-    pending.clear();
+    if (pending) out.lock(pending);
+    pending = null;
   }
 
   function showView(v: LockView, now: boolean) {
-    views.set(v.lock, v);
-    pending.set(v.lock, v);
+    shown = pending = v;
     if (now) flushViews();
   }
 
-  /** spend `ms` of playback; tiny amounts add up and are slept once per frame, drawing the newest views first */
+  /** spend `ms` of playback; tiny amounts add up and are slept once per frame, drawing the newest view first */
   async function pace(ms: number) {
     debt += ms;
     if (debt < FRAME_MS) return;
@@ -238,40 +236,29 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
 
   // ---- reading ahead ----
 
-  /** does the first opening of `lock` (event `at`) open the last shut lock? null = can't tell yet */
-  function isLastOpen(at: number, lock: number): boolean | null {
-    if (lockCount !== null) return openedLocks.size + 1 >= lockCount;
+  /** is the next check-or-alarm after event `at` the alarm? */
+  function alarmFollows(at: number): boolean {
     for (let j = at + 1; j < queue.length; j++) {
-      const e = queue[j];
-      if (e.k === "check" && e.opened && e.lock !== lock && !openedLocks.has(e.lock)) return false;
-    }
-    if (!done) return null;
-    return done.status === "opened";
-  }
-
-  /** is the next check-or-alarm after event `at` the alarm of `lock`? */
-  function alarmFollows(at: number, lock: number): boolean {
-    for (let j = at + 1; j < queue.length; j++) {
-      const e = queue[j];
-      if (e.k === "alarm") return e.lock === lock;
-      if (e.k === "check") return false;
+      const { k } = queue[j];
+      if (k === "alarm" || k === "check") return k === "alarm";
     }
     return false;
   }
 
-  const checkView = (e: CheckEvent): LockView => ({
-    lock: e.lock,
-    guess: e.guess,
-    right: e.right,
-    tries: e.tries,
-    opened: e.opened,
-    alarm: false,
-  });
-
-  function alarmView(e: AlarmEvent): LockView {
-    const prev = views.get(e.lock);
-    return { lock: e.lock, guess: prev?.guess ?? "", right: prev?.right ?? [], tries: e.tries, opened: false, alarm: true };
+  function checkView(e: CheckEvent): LockView {
+    const kept = opts.sticky ? shown : null;         // what was right before this guess
+    const keep = (i: number) => !e.right[i] && !!kept?.right[i];
+    return {
+      guess: kept ? Array.from(e.guess, (c, i) => (keep(i) ? kept.guess[i] : c)).join("") : e.guess,
+      right: kept ? e.right.map((r, i) => r || keep(i)) : e.right,
+      tries: e.tries,
+      opened: e.opened,
+      alarm: false,
+    };
   }
+
+  const alarmView = (e: AlarmEvent): LockView =>
+    ({ guess: shown?.guess ?? "", right: shown?.right ?? [], tries: e.tries, opened: false, alarm: true });
 
   function noteSkipped() {
     if (noteShown || skippedMoves === 0) return;
@@ -293,38 +280,28 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   // ---- playing one event ----
 
   async function playCheck(e: CheckEvent, i: number) {
-    const lock = e.lock;
-    const len = e.guess.length;
-    const firstOpen = e.opened && !openedLocks.has(lock);
-    let last = false;
-    if (firstOpen) {
-      let l = isLastOpen(i, lock);
-      while (l === null) {
-        await waitMore();
-        l = isLastOpen(i, lock);
-      }
-      last = l;
-    }
+    const len = Math.min(e.guess.length, MOST_TYPED);
+    const opens = e.opened && !opened;
     const view = checkView(e);
-    const n = countRight(e.right);
-    const isBest = n > (best.get(lock) ?? 0);
-    if (isBest) best.set(lock, n);
+    const n = countRight(view.right);
+    const isBest = n > best;
+    if (isBest) best = n;
     lastLen = len;
 
-    // the payoff: the last lock opening, or the check that sets off the alarm, always at 1x
-    if (last || (!e.opened && alarmFollows(i, lock))) {
+    // the payoff: the lock opening, or the check that sets off the alarm, always at 1x
+    if (opens || (!e.opened && alarmFollows(i))) {
       checksPlayed++;
       payoff = true;
       setRateNow(1);
       await settle();
       await robot({ kind: "type", length: len });
       showView(view, true);
-      if (last) {
-        openedLocks.add(lock);
-        out.opened(lock, true);
+      if (opens) {
+        opened = true;
+        out.opened();
         await robot({ kind: "react", mood: "open" });
       } else {
-        alarmTyped.add(lock);
+        alarmTyped = true;
         await sleep(RESULT_MS);
       }
       payoff = false;
@@ -341,28 +318,21 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
       showView(view, true);
       rest = RESULT_MS / r;
     } else {
-      showView(view, isBest || firstOpen);
+      showView(view, isBest);
       rest = (baseSec(len) * 1000) / r;
     }
-    if (firstOpen) {
-      openedLocks.add(lock);
-      out.opened(lock, false);
-      if (r < 3) await robot({ kind: "react", mood: "best" });
-    } else if (isBest && r === 1) {
-      await robot({ kind: "react", mood: "best" });
-    }
-    if ((isBest || firstOpen) && r > 1) await hold(Math.max(rest, HOLD_MS));
+    if (isBest && r === 1) await robot({ kind: "react", mood: "best" });
+    if (isBest && r > 1) await hold(Math.max(rest, HOLD_MS));
     else await pace(rest);
   }
 
   async function playAlarm(e: AlarmEvent) {
-    const prev = views.get(e.lock);
     payoff = true;
     setRateNow(1);
     await settle();
-    if (prev && !alarmTyped.has(e.lock)) await robot({ kind: "type", length: prev.guess.length });
+    if (shown && !alarmTyped) await robot({ kind: "type", length: Math.min(shown.guess.length, MOST_TYPED) });
     showView(alarmView(e), true);
-    alarmedLocks.add(e.lock);
+    alarmed = true;
     out.alarm();
     await robot({ kind: "react", mood: "alarm" });
     payoff = false;
@@ -441,19 +411,15 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
       } else if (e.k === "robot") {
         if (e.call.kind === "say" && idx > printedThrough) out.print(e.call.text, "say");
       } else if (e.k === "check") {
-        if (e.opened && !openedLocks.has(e.lock)) {
-          const last = isLastOpen(idx, e.lock);
-          if (last === null) return; // wait for more events or finish()
-          showView(checkView(e), true);
-          openedLocks.add(e.lock);
-          out.opened(e.lock, last);
-        } else {
-          showView(checkView(e), false);
+        showView(checkView(e), e.opened);
+        if (e.opened && !opened) {
+          opened = true;
+          out.opened();
         }
       } else {
         showView(alarmView(e), true);
-        if (!alarmedLocks.has(e.lock)) {
-          alarmedLocks.add(e.lock);
+        if (!alarmed) {
+          alarmed = true;
           out.alarm();
         }
       }

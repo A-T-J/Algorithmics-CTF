@@ -94,8 +94,8 @@ const err = stream("err");
 let current: HeistRun | null = null;
 const heist: HeistApi = {
   info: () => current!.api.info(),
-  check: (n, guess) => (current ? current.api.check(n, guess) : "len"),
-  tries: (n) => (current ? current.api.tries(n) : 0),
+  check: (guess) => (current ? current.api.check(guess) : "len"),
+  tries: () => (current ? current.api.tries() : 0),
   robot: (kind, arg) => current?.api.robot(kind, arg),
 };
 
@@ -177,11 +177,11 @@ scope.onmessage = async (ev: MessageEvent<ToWorker>) => {
   out.end();
   err.end();
 
-  const o = current?.outcome() ?? { allOpen: false, dead: false, checks: 0 };
+  const o = current?.outcome() ?? { opened: false, dead: false, checks: 0 };
   current = null;
   const stopped = res?.kind === "stopped";
   const done: RunDone = {
-    status: stopped ? "stopped" : o.allOpen ? "opened" : o.dead ? "alarm" : res?.kind === "steps" ? "steps" : res ? "error" : "shut",
+    status: stopped ? "stopped" : o.opened ? "opened" : o.dead ? "alarm" : res?.kind === "steps" ? "steps" : res ? "error" : "shut",
     checks: o.checks,
     ms: Math.round(performance.now() - t0),
   };

@@ -9,15 +9,14 @@
  * its way back to the same player. Every function throws an ApiError whose message can be shown as it is.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DemoRoom, LockSpec, RunEvent, RunSpec, Track } from "./heist/protocol";
+import type { DemoRoom, LockSpec, RunEvent, RunSpec } from "./heist/protocol";
 
 /* ---------- what comes back ---------- */
 
 export interface HeistEvent {
   id: string;
-  /** what students type, like S1-7KQ4 */
+  /** what students type, like 7KQ4 */
   code: string;
-  track: Track;
   /** 1 = solo */
   teamSize: number;
   minutes: number;
@@ -48,9 +47,7 @@ export interface Room {
   points: number;
   /** the student's file, like "task1.py" */
   file: string;
-  /** true: Python gets lock.LOCKS; false: `lock` is the one lock */
-  multi: boolean;
-  locks: Omit<LockSpec, "secret">[];
+  lock: Omit<LockSpec, "secret">;
   /** my team has opened it */
   opened: boolean;
 }
@@ -136,16 +133,15 @@ export async function teacher(): Promise<string | null> {
 /* ---------- hosting ---------- */
 
 export interface NewEvent {
-  track: Track;
   teamSize: number;
   minutes: number;
-  /** PRESETS[track][level], or buildRooms(settings) without the rooms that are off */
+  /** buildRooms(setup) without the rooms that are off */
   rooms: DemoRoom[];
 }
 
-export function createEvent({ track, teamSize, minutes, rooms }: NewEvent): Promise<HeistEvent> {
+export function createEvent({ teamSize, minutes, rooms }: NewEvent): Promise<HeistEvent> {
   return call("create_event", {
-    track, team_size: teamSize, minutes,
+    team_size: teamSize, minutes,
     rooms: rooms.map(({ cam, name, brief, starter, spec }) => ({ number: cam + 1, name, brief, starter, spec, points: 100 * (cam + 1) })),
   }, { retry: false });                            // trying twice could make two events
 }
@@ -166,7 +162,7 @@ export const releasePlayer = (playerId: string) => call<void>("release_player", 
 
 /* ---------- joining ---------- */
 
-/** Null for an unknown or finished event. Codes work in any case, with or without the dash. */
+/** Null for an unknown or finished event. Codes work in any case, with or without spaces. */
 export const findEvent = (code: string) => call<HeistEvent | null>("find_event", { code });
 
 /** Who is already in this team, or null if the team is new. */
@@ -234,17 +230,10 @@ export const startRun = (eventId: string, room: number, program: string) =>
 
 /** The program ended (however it ended): the server goes over its guesses and decides if the room is open. */
 export const finishRun = (run: Run, events: readonly RunEvent[]) =>
-  call<RunResult>("finish_run", { run_id: run.id, guesses: guessesOf(run.spec, events) });
+  call<RunResult>("finish_run", { run_id: run.id, guesses: events.flatMap(e => (e.k === "check" ? [e.guess] : [])) });
 
 /** A player's last program in each room: their own (after changing laptops), or anyone's for the host. */
 export const playerPrograms = (playerId: string) => call<Program[]>("player_programs", { player_id: playerId });
-
-/** One list per lock, each guess in the order it was made. */
-function guessesOf(spec: RunSpec, events: readonly RunEvent[]): string[][] {
-  const guesses: string[][] = spec.locks.map(() => []);
-  for (const e of events) if (e.k === "check") guesses[e.lock].push(e.guess);
-  return guesses;
-}
 
 /* ---------- the connection ---------- */
 

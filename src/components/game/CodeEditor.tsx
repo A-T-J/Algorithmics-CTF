@@ -30,6 +30,9 @@ const highlight = HighlightStyle.define([
   { tag: [t.number, t.bool, t.null], color: "var(--color-ph-hi)" },
 ]);
 
+/** Python's colours on the green screen, for the editor and for code to read (CodeView). */
+export const PYTHON_LOOK: Extension = [python(), syntaxHighlighting(highlight), theme];
+
 /**
  * The Python editor. It owns its text after mounting: the saved code (or the starter) is
  * loaded on mount and every change is saved right away (the runner reads it from there).
@@ -57,7 +60,7 @@ export default function CodeEditor({ file, starter, onRun, extensions }: {
         extensions: [
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(),
           indentUnit.of("    "), indentOnInput(), bracketMatching(),
-          python(), syntaxHighlighting(highlight), theme, ...(extra.current ?? []),
+          PYTHON_LOOK, ...(extra.current ?? []),
           keymap.of([
             { key: "Mod-Enter", run: () => { onRunRef.current(); return true; } },
             indentWithTab, ...defaultKeymap, ...historyKeymap,

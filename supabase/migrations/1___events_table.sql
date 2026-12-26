@@ -1,9 +1,8 @@
 /* The events table: one class playing together. Students join while it waits; the host starts it and the clock runs. */
 create table public.events (
   id         uuid primary key default gen_random_uuid(),
-  code       text not null unique check (code ~ '^(S1|L2)-[A-HJKMNP-Z2-9]{4}$'),   -- what the teacher projects
+  code       text not null unique check (code ~ '^[A-HJKMNP-Z2-9]{4}$'),           -- what the teacher projects
   host_id    uuid not null references auth.users on delete cascade,
-  track      text not null check (track in ('S1', 'L2')),                            -- Senior 1 or Level 2
   team_size  smallint not null check (team_size between 1 and 4),                    -- 1 = solo
   minutes    smallint not null check (minutes between 5 and 600),
   created_at timestamptz not null default now(),
@@ -22,7 +21,7 @@ create trigger events_announce after update on public.events for each row execut
 create function private.event_json(e public.events) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object(
-    'id', e.id, 'code', e.code, 'track', e.track, 'teamSize', e.team_size, 'minutes', e.minutes,
+    'id', e.id, 'code', e.code, 'teamSize', e.team_size, 'minutes', e.minutes,
     'createdAt', e.created_at, 'startedAt', e.started_at, 'endsAt', e.ends_at,
     'secondsLeft', case when e.ends_at is not null then greatest(0, ceil(extract(epoch from e.ends_at - now())))::integer end
   )
@@ -31,7 +30,7 @@ $$;
 /* ---------- the host ---------- */
 
 /* `rooms`: [{ number, name, brief, starter, points, spec }], see 2___rooms_table.sql. */
-create function public.create_event(track text, team_size integer, minutes integer, rooms jsonb) returns jsonb
+create function public.create_event(team_size integer, minutes integer, rooms jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   chars constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   -- no look-alikes 0/O/1/I/L
@@ -39,9 +38,6 @@ declare
 begin
   if auth.uid() is null or coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
     raise exception 'Sign in with a teacher account to host.';
-  end if;
-  if create_event.track is null or create_event.track not in ('S1', 'L2') then
-    raise exception 'Pick a group.';
   end if;
   if create_event.team_size is null or create_event.team_size not between 1 and 4 then
     raise exception 'Players must be solo or teams of 2 to 4.';
@@ -51,9 +47,9 @@ begin
   end if;
 
   while v_event.id is null loop                   -- until a code is free
-    insert into public.events (code, host_id, track, team_size, minutes)
-    select create_event.track || '-' || string_agg(substr(chars, 1 + floor(random() * char_length(chars))::integer, 1), ''),
-           auth.uid(), create_event.track, create_event.team_size, create_event.minutes
+    insert into public.events (code, host_id, team_size, minutes)
+    select string_agg(substr(chars, 1 + floor(random() * char_length(chars))::integer, 1), ''),
+           auth.uid(), create_event.team_size, create_event.minutes
     from generate_series(1, 4)
     on conflict (code) do nothing
     returning * into v_event;
@@ -137,10 +133,10 @@ end $$;
 
 revoke execute on all functions in schema private from public;
 revoke execute on function
-  public.create_event(text, integer, integer, jsonb), public.start_event(uuid), public.end_event(uuid),
+  public.create_event(integer, integer, jsonb), public.start_event(uuid), public.end_event(uuid),
   public.hosted_events(), public.find_event(text), public.event_state(uuid)
   from public, anon;
 grant execute on function
-  public.create_event(text, integer, integer, jsonb), public.start_event(uuid), public.end_event(uuid),
+  public.create_event(integer, integer, jsonb), public.start_event(uuid), public.end_event(uuid),
   public.hosted_events(), public.find_event(text), public.event_state(uuid)
   to authenticated;

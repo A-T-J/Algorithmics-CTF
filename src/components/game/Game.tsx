@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MonitorHandle } from "@/lib/game/monitor";
 import { roomsFor } from "@/lib/game/tasks";
 import * as runner from "@/lib/heist/runner";
+import { ROOM_NAMES } from "@/lib/heist/settings";
 import { clearCode, loadCode, loadPlayer } from "@/lib/storage";
 import CameraMonitor from "./CameraMonitor";
 import CodeEditor from "./CodeEditor";
@@ -39,6 +40,8 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
 
   // an opened room stays open; running a program there again shuts its door until that program opens it too
   const doors = useMemo(() => cracked.map((c, i) => (i === current && phase !== "idle" ? open : c)), [cracked, current, phase, open]);
+  // there are always four cameras; a host can leave rooms out, so a room's camera is not its place in the list
+  const cameras = useMemo(() => ROOM_NAMES.map((_, cam) => doors[rooms.findIndex(r => r.cam === cam)] ?? false), [rooms, doors]);
 
   // Python starts once they sit down: the office has stopped drawing by then, so it gets the whole laptop
   useEffect(() => { if (active) runner.warmUp(); }, [active]);
@@ -95,9 +98,9 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
             {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
             <Panel name={room.name.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
               <CameraMonitor
-                names={names}
-                room={current}
-                cracked={doors}
+                names={ROOM_NAMES}
+                room={room.cam}
+                cracked={cameras}
                 active={active && !modules}
                 osd={program.osd}
                 say={program.say}
@@ -107,7 +110,7 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
               <LockPanel brief={room.brief} spec={spec} view={program.view} />
             </Panel>
           </div>
-          {modules && <ModulesPanel multi={spec.multi} words={!!spec.words} />}
+          {modules && <ModulesPanel rows={spec.lock!.rows > 1} words={!!spec.words} />}
         </div>
       </main>
 
