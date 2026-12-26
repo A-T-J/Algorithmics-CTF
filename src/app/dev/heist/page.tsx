@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import HeistDemo from "@/components/dev/HeistDemo";
 
 export const metadata: Metadata = {
@@ -7,8 +6,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-/** Interactive example of the CTF plan. Development only. */
+/** Interactive example of the CTF plan. */
 export default function HeistDemoPage() {
-  if (process.env.NODE_ENV === "production") notFound();
   return <HeistDemo />;
 }

@@ -120,6 +120,8 @@ export interface OfficeHandle {
   adopt(host: HTMLElement, opts?: Partial<OfficeOptions>): void;
   /** explore only: walk as this crew member (their avatar loads, then replaces whoever walked) */
   setCrew(crew: Crew): void;
+  /** the office itself, for what a page adds to it (/dev/ambiance); filled once it is built */
+  readonly scene: THREE.Scene;
   /** built, compiled and drawn once (off screen if parked); rejects with CANCELLED if disposed first */
   readonly built: Promise<void>;
   /** the GPU was reset under it (driver crash, out of memory) at some point */
@@ -578,6 +580,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   }
 
   const handle: OfficeHandle = {
+    scene,
     built,
     get lost() { return lost; },
     signIn,

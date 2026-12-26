@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import type * as THREE from "three";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import Button from "@/components/crt/Button";
 import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
 import type { createLife } from "@/lib/office/life";
-import { CHOICES, createSound, MUSIC, NAMES, type Sound, type SoundName } from "@/lib/sound";
+import { createSound, FIRST, NAMES, SOUNDS, type Candidate, type Sound, type SoundName } from "@/lib/sound";
 import { loadPlayer } from "@/lib/storage";
+import found from "./sound-candidates.json";
 
-const LABEL: Record<SoundName, string> = {
-  step: "footstep", chair: "chair", key: "keypad key", right: "right place", wrong: "nothing right",
-  lock: "small lock opens", open: "last lock opens", alarm: "alarm", camera: "camera switch",
-};
+/** the first set, then what scripts/find-sounds.mjs found, best first */
+const LISTS = Object.fromEntries(NAMES.map(n => [n, [...FIRST[n], ...((found as Partial<Record<SoundName, Candidate[]>>)[n] ?? [])]])) as Record<SoundName, Candidate[]>;
+const FOUND = Object.keys(found).length > 0;
+const TABS = NAMES.filter(n => LISTS[n].length > 0);
+/** the ones kept, so a refresh doesn't lose an hour of listening */
+const KEPT = "algoheist.sounds.kept";
+type Ids = Partial<Record<SoundName, string[]>>;
+const thousands = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(1)}k`);
 
 const CODE = "K7#QA2!M";
 /** each try: when (s) the lock answers, and which places are right. Slow, then fast, as in the game */
@@ -23,8 +27,7 @@ const TRIES: [number, number[]][] = [
 ];
 
 /**
- * /dev/ambiance: the real office with sound, and a panel to flip through the candidates for every sound.
- * Development only (it reaches the scene through the engine's __office).
+ * /dev/ambiance: the real office with sound, and a list of candidates for every sound to go through by ear.
  */
 export default function AmbianceDemo() {
   const host = useRef<HTMLDivElement>(null);
@@ -32,21 +35,62 @@ export default function AmbianceDemo() {
   const life = useRef<ReturnType<typeof createLife> | null>(null);
   const office = useRef<OfficeHandle | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [music, setMusic] = useState(0);             // MUSIC.length = none, as for the sounds
-  const [picks, setPicks] = useState(() => Object.fromEntries(NAMES.map(n => [n, 0])) as Record<SoundName, number>);
+  const list = useRef<HTMLUListElement>(null);
+  const [tab, setTab] = useState<SoundName>("office");
+  /** what each sound is in the game right now; none to begin with */
+  const [picks, setPicks] = useState<Partial<Record<SoundName, string>>>({});
+  const [kept, setKept] = useState<Ids>({});
+  const [broken, setBroken] = useState<readonly string[]>([]);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [volume, setVolume] = useState(60);
   const [awake, setAwake] = useState(false);
   const [near, setNear] = useState(false);
   const [seat, setSeat] = useState<SeatState>("walking");
   const [cells, setCells] = useState<readonly number[] | null>(null);
 
-  const pickMusic = useCallback((i: number) => { setMusic(i); sound.current?.setMusic(i < MUSIC.length ? i : null); }, []);
-  /** the next (or the one before) candidate, played at once; after the last comes "none" */
-  function flip(name: SoundName, by: number) {
-    const n = CHOICES[name].files.length + 1, i = (picks[name] + by + n) % n;
-    setPicks(p => ({ ...p, [name]: i }));
-    sound.current?.pick(name, i);
-    sound.current?.play(name);
+  // read after mounting: the server has no localStorage
+  useEffect(() => {
+    const t = setTimeout(() => { try { setKept(JSON.parse(localStorage.getItem(KEPT) ?? "{}")); } catch { /* start over */ } }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  /** use it in the game from now on, and hear it */
+  const pick = useCallback((name: SoundName, c: Candidate) => {
+    setPicks(p => ({ ...p, [name]: c.id }));
+    setLoading(c.id);
+    void sound.current?.audition(name, c).then(ok => {
+      setLoading(l => (l === c.id ? null : l));
+      setBroken(b => (ok ? b.filter(id => id !== c.id) : [...b, c.id]));
+    });
+    const all = LISTS[name], at = all.indexOf(c);
+    void sound.current?.prefetch(name, all.slice(at + 1, at + 4));
+  }, []);
+  function silence(name: SoundName) {
+    setPicks(p => ({ ...p, [name]: undefined }));
+    void sound.current?.choose(name, null);
+  }
+  function keep(name: SoundName, id: string) {
+    const was = kept[name] ?? [], next = { ...kept, [name]: was.includes(id) ? was.filter(k => k !== id) : [...was, id] };
+    setKept(next);
+    localStorage.setItem(KEPT, JSON.stringify(next));
+  }
+  /** down and up go through the list, playing each; Space keeps one */
+  function onListKey(e: KeyboardEvent<HTMLUListElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !["ArrowDown", "ArrowUp", " "].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();                             // the arrows also walk
+    const all = LISTS[tab], at = all.findIndex(c => c.id === (document.activeElement as HTMLElement | null)?.dataset.id);
+    if (e.key === " ") { if (at >= 0 && !e.repeat) keep(tab, all[at].id); return; }
+    const to = all[Math.min(all.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    list.current?.querySelector<HTMLElement>(`[data-id="${to.id}"]`)?.focus();
+    pick(tab, to);
+  }
+  async function copy() {
+    const text = NAMES.flatMap(n => (kept[n] ?? []).flatMap(id => { const c = LISTS[n].find(c => c.id === id); return c ? [`${SOUNDS[n].label}: ${c.name} (${c.id})`] : []; })).join("\n");
+    await navigator.clipboard.writeText(text || "nothing kept yet");
+    setCopied(true);
+    timers.current.push(setTimeout(() => setCopied(false), 1500));
   }
 
   useEffect(() => {
@@ -55,7 +99,6 @@ export default function AmbianceDemo() {
     let cancelled = false;
     const s = createSound();
     sound.current = s;
-    s.setMusic(0);
     if (process.env.NODE_ENV !== "production") Object.assign(window, { __sound: s });
     const wake = () => { void s.resume().then(() => { if (!cancelled) setAwake(true); }); };
     addEventListener("pointerdown", wake);
@@ -82,19 +125,18 @@ export default function AmbianceDemo() {
           g.fillText("the game goes here", w / 2, h * 0.48);
           g.fillText("F9: stand up", w / 2, h * 0.62);
         },
-        onExplore: () => {
+        onExplore: state => {
           const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000);
           last = t;
+          s.listen(state.position.x, state.position.z, state.yaw);
           body?.update(true);
           life.current?.update(dt);
         },
       });
       office.current = o;
-      await o.built.catch(() => {});
-      const scene = (window as { __office?: { scene: THREE.Scene } }).__office?.scene;
-      if (cancelled || !scene) return;
-      life.current = createLife(scene, fonts.mono);
-      body = createBodyWatch(scene, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
+      if (!(await o.built.then(() => true, () => false)) || cancelled) return;
+      life.current = createLife(o.scene, fonts.mono);
+      body = createBodyWatch(o.scene, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
     }, 0);
     const pending = timers.current;
     return () => {
@@ -112,16 +154,6 @@ export default function AmbianceDemo() {
     };
   }, []);
 
-  // 1-5 switch the music while you walk, with the mouse still in the game; 0 is none
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const n = /^Digit([0-5])$/.exec(e.code)?.[1];
-      if (n && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) pickMusic(n === "0" ? MUSIC.length : Number(n) - 1);
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [pickMusic]);
-
   const later = (s: number, f: () => void) => timers.current.push(setTimeout(f, s * 1000));
 
   /** a whole break-in, about 12 s: three slow tries, a fast stretch, the last one opens the door */
@@ -134,60 +166,70 @@ export default function AmbianceDemo() {
       if (at < 5 || at > 9) for (let i = 0; i < 8; i++) later(at - 1.1 + i * 0.12, () => play("key"));
       later(at, () => {
         setCells(right);
-        if (right.length === 8) play("open"); else sound.current?.answer(right.length > 0);
+        if (right.length === 8) play("open"); else sound.current?.answer(Array.from(CODE, (_, i) => right.includes(i)));
       });
     }
     later(12, () => setCells(null));
   }
 
-  /** the panel must not keep the keyboard: E and WASD belong to the office */
-  const letGo = () => setTimeout(() => (document.activeElement as HTMLElement | null)?.blur(), 0);
-  const nth = (i: number, n: number) => (i < n ? `${i + 1}/${n}` : "none");
-
+  const all = LISTS[tab], keptHere = kept[tab] ?? [], total = NAMES.reduce((n, k) => n + (kept[k]?.length ?? 0), 0);
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
       {seat === "walking" && near && <div className="text-ph" style={PROMPT}>[E] SIT DOWN</div>}
-      <aside className="bg-crt text-ph" style={PANEL} onClick={letGo}>
+      <aside className="bg-crt text-ph" style={PANEL}>
         <p>{awake ? "Click the office to walk. Esc: mouse back." : "Click anywhere to turn the sound on."}</p>
 
-        <section>
-          <h2 className="text-ph-dim" style={PLAIN}>Music (keys 1-5, 0 = none)</h2>
-          <div style={LINE}>
-            <span style={{ flex: 1 }}>{MUSIC[music] ?? "no music"}</span>
-            <Button aria-label="previous song" onClick={() => pickMusic((music + MUSIC.length) % (MUSIC.length + 1))}>-</Button>
-            <span style={COUNT}>{nth(music, MUSIC.length)}</span>
-            <Button aria-label="next song" onClick={() => pickMusic((music + 1) % (MUSIC.length + 1))}>+</Button>
-          </div>
-        </section>
-
-        <section>
-          <h2 className="text-ph-dim" style={PLAIN}>Sounds: click a name to hear it, + for another</h2>
-          {NAMES.map(name => (
-            <div key={name} style={LINE}>
-              <button type="button" className="hover:text-ph-hi" style={{ flex: 1, textAlign: "left", cursor: "pointer" }} onClick={() => sound.current?.play(name)}>{LABEL[name]}</button>
-              <Button aria-label={`${LABEL[name]}: previous`} onClick={() => flip(name, -1)}>-</Button>
-              <span style={COUNT}>{nth(picks[name], CHOICES[name].files.length)}</span>
-              <Button aria-label={`${LABEL[name]}: next`} onClick={() => flip(name, 1)}>+</Button>
-            </div>
+        <nav aria-label="Sounds" style={ROW}>
+          {TABS.map(n => (
+            <button key={n} type="button" aria-current={n === tab || undefined} className={n === tab ? "inverse" : "text-ph-dim hover:text-ph-hi"} style={TAB} onClick={() => { setTab(n); void sound.current?.prefetch(n, LISTS[n].slice(0, 4)); }}>
+              {SOUNDS[n].label}
+            </button>
           ))}
-          <Button onClick={breakIn} disabled={!!cells}>play a whole break-in</Button>
-          {cells && (
-            <p aria-hidden="true" style={{ whiteSpace: "pre", paddingLeft: "1ch" }}>
-              {Array.from(CODE, (c, i) => <span key={i} className={cells.includes(i) ? "text-ph-hi" : "text-ph-faint"}>{cells.includes(i) ? c : "_"} </span>)}
-            </p>
-          )}
-        </section>
+        </nav>
 
-        <section>
-          <h2 className="text-ph-dim" style={PLAIN}>Things that happen (look down the aisle)</h2>
-          <Button onClick={() => life.current?.flicker()}>a light flickers</Button>
+        <div style={{ ...ROW, justifyContent: "space-between" }}>
+          <span className="text-ph-dim">{all.length} to hear, {keptHere.length} kept</span>
+          <Button onClick={() => silence(tab)} disabled={!picks[tab]}>silent</Button>
+        </div>
+
+        <ul ref={list} onKeyDown={onListKey} style={LIST}>
+          {all.map(c => {
+            const on = picks[tab] === c.id;
+            return (
+              <li key={c.id} style={{ display: "flex" }}>
+                <button type="button" aria-label={`keep ${c.name}`} aria-pressed={keptHere.includes(c.id)} className={keptHere.includes(c.id) ? "text-ph-hi" : "text-ph-faint hover:text-ph-hi"} style={STAR} onClick={() => keep(tab, c.id)}>*</button>
+                <button type="button" data-id={c.id} aria-pressed={on} title={c.by ? `${c.name}, by ${c.by}` : c.name} className={on ? "inverse" : "hover:text-ph-hi"} style={ITEM} onClick={() => pick(tab, c)}>
+                  <span style={NAME}>{c.name}</span>
+                  <span className={on ? "" : "text-ph-dim"}>
+                    {loading === c.id ? "loading" : broken.includes(c.id) ? "won't load" : c.url ? `${thousands(c.downloads ?? 0)} dl  ${c.stars?.toFixed(1)}/5` : "first set"}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-ph-dim">Up/Down: hear the next one. Space: keep it.</p>
+        {!FOUND && <p className="text-ph-dim">Only the first set so far: the rest needs scripts/find-sounds.mjs.</p>}
+
+        <div style={ROW}>
+          <Button onClick={breakIn} disabled={!!cells}>play a break-in</Button>
+          <Button onClick={() => void copy()} disabled={!total}>{copied ? "copied" : `copy the ${total} kept`}</Button>
+        </div>
+        {cells && (
+          <p aria-hidden="true" style={{ whiteSpace: "pre", paddingLeft: "1ch" }}>
+            {Array.from(CODE, (c, i) => <span key={i} className={cells.includes(i) ? "text-ph-hi" : "text-ph-faint"}>{cells.includes(i) ? c : "_"} </span>)}
+          </p>
+        )}
+        <div style={ROW}>
+          <Button onClick={() => life.current?.flicker()}>light flickers</Button>
           <Button onClick={() => life.current?.say("hello?", "is anyone", "still here")}>ADAM writes</Button>
-        </section>
+          <Button onClick={() => sound.current?.phone()}>phone rings</Button>
+        </div>
 
         <label className="text-ph-dim" style={{ display: "flex", gap: "1ch", alignItems: "center" }}>
           Volume
-          <input type="range" min={0} max={100} value={volume} style={{ flex: 1, accentColor: "#6dff8e" }}
+          <input type="range" min={0} max={100} value={volume} style={{ flex: 1, accentColor: "#6dff8e" }} onPointerUp={e => e.currentTarget.blur()}
             onChange={e => { const v = Number(e.target.value); setVolume(v); sound.current?.setVolume(v / 100); }} />
         </label>
       </aside>
@@ -197,12 +239,15 @@ export default function AmbianceDemo() {
 
 // inline styles: a development page, and new utility classes can be missing from the cached CSS
 const PANEL: CSSProperties = {
-  position: "absolute", right: 12, top: 12, width: 372, maxHeight: "calc(100% - 24px)", overflow: "auto", zIndex: 20,
-  padding: "12px 16px", display: "grid", gap: 12, fontFamily: "var(--font-vt323), monospace", fontSize: 20, lineHeight: 1.2,
+  position: "absolute", right: 12, top: 12, bottom: 12, width: 440, zIndex: 20, overflow: "hidden",
+  padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10, fontFamily: "var(--font-vt323), monospace", fontSize: 20, lineHeight: 1.2,
 };
-const PLAIN: CSSProperties = { fontWeight: 400, fontSize: "inherit" };
-const LINE: CSSProperties = { display: "flex", alignItems: "baseline" };
-const COUNT: CSSProperties = { width: "5ch", textAlign: "center" };
+const ROW: CSSProperties = { display: "flex", flexWrap: "wrap" };
+const TAB: CSSProperties = { padding: "0 0.7ch", cursor: "pointer" };
+const LIST: CSSProperties = { flex: 1, minHeight: 80, overflowY: "auto" };
+const STAR: CSSProperties = { width: "2.5ch", flex: "none", cursor: "pointer" };
+const ITEM: CSSProperties = { flex: 1, minWidth: 0, display: "flex", gap: "1ch", justifyContent: "space-between", padding: "0 0.7ch", cursor: "pointer", whiteSpace: "pre", outline: "none" };
+const NAME: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis" };
 const PROMPT: CSSProperties = {
   position: "absolute", left: "50%", bottom: 24, transform: "translateX(-50%)", pointerEvents: "none",
   font: "22px/1.2 var(--font-vt323), monospace", textShadow: "0 1px 3px rgb(0 0 0 / 0.9)",

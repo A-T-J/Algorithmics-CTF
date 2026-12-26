@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import AmbianceDemo from "@/components/dev/AmbianceDemo";
 
 export const metadata: Metadata = {
@@ -7,8 +6,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-/** Example sounds and small signs of life in the office, to judge. Development only. */
+/** Example sounds and small signs of life in the office, to judge. */
 export default function AmbiancePage() {
-  if (process.env.NODE_ENV === "production") notFound();
   return <AmbianceDemo />;
 }
