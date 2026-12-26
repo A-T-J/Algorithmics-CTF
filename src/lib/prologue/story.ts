@@ -282,9 +282,9 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     bot!.walker.turnTo(-0.9);
     yield 1.3;
     set.show(5, "write");
-    tw.write(NOTICE, { cps: 34 });
+    tw.write(["ALGOBOT,", "", "YOU ARE", "ALSO FIRED."], { cps: 15 });
     film({ ...over(5, 5), blur: 0.4 });
-    yield 3.2;
+    yield 3.7;
     set.show(5, "logo");
     go("you");
   }
