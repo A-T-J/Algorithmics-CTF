@@ -57,7 +57,6 @@ function preloadCode() {
   return Promise.all([
     import("@/lib/office/standby"),                 // the office engine, the prologue and three.js
     import("@/lib/crew/stage"),
-    import("@/lib/game/standby"),                   // the CTF's cameras
     import("@/components/play/StartDesk"),          // the PC's first page
     import("@/components/game/Game"),               // the CTF page and its code editor
   ]).catch(() => {});

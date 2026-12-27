@@ -1,39 +1,55 @@
 /*
- * CodeMirror completion for `algobot.` and `lock.`, and nothing else,
+ * CodeMirror completion for `algobot.` and `lock.`, and for their names after `import`. Nothing else,
  * so beginners aren't flooded with Python built-ins. Plus a theme so the popup looks like the screen.
  */
-import { autocompletion, snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { modules, type Member } from "./modules";
+import { Prec, type Extension } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import type { Member, Module } from "./modules";
 
-const completion = ({ name: label, args: detail, snippet, info }: Member): Completion =>
-  !detail ? { label, type: "property", info }
-    : snippet ? snippetCompletion(`${label}(${snippet})`, { label, type: "method", detail, info })
-    : { label, apply: `${label}()`, type: "method", detail, info };
+const completion = ({ name: label, args: detail, snippet, info, first }: Member): Completion => {
+  const boost = first ? 1 : 0;
+  return !detail ? { label, type: "property", info, boost }
+    : snippet ? snippetCompletion(`${label}(${snippet})`, { label, type: "method", detail, info, boost })
+    : { label, apply: `${label}()`, type: "method", detail, info, boost };
+};
 
 const QUIET = new Set(["Comment", "String", "FormatString"]);
 
-/** Completion for the game's modules only. `rows`: the lock is a list of rows (`lock.ROWS`). `words`: clue rooms (`lock.WORDS`). */
-export function heistCompletions(opts: { rows: boolean; words: boolean }): Extension {
-  const options = new Map<string, Completion[]>();
-  for (const p of modules(opts).flatMap(m => m.parts)) options.set(p.of, [...(options.get(p.of) ?? []), ...p.members.map(completion)]);
-  const pattern = new RegExp(`\\b(${[...options.keys()].join("|")})\\.\\w*$`);
+/** `import `, `import algobot, ` or `from `, and the start of a name */
+const IMPORT = /^\s*(?:import\s+(?:\w+\s*,\s*)*|from\s+)\w*$/;
+
+/** The whole name is there and nothing is left to add: the popup closes, so Enter starts a new line. */
+const typed = (word: string, options: Completion[]) =>
+  options.some(o => o.label === word && !o.detail) && !options.some(o => o.label !== word && o.label.startsWith(word));
+
+/** Completion for these modules only. Enter or Tab picks, Escape closes. */
+export function heistCompletions(modules: Module[]): Extension {
+  const names: Completion[] = modules.map(m => ({ label: m.name, type: "namespace", info: m.about }));
+  const members = new Map<string, Completion[]>();
+  for (const p of modules.flatMap(m => m.parts)) members.set(p.of, [...(members.get(p.of) ?? []), ...p.members.map(completion)]);
+  const pattern = new RegExp(`\\b(${[...members.keys()].join("|")})\\.\\w*$`);
 
   const source = (ctx: CompletionContext): CompletionResult | null => {
-    const word = ctx.matchBefore(pattern);
-    if (!word) return null;
+    const dotted = ctx.matchBefore(pattern);
+    if (!dotted && !ctx.matchBefore(IMPORT)) return null;
     if (QUIET.has(syntaxTree(ctx.state).resolveInner(ctx.pos, -1).name)) return null;
-    const dot = word.text.indexOf(".");
-    return { from: word.from + dot + 1, options: options.get(word.text.slice(0, dot))!, validFor: /^\w*$/ };
+    const options = dotted ? members.get(dotted.text.slice(0, dotted.text.indexOf(".")))! : names;
+    const word = ctx.matchBefore(/\w+$/)?.text ?? "";
+    if (typed(word, options)) return null;
+    return { from: ctx.pos - word.length, options, validFor: text => /^\w*$/.test(text) && !typed(text, options) };
   };
 
-  return autocompletion({ override: [source], icons: false, activateOnTyping: true });
+  return [
+    autocompletion({ override: [source], icons: false, activateOnTyping: true }),
+    Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),     // with no popup, Tab still indents
+    theme,
+  ];
 }
 
 /** The popup on the green CRT: dark glass, phosphor text, a dim frame, the selected line in inverse video. */
-export const completionTheme: Extension = EditorView.theme({
+const theme: Extension = EditorView.theme({
   ".cm-tooltip.cm-tooltip-autocomplete, .cm-tooltip.cm-completionInfo": {
     backgroundColor: "var(--color-crt)",
     color: "var(--color-ph)",

@@ -1,5 +1,5 @@
 /*
- * What is in the two modules players import, `algobot` and `lock`. One list for the folders on the
+ * What is in the modules players import, `algobot`, `camera` and `lock`. One list for the folders on the
  * coding page (ModulesPanel) and the editor's completion (completions.ts); prelude.ts is the Python.
  */
 
@@ -10,10 +10,12 @@ export interface Member {
   /** what completion puts in the brackets, as a CodeMirror snippet */
   snippet?: string;
   info: string;
+  /** completion lists it above the others, which are in alphabetical order */
+  first?: boolean;
 }
 
 export interface Module {
-  name: "algobot" | "lock";
+  name: "algobot" | "camera" | "lock";
   about: string;
   /** `of` is what players write before the dot */
   parts: { of: string; title?: string; members: Member[] }[];
@@ -43,24 +45,41 @@ const FUN: Member[] = [
   { name: "face", args: '("sad")', snippet: '"${}"', info: '"normal", "angry", "sad" or "surprised".' },
 ];
 
+const algobot = (useful: Member[]): Module => ({ name: "algobot", about: "the robot", parts: [
+  { of: "algobot", title: "useful", members: useful },
+  { of: "algobot", title: "just for fun", members: FUN },
+] });
+
+/** The PC in the office, before the first room: AlgoBot can be sent there, and there is no lock yet. */
+export const OFFICE_MODULES: Module[] = [algobot([
+  { name: "goto", args: '("room1")', snippet: '"${room1}"', info: "Sends AlgoBot to a room.", first: true },
+  ...USEFUL,
+])];
+
 const lockMembers = (rows: boolean): Member[] => [
   { name: "check", args: "(guess)", snippet: "${guess}", info: `AlgoBot types the guess on the keypad. You get back a list${rows ? " of lists, one for every row," : ""} with True where you were right.` },
-  ...(rows ? [{ name: "ROWS", info: "How many rows the lock has. Every row is a list." }] : []),
-  { name: "LENGTH", info: rows ? "How many characters are in each row." : "How many characters the lock has." },
-  { name: "ALPHABET", info: "Every character the code can use, as a list." },
-  { name: "MAX_TRIES", info: "Tries before the alarm. None means there is no limit." },
-  { name: "tries", info: "How many tries you have used so far." },
+  ...(rows ? [{ name: "number_of_rows", info: "How many rows the lock has. Every row is a list." }] : []),
+  { name: "length", info: rows ? "How many characters are in each row." : "How many characters the lock has." },
+  { name: "possible_characters", info: "Every character the code can use, as a list." },
+  { name: "max_tries", info: "Tries before the alarm. None means there is no limit." },
+  { name: "tries_used", info: "How many tries you have used so far." },
 ];
-const WORDS: Member = { name: "WORDS", info: "Every word ADAM uses, most used first." };
+const CLUE: Member = { name: "words", info: "Every word ADAM uses, most used first." };
 
-/** The modules in one room. `rows`: its lock is a list of rows. `words`: rooms with ADAM's words as a clue. */
-export function modules({ rows, words = false }: { rows: boolean; words?: boolean }): Module[] {
-  const lock = [...lockMembers(rows), ...(words ? [WORDS] : [])];
+/** on the map AlgoBot goes from room to room himself */
+const GOTO: Member = { name: "goto", args: '("room2")', snippet: '"${room2}"', info: "Sends AlgoBot to a room whose door is open.", first: true };
+
+const CAMERA: Module = { name: "camera", about: "your screen", parts: [{ of: "camera", members: [
+  { name: "show", args: '("all")', snippet: '"${all}"', info: 'What your screen shows: one camera, like "room1" or "room2", or "all" four at once.' },
+] }] };
+
+/** The modules in one room. `rows`: its lock is a list of rows. `words`: rooms with ADAM's words as a clue.
+ *  `rooms`: the program knows the rooms (RunSpec.rooms and cameras), so he has goto and you have their cameras. */
+export function modules({ rows, words = false, rooms = false }: { rows: boolean; words?: boolean; rooms?: boolean }): Module[] {
+  const lock = [...lockMembers(rows), ...(words ? [CLUE] : [])];
   return [
-    { name: "algobot", about: "the robot", parts: [
-      { of: "algobot", title: "useful", members: USEFUL },
-      { of: "algobot", title: "just for fun", members: FUN },
-    ] },
+    algobot(rooms ? [GOTO, ...USEFUL] : USEFUL),
+    ...(rooms ? [CAMERA] : []),
     { name: "lock", about: "the keypad on the door", parts: [{ of: "lock", members: lock }] },
   ];
 }

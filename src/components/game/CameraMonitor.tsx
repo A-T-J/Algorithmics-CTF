@@ -2,17 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import type { MonitorHandle } from "@/lib/game/monitor";
-
-// each camera's name sits at the corner of its quarter, next to the centre of the screen
-const CORNERS = [
-  "right-[calc(50%+10px)] bottom-[calc(50%+8px)]", "left-[calc(50%+10px)] bottom-[calc(50%+8px)]",
-  "right-[calc(50%+10px)] top-[calc(50%+8px)]", "left-[calc(50%+10px)] top-[calc(50%+8px)]",
-];
-// where what AlgoBot says goes in the live quarter: under the brief in the top ones, over the lock in the bottom ones
-const CAPTION = ["left-[3%] top-[27%]", "left-[53%] top-[27%]", "left-[3%] top-[56%]", "left-[53%] top-[56%]"];
+import CameraView from "./CameraView";
 
 /**
- * The security cameras: four rooms on one CRT, the live one labelled in inverse video.
+ * The security cameras on a page that has no office around it (/host): they bring their own four rooms.
  * three.js loads after the page shows, so the rest of the screen is usable right away.
  * It hands its monitor to the page (`onMonitor`), which moves AlgoBot, and shows what he says and the
  * playback's speed (`osd`, from the director).
@@ -44,9 +37,9 @@ export default function CameraMonitor({ names, room, cracked, active = true, osd
     const el = host.current;
     if (!el) return;
     let cancelled = false;
-    // the monitor built in the background on the way here (lib/game/standby.ts), or a new one; one task later, so
-    // React's development double effect can't take the waiting monitor and throw it away
-    const t = setTimeout(() => void import("@/lib/game/standby").then(({ openMonitor }) => openMonitor(el)).then(m => {
+    // one task later, so React's development double effect doesn't build it twice
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = setTimeout(() => void import("@/lib/game/monitor").then(({ createMonitor }) => createMonitor(el, { reducedMotion })).then(m => {
       if (cancelled) { m.dispose(); return; }
       monitor.current = m;
       m.show(latest.current.room, latest.current.cracked);
@@ -63,21 +56,8 @@ export default function CameraMonitor({ names, room, cracked, active = true, osd
   }, []);
 
   return (
-    <>
+    <CameraView names={names} room={room} osd={osd} say={say}>
       <div ref={host} aria-hidden="true" className="absolute inset-0 overflow-hidden bg-black" />
-      <ol aria-label="Security cameras" className="pointer-events-none absolute inset-0 z-[1]">
-        {names.map((name, i) => (
-          <li key={name} aria-current={i === room || undefined} className={`osd absolute px-[0.8ch] ${CORNERS[i]} ${i === room ? "inverse shadow-none" : "bg-crt/70 text-ph-dim"}`}>
-            {i + 1} {name.toLowerCase()}
-          </li>
-        ))}
-      </ol>
-      {osd && <p aria-hidden="true" className="osd pointer-events-none absolute top-2 right-3 z-[3] bg-crt/80 px-[0.8ch] text-ph-hi">{osd === "PLAY" ? "▶ PLAY" : osd === "SKIP" ? "▶▶| SKIP" : `▶▶ ${osd}`}</p>}
-      {say && (
-        <p aria-live="polite" className={`osd pointer-events-none absolute z-[3] max-w-[44%] bg-crt/90 px-[1ch] text-ph-hi ${CAPTION[room]}`}>
-          ALGOBOT&gt; {say}
-        </p>
-      )}
-    </>
+    </CameraView>
   );
 }

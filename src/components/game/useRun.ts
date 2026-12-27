@@ -73,7 +73,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     if (done.error && OURS.has(done.error.type)) print(`${done.error.message}\n`);
     else if (done.status === "opened") print(`DOOR OPEN in ${tries}.\n${next ? `${next}\n` : ""}`);
     else if (done.status === "alarm") print(`${spec.lock?.secret.kind === "random" ? "The code changes on every Run, so press" : "Press"} F5 to try again.\n`);
-    else if (done.status === "shut") print(`The program ended after ${tries}, and the lock is still shut.\n`);
+    else if (done.status === "shut") print(done.checks ? `The program ended after ${tries}, and the lock is still shut.\n` : "The program ended. AlgoBot didn't try the lock.\n");
     else if (done.status === "stopped") print("Stopped.\n");
     const hint = done.error && hintFor(done.error);
     if (hint) print(`hint: ${hint}\n`);
@@ -85,8 +85,10 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     open,
     print,
 
-    /** Runs a program, or stops it if Python is still going. `onOpen`: it opened the last lock (once a run at most). */
-    run(program: string, spec: RunSpec, { mode, next, onOpen }: { mode?: SpeedMode; next?: string; onOpen?: () => void } = {}) {
+    /** Runs a program, or stops it if Python is still going. `onOpen`: it opened the last lock (once a run at most).
+     *  `onCamera`: it picked what the screen shows (RunSpec.cameras). */
+    run(program: string, spec: RunSpec, { mode, next, onOpen, onCamera }:
+      { mode?: SpeedMode; next?: string; onOpen?: () => void; onCamera?: (view: string) => void } = {}) {
       if (phase === "running") { runner.stop(); return; }
       abandon();
       const id = runId.current;
@@ -109,6 +111,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
         lock: v => { if (live()) setView(v); },
         robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
         setRate: r => monitor.current?.robot.setRate(r),
+        camera: view => { if (live()) onCamera?.(view); },
         osd: label => { if (live()) setOsd(label); },
         opened: () => { if (live()) { setOpen(true); opened(); } },
         alarm: () => { if (live()) monitor.current?.alarm(true); },

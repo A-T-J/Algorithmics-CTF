@@ -58,7 +58,7 @@ export function prepareCrew(crew: Crew) {
 export const releaseOffice = () => parking.release();
 
 /** What the page brings: its callbacks and overlay. */
-export type PageOptions = Pick<OfficeOptions, "overlay" | "onPrompt" | "onSeat" | "onScreen" | "onRise" | "onReady" | "paintPage" | "pageReady">;
+export type PageOptions = Pick<OfficeOptions, "overlay" | "onPrompt" | "onLock" | "onCooler" | "onSeat" | "onScreen" | "onRise" | "onReady" | "paintPage" | "pageReady">;
 
 /**
  * /play: the office in `host`, walking as `crew`, the story from `page.from`. The waiting one if there is one

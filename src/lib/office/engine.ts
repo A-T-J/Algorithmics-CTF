@@ -1,8 +1,14 @@
 import * as THREE from "three";
+import { createCameras } from "@/lib/game/cameras";
+import { FLOORS, PASSAGES, WING } from "@/lib/game/map";
+import type { MonitorHandle } from "@/lib/game/monitor";
+import { buildWing } from "@/lib/game/rooms";
+import type { Robot, Wing } from "@/lib/game/types";
+import { createVisit, type Near, type Visit } from "@/lib/game/visit";
 import { CANCELLED, drain } from "@/lib/slice";
 import { floorMaps } from "@/lib/three/bake";
 import { V } from "@/lib/three/builder";
-import { gpuDone, precompileScene, precompileShadows, prepareModel, texturesOf, touchPrograms, uploadTextures, warmDraws } from "@/lib/three/prepare";
+import { gpuDone, precompile, precompileScene, precompileShadows, prepareModel, texturesOf, touchPrograms, uploadTextures, warmDraws } from "@/lib/three/prepare";
 import { createGpuProfiler } from "@/lib/three/profiler";
 import { createRenderer, disposeGeometries, HDR } from "@/lib/three/renderer";
 import { createSurfaces } from "@/lib/three/surfaces";
@@ -11,11 +17,13 @@ import { createFloorGrid } from "./collision";
 import { createDev } from "./dev";
 import { createOfficeEnvironment } from "./environment";
 import { createExplore, type Explore, type ExploreState } from "./explore";
+import { createLighting, type Lighting } from "./lighting";
 import type { Crew } from "./player";
 import { createMaterials } from "./materials";
 import { createPost } from "./post";
 import { createScreens, type ScreenPainter } from "./screens";
 import { createSitting, type SeatState, type Sitting } from "./sitting";
+import { createDrinking, type Drinking } from "./drinking";
 import type { OfficeFonts } from "./textures";
 import { SCREEN_SIZE } from "./props/crt";
 import { buildOffice, createKits, ROOM, SCREEN, type Staffed } from "./world";
@@ -39,8 +47,12 @@ export interface OfficeOptions {
   fly?: boolean;
   /** interact only: the page the monitor shows once you sit (a fixed element covering the window) */
   overlay?: HTMLElement | null;
-  /** interact only: the player came within reach of the chair, or left */
-  onPrompt?: (near: boolean) => void;
+  /** interact only: what E does where the player stands now: sit down at the PC, try a lock, take the elevator */
+  onPrompt?: (near: "pc" | Near["what"] | null) => void;
+  /** interact only: the player is at this room's keypad (0-3), close up; null: stepping back from it */
+  onLock?: (room: number | null) => void;
+  /** interact only: the player came within reach of the water cooler (E: a drink, see drinking.ts), or left */
+  onCooler?: (near: boolean) => void;
   /** interact only: sitting down / seated / standing up / walking again */
   onSeat?: (state: SeatState) => void;
   /** interact only: the page is showing (on the glass, or the whole window) */
@@ -65,6 +77,8 @@ export interface OfficeOptions {
 /** What a story can use: the scene and everything in it that can move or change. */
 export interface OfficeStage {
   scene: THREE.Scene;
+  /** the office's own part of it: not drawn while you are in the rooms behind it */
+  hall: THREE.Group;
   /** the story's own to move while it has the player frozen; the player's again afterwards */
   camera: THREE.PerspectiveCamera;
   materials: ReturnType<typeof createMaterials>["materials"];
@@ -72,7 +86,9 @@ export interface OfficeStage {
   explore: Explore;
   staffed: Staffed;
   seat: { hip: THREE.Vector3; pivot: THREE.Vector3 };
-  lights: { ceiling: THREE.DirectionalLight; window: THREE.DirectionalLight; sky: THREE.HemisphereLight };
+  lighting: Lighting;
+  /** the player, in the rooms behind the office */
+  visit: Visit;
   /** a model's shaders compile and its textures upload before it joins the scene */
   prepare: (model: THREE.Object3D) => Promise<unknown>;
   /** and once it has: its first draw, off screen (visible, or there is nothing to draw) */
@@ -98,12 +114,31 @@ export interface OfficeStory {
   readonly free: boolean;
   /** while the player sits: draw the office every this many seconds, for a camera on their screen (0: not at all) */
   readonly feed: number;
+  /** which camera that is: the office's own, or the four in the rooms behind it */
+  readonly screen: "office" | "rooms";
+  /** AlgoBot, once he is loaded */
+  readonly robot: Robot | null;
   /** a frame of that was drawn */
   fed?(): void;
   dispose(): void;
 }
 
 export type { SeatState };
+
+/** The rooms behind the office, for the page: it knows the game, the engine only the doors. */
+export interface OfficeRooms {
+  wing: Wing;
+  /** which locks are open (rooms 0-3); `now`: that is how they were left */
+  setOpened(opened: readonly boolean[], now?: boolean): void;
+  /** red light in a room, or none */
+  alarm(room: number | null): void;
+  /** step back from the keypad */
+  leave(): void;
+  /** the four cameras on your PC, once the office's canvas is in the page (adopt) */
+  monitor: MonitorHandle;
+  /** the same picture, once, onto a canvas */
+  still(to: HTMLCanvasElement): void;
+}
 
 export interface OfficeHandle {
   /** zoom into his monitor and log in as this name */
@@ -122,6 +157,8 @@ export interface OfficeHandle {
   setCrew(crew: Crew): void;
   /** the office itself, for what a page adds to it (/dev/ambiance); filled once it is built */
   readonly scene: THREE.Scene;
+  /** null until it is built */
+  readonly rooms: OfficeRooms | null;
   /** built, compiled and drawn once (off screen if parked); rejects with CANCELLED if disposed first */
   readonly built: Promise<void>;
   /** the GPU was reset under it (driver crash, out of memory) at some point */
@@ -142,6 +179,8 @@ const BUILDING = "office:build";
 const AVATAR_WAIT = 3000;
 /** while your chair turns, its shadow is redrawn every this many frames: too soft to see the steps */
 const SHADOW_EVERY = 2;
+/** how dark corners get; on the bright walls of the rooms behind the office the same would look like smears */
+const AO = 1.6;
 /** ms per frame that is neither too slow nor room to spare: where the average starts */
 const NEUTRAL = 17.5;
 
@@ -171,25 +210,16 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   /* ---------- scene and light ---------- */
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8a8f94);
-  const sky = new THREE.HemisphereLight(0xf3f2ee, 0x6a6e76, 2.8);
-  scene.add(sky);
-
-  // the grid of ceiling panels, as one soft light from above and a little behind us (so the faces we see are lit)
-  const ceilingLight = new THREE.DirectionalLight(0xfff3e4, 1.5);
-  ceilingLight.position.set(1.5, 9, 6.5);
-  ceilingLight.target.position.set(0, 0, -1.5);
-  ceilingLight.castShadow = true;
+  const hall = new THREE.Group();                     // the office; the rooms behind it are next to it in the scene
+  scene.add(hall);
+  const lighting = createLighting(scene), ceilingLight = lighting.ceiling;
+  ceilingLight.castShadow = true;                     // in the office only: the rooms' shadows are painted on their floors
   // 1024 with half the blur looks the same as 2048 (this soft), and redraws in 5 ms instead of 20 on a UHD 620
   ceilingLight.shadow.mapSize.set(1024, 1024);
   Object.assign(ceilingLight.shadow.camera, { left: -7, right: 7, top: 9.5, bottom: -9.5, near: 4, far: 12 });
   ceilingLight.shadow.radius = 4.5;
   ceilingLight.shadow.blurSamples = 8;
   ceilingLight.shadow.bias = -0.0006;
-  // daylight through the windows at the far end: cool, from the front
-  const windowLight = new THREE.DirectionalLight(0xdbe7ff, 0.7);
-  windowLight.position.set(-1, 2.2, -14);
-  windowLight.target.position.set(0, 1, 0);
-  scene.add(ceilingLight, ceilingLight.target, windowLight, windowLight.target);
 
   const surfaces = createSurfaces(renderer, manager);  // the textures start downloading now
 
@@ -218,14 +248,17 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const env = (yield createOfficeEnvironment(renderer)) as THREE.WebGLRenderTarget;   // drain() waits for it
     const { materials: M, textures } = createMaterials(surfaces, opts.fonts);
     yield;
-    const kits = yield* createKits(opts.fonts, !!opts.story);
+    const kits = yield* createKits(opts.fonts, surfaces, !!opts.story);
     const screens = createScreens(opts.fonts.mono, opts.interact ? SCREEN_SIZE : null);
     const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(2.2) });   // brighter than white, so it glows
-    const office = yield* buildOffice(scene, M, kits, screenMat, opts.story?.staff);
-    const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
+    const office = yield* buildOffice(hall, M, kits, screenMat, opts.story?.staff);
+    const wing = opts.story ? yield* buildWing(surfaces, M) : null;   // the login page's office has nothing behind the door
+    if (wing) scene.add(wing.group);
+    const statics: THREE.Mesh[] = [];                 // all of it, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
+    hall.add(kits.exterior.group);                   // after it: nobody walks out there
     const glossy: THREE.MeshStandardMaterial[] = [];
-    for (const m of [...Object.values(M), ...kits.materials] as THREE.MeshStandardMaterial[]) {
+    for (const m of [...Object.values(M), ...kits.materials, ...(wing?.materials ?? [])] as THREE.MeshStandardMaterial[]) {
       if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) { m.envMap = env.texture; glossy.push(m); }   // metal, glass, glazed mug
       // 8x anisotropic filtering on a room seen at grazing angles costs ~3 ms a frame on a UHD 620; 4x looks the same
       for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.emissiveMap]) if (t) t.anisotropy = Math.min(t.anisotropy, 4);
@@ -244,8 +277,9 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     office.mug.rotation.y = Math.atan2(-toCam.z, toCam.x);   // so the camera can read it
 
     const post = createPost(hdr.texture, depth, screens.desk);
-    // what you can walk into, worked out once from the office's meshes
-    const grid = opts.explore ? yield* createFloorGrid(statics, ROOM, ROOM.h) : null;
+    // what you can walk into, worked out once from everything that stands still
+    const { rooms, low, high, vault } = FLOORS, map = { x0: ROOM.x0, x1: WING.x1, z0: ROOM.z0, z1: Math.max(ROOM.z1, WING.z1) };
+    const grid = opts.explore ? yield* createFloorGrid(statics, map, ROOM.h, PASSAGES, [ROOM, ...rooms, low, high, vault]) : null;
 
     // No pause from here on: what follows adds listeners and loads, and is only ever undone by dispose().
     // the fired dev at his desk; in interact mode the one at the desk is you, sitting down yourself
@@ -253,17 +287,28 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const who = pendingCrew ?? opts.crew;
     pendingCrew = null;
     const explore = grid ? createExplore(scene, camera, renderer.domElement, grid, opts.fly ?? true, who, prepareBody, !parked) : null;
-    const story = opts.story && explore && office.staffed ? opts.story.play({
-      scene, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
+    if (office.staffed) scene.add(office.staffed.doors.room1);         // seen from both sides, so it stays when `hall` is hidden
+    const visit = wing && explore && grid && office.staffed ? createVisit({
+      camera, explore, grid, wing, lighting, office: hall, leaf: office.staffed.doors.room1, reducedMotion: reduce,
+      onNear: () => prompt(), onLock: room => opts.onLock?.(room),
+    }) : null;
+    const cameras: ReturnType<typeof createCameras> | null = wing && createCameras(renderer, {
+      scene, wing, reducedMotion: reduce,
+      busy: (): boolean => !!w?.story?.robot?.busy,
+      view: (room, red) => { if (room !== null) visit?.aim(room, red); },
+    });
+    const story = opts.story && explore && visit && office.staffed ? opts.story.play({
+      scene, hall, visit, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
       warm: model => warmDraws(renderer, scene, camera, hdr, cancelled, 4, model),
       get parked() { return parked; },
-      lights: { ceiling: ceilingLight, window: windowLight, sky },
+      lighting,
       focus(at = 1, amount = 0) { post.uniforms.uFocus.value = at; post.uniforms.uAperture.value = amount * hdr.height * 0.003; },
     }, who?.id) : null;
-    return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore, story };
+    return { env, glossy, M, textures, kits, screens, screenMat, office, aoTex, lightTex, ceilLight, post, dev, explore, story, wing, visit, cameras };
   }
   let w: ReturnType<typeof build> extends Generator<unknown, infer W> ? W | null : never = null;
   let sitting: Sitting | null = null;
+  let drinking: Drinking | null = null;
   let releaseShadows = () => {};                    // see precompileShadows
 
   function snap(from: THREE.PerspectiveCamera) {
@@ -318,6 +363,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     U.tDesk.value = w.screens.desk;
     U.uAspect.value = wd / ht;
     U.uLines.value = Math.round(ht / 3);
+    if (sitting?.landed) w.cameras?.resize(wd, ht, PR);
     if (started && !sitting?.landed) { clearTimeout(repaint); repaint = setTimeout(refreshScreen, 200); }   // the page's shape changed too
   }
   let repaint: ReturnType<typeof setTimeout> | undefined;
@@ -347,14 +393,18 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   let mode: OfficeMode = "office", zoomAt = 0, pendingSignIn: string | null = null;
   const setMode = (m: OfficeMode) => { mode = m; opts.onMode?.(m); };
 
-  /* ---------- interact: walk to the PC, E to sit, F9 to stand (sitting.ts) ---------- */
+  /* ---------- interact: E at the PC, a lock or the elevator; F9 to stand up (sitting.ts, game/visit.ts) ---------- */
+  let atPc = false;
+  const prompt = () => opts.onPrompt?.(w?.visit?.near?.what ?? (atPc ? "pc" : null));
   const onInteractKey = (e: KeyboardEvent) => {
     if (!sitting || e.repeat || e.ctrlKey || e.metaKey || e.altKey || w?.story?.free === false) return;
     const now = performance.now() / 1000;
     if (e.code === "KeyE") {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (w?.visit?.busy || w?.visit?.act()) return;
       sitting.sit(now);                          // only walking, near the chair, not flying
+      drinking?.drink();                         // or near the water cooler
     } else if (e.code === "F9" && sitting.landed) {
       e.preventDefault();
       stand();
@@ -378,6 +428,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   const blind = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02), nowhere = new THREE.WebGLRenderTarget(1, 1);
   blind.position.y = -1000;
   function drawShadows() {
+    hall.visible = true;
     w?.explore?.setBodyShown(false);
     renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(nowhere);
@@ -388,7 +439,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
   let fedAt = 0;
   function frame() {
     if (!w) return;
-    const { screens, post, explore, dev, story } = w, U = post.uniforms, seated = !!sitting?.landed;
+    const { screens, post, explore, dev, story, visit, cameras } = w, U = post.uniforms, seated = !!sitting?.landed;
     if (seated) {                                  // the CTF's page is the whole window; save the CPU/GPU for Python
       const at = performance.now() / 1000;
       if (!story?.feed || at - fedAt < story.feed - 0.004) return;
@@ -406,9 +457,21 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
 
     screens.update(now, mode === "office" ? null : zoomAt);
     if (explore) {
+      drinking?.restore();
       explore.update(dt);
       sitting?.update(dt, now);
+      drinking?.update(dt, story?.free !== false);
+      const filming = seated && story?.screen === "rooms" ? cameras : null;      // the PC shows the rooms' cameras: nothing of the office
+      visit?.update(dt, t, filming?.live ?? -1);
       story?.update(dt, now);
+      if (filming) {
+        filming.draw(dt, now);
+        story?.fed?.();
+        return;
+      }
+      if (seated) visit?.aim(null);
+      else visit?.aim();
+      if (visit) post.aoUniforms.uStrength.value = seated ? AO : THREE.MathUtils.lerp(AO, AO * 0.4, visit.inside);
       post.setCamera(camera);
       opts.onExplore?.(explore.state);
     } else if (mode === "office") setShot(0, t);
@@ -487,7 +550,11 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       sitting = createSitting({
         camera, explore: w.explore, chair: w.office.chair, seat: w.office.seat, overlay: o.overlay,
         size: () => ({ w: VW, h: VH }), reduce,
-        onPrompt: v => o.onPrompt?.(v), onSeat: s => o.onSeat?.(s), onScreen: v => o.onScreen?.(v), onRise: refreshScreen,
+        onPrompt: v => { atPc = v; prompt(); }, onSeat: s => o.onSeat?.(s), onScreen: v => o.onScreen?.(v), onRise: refreshScreen,
+      });
+      drinking = createDrinking({
+        scene: hall, camera, explore: w.explore, materials: w.M, water: w.kits.walls.materials.water,
+        reduce, onPrompt: v => o.onCooler?.(v),
       });
       addEventListener("keydown", onInteractKey);
     }
@@ -533,7 +600,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     if (gpu) {
       Object.assign(window, {
         __office: {
-          gpu: gpu.ms, renderer, uniforms: w.post.uniforms, ao: w.post.aoUniforms, scene, hdr, lights: { ceilingLight, windowLight }, explore: w.explore,
+          gpu: gpu.ms, renderer, uniforms: w.post.uniforms, ao: w.post.aoUniforms, scene, hdr, lighting, explore: w.explore, visit: w.visit, wing: w.wing, cameras: w.cameras, story: w.story,
           get res() { return res; },
           /** pin the render scale (0.6-1), or undefined to let it follow the frame rate again */
           fixRes(v?: number) { pinned = v !== undefined; if (v) { res = v; sizeTargets(); } },
@@ -552,6 +619,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       precompileScene(renderer, scene, camera, hdr, budget, cancelled),
       precompileShadows(renderer, scene, ceilingLight.shadow.camera),
       w.post.compile(renderer),
+      w.cameras && precompile(renderer, w.cameras.pass.scene, w.cameras.pass.camera, null),
     ]);
     releaseShadows = release;
     if (disposed) throw CANCELLED;
@@ -579,8 +647,42 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     setMode("zoom");
   }
 
+  /** the four cameras, as the CTF's page knows them (game/monitor.ts), but filming the real rooms */
+  function roomsOf({ wing, visit, cameras }: NonNullable<typeof w>): OfficeRooms | null {
+    if (!wing || !visit || !cameras) return null;
+    const robot = () => w?.story?.robot;
+    return {
+      wing,
+      setOpened: (v, now) => visit.setOpened(v, now),
+      alarm: room => visit.alarm(room),
+      leave: () => visit.leave(),
+      monitor: {
+        show: room => cameras.show(room),
+        pick: room => cameras.pick(room),
+        robot: {
+          play: cmd => robot()?.play(cmd) ?? Promise.resolve(),
+          setRate: r => robot()?.setRate(r),
+          clear: () => robot()?.clear(),
+        },
+        alarm: on => { cameras.alarm(on); visit.alarm(on ? cameras.live : null); },
+        setActive() {}, adopt() {}, dispose() {},      // it is the office's canvas: PlayScreen moves it, sitting down starts it
+        built: Promise.resolve(), lost: false,
+      },
+      still(to) {
+        const g = to.getContext("2d");
+        if (!g || disposed) return;
+        cameras.resize(to.width, to.height, 1);
+        cameras.draw(0, performance.now() / 1000, true);
+        g.drawImage(renderer.domElement, 0, 0, to.width, to.height);
+        if (sitting?.landed) cameras.resize(VW, VH, PR);
+      },
+    };
+  }
+  let rooms: OfficeRooms | null = null;
+
   const handle: OfficeHandle = {
     scene,
+    get rooms() { return rooms ??= w && roomsOf(w); },
     built,
     get lost() { return lost; },
     signIn,
@@ -619,6 +721,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       renderer.setAnimationLoop(null);
       ro.disconnect();
       removeEventListener("keydown", onInteractKey);
+      drinking?.dispose();
       removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       if (gpu) delete (window as { __office?: unknown }).__office;
@@ -626,6 +729,8 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
         w.story?.dispose();
         w.explore?.dispose();
         w.dev?.dispose();
+        w.cameras?.dispose();
+        w.wing?.dispose();
         for (const mat of [...Object.values(w.M), ...w.kits.materials, w.screenMat]) mat.dispose();
         for (const tex of [...w.textures, ...w.kits.textures, w.aoTex, w.lightTex, w.ceilLight]) tex.dispose();
         w.screens.dispose();

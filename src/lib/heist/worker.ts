@@ -97,6 +97,7 @@ const heist: HeistApi = {
   check: (guess) => (current ? current.api.check(guess) : "len"),
   tries: () => (current ? current.api.tries() : 0),
   robot: (kind, arg) => current?.api.robot(kind, arg),
+  camera: view => current?.api.camera(view),
 };
 
 // ---------------------------------------------------------------- loading

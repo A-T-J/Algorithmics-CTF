@@ -24,7 +24,7 @@ export interface Props { blob: THREE.Mesh; box: THREE.Object3D }
  * Somebody who works here: a Rocketbox avatar that sits and types, stands, claps, walks out with a box.
  * `near` people are seen close up, so they get the sharp textures.
  */
-export async function createPerson({ scene, prepare, warm }: Pick<OfficeStage, "scene" | "prepare" | "warm">, who: Recruit, near: boolean, props: Props, seed: number) {
+export async function createPerson({ hall: scene, prepare, warm }: Pick<OfficeStage, "hall" | "prepare" | "warm">, who: Recruit, near: boolean, props: Props, seed: number) {
   const [gltf, pack] = await Promise.all([loadGltf((near ? avatarUrl : previewUrl)(who.id)), loadClips(who.female)]);
   const model = gltf.scene, root = new THREE.Group();
   tidyAvatar(model);

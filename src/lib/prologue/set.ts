@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { OfficeStage } from "@/lib/office/engine";
 import { curvedScreen, SCREEN_SIZE } from "@/lib/office/props/crt";
-import { HINGE } from "@/lib/office/props/walls";
+import { hinge, LEAF } from "@/lib/office/props/walls";
 import { LIGHTS, ROOM } from "@/lib/office/world";
 import { box, Builder, V } from "@/lib/three/builder";
 import { glow } from "@/lib/three/kit";
@@ -163,7 +163,7 @@ const stairwell = () => paint(128, 256, (g, w, h) => {
 });
 
 export function createSet(stage: OfficeStage) {
-  const { scene, staffed, fonts, materials: M, lights } = stage;
+  const { hall: scene, staffed, fonts, materials: M, lighting } = stage;
 
   /* ---------- monitors ---------- */
   const maps = { code: code(fonts.mono), sheet: sheet(fonts.sans), mail: mail(fonts.sans), adam: adam(fonts.sans), logo: logo(fonts.sans) };
@@ -197,21 +197,20 @@ export function createSet(stage: OfficeStage) {
     scene.add(mesh);
     return mesh;
   }));
-  const full = { ceiling: lights.ceiling.intensity, sky: lights.sky.intensity, floor: M.carpet.lightMapIntensity, ceil: M.ceil.lightMapIntensity };
+  const full = { floor: M.carpet.lightMapIntensity, ceil: M.ceil.lightMapIntensity };
   let level = 1, goal = 1;
   function lit() {
-    lights.ceiling.intensity = full.ceiling * (0.12 + 0.88 * level);
-    lights.sky.intensity = full.sky * (0.4 + 0.6 * level);
+    lighting.office = level;
     M.carpet.lightMapIntensity = full.floor * (0.1 + 0.9 * level);
     M.ceil.lightMapIntensity = full.ceil * (0.07 + 0.93 * level);
   }
   const count = () => lamps.filter(l => !l.visible).length / lamps.length;
 
   /* ---------- the stairwell door: narrower and narrower is what a door swinging away from you looks like ---------- */
-  const night = new THREE.MeshBasicMaterial({ map: stairwell() });
-  const hole = new THREE.Mesh(new THREE.PlaneGeometry(HINGE.w, 2.13).translate(-HINGE.w / 2, 1.07, 0), night);
-  hole.position.set(ROOM.x1 - 0.003, 0, HINGE.z);
-  hole.rotation.y = HINGE.ry;
+  const night = new THREE.MeshBasicMaterial({ map: stairwell() }), exit = hinge("exit");
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(LEAF.w, LEAF.h).translate(-LEAF.w / 2, LEAF.h / 2 + 0.005, 0), night);
+  hole.position.set(ROOM.x1 - 0.003, 0, exit.z);
+  hole.rotation.y = exit.ry;
   scene.add(hole);
   let door = 0, doorGoal = 0;
 
@@ -251,7 +250,7 @@ export function createSet(stage: OfficeStage) {
       for (const s of scrolls) if ((s.next -= dt) < 0) { s.map.offset.y -= 1 / 24; s.next = 0.5 + s.r() * 2.5; }
       if (level !== goal) { level += (goal - level) * (1 - Math.exp(-dt * 9)); if (Math.abs(level - goal) < 0.002) level = goal; lit(); }
       door += (doorGoal - door) * (1 - Math.exp(-dt * 6));
-      staffed.door.scale.x = Math.max(0.06, Math.cos(door * 1.5));
+      staffed.doors.exit.scale.x = Math.max(0.06, Math.cos(door * 1.5));
       if (drop >= 0 && drop < 9) { drop += dt; hang(); }
     },
     dispose() {

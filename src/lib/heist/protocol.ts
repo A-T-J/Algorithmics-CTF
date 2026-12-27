@@ -20,7 +20,7 @@ export interface LockSpec {
   rows: number;
   /** characters in each row */
   length: number;
-  /** shown to Python as `lock.ALPHABET`, a list in ASCII order */
+  /** shown to Python as `lock.possible_characters`, a list in ASCII order */
   alphabet: string;
   /** a pool's codes are written row after row, `rows * length` characters */
   secret: { kind: "random"; charset: string } | { kind: "pool"; pool: string[] };
@@ -34,12 +34,18 @@ export interface RunSpec {
   file: string;
   /** null where there is nothing to open (the PC before the first room) */
   lock: LockSpec | null;
-  /** `lock.WORDS`, most used first (clue rooms only) */
+  /** `lock.words`, most used first (clue rooms only) */
   words?: string[];
   /** right characters stay lit, and the lock opens when each has been right once */
   sticky: boolean;
-  /** the rooms `algobot.goto()` knows; without it he has no goto (the prologue has it, the rooms don't yet) */
+  /** the rooms `algobot.goto()` may go to now, the ones whose way is open, like ["room1", "room2"]; without it he has no goto */
   rooms?: string[];
+  /** the room this program's lock is in, like "room2": he has to be there to try it. Without it he always is (/host, /dev/heist) */
+  room?: string;
+  /** where AlgoBot is when the program starts: "office" (also when missing), "room1", ... */
+  at?: string;
+  /** the cameras `camera.show()` can pick, like ["room1", "room2"]; without it there are none on this computer */
+  cameras?: string[];
 }
 
 export type Gesture = "wave" | "dance" | "jump" | "yes" | "no" | "thumbs_up" | "punch" | "sit" | "fall" | "turn_left" | "turn_right";
@@ -68,7 +74,9 @@ export type RunEvent =
   /** `guess` and `right` go row after row */
   | { k: "check"; guess: string; right: boolean[]; tries: number; opened: boolean }
   | { k: "alarm"; tries: number }
-  | { k: "robot"; call: RobotCall };
+  | { k: "robot"; call: RobotCall }
+  /** `camera.show()`: "all", or one of RunSpec.cameras */
+  | { k: "camera"; view: string };
 
 export type RunStatus = "opened" | "shut" | "alarm" | "error" | "steps" | "stopped";
 
@@ -108,6 +116,8 @@ export interface DemoRoom {
   name: string;
   /** one or two lines over the camera picture */
   brief: string;
+  /** the same for somebody who tries the lock by hand */
+  byHand: string;
   spec: RunSpec;
   starter: string;
   /** the dev demo's other example programs, like the last room's one, which fails here */

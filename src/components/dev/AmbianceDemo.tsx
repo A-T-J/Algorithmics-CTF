@@ -5,6 +5,7 @@ import Button from "@/components/crt/Button";
 import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
 import type { createLife } from "@/lib/office/life";
+import { keepAll } from "@/lib/recordings";
 import { createSound, FIRST, NAMES, SOUNDS, type Candidate, type Sound, type SoundName } from "@/lib/sound";
 import { loadPlayer } from "@/lib/storage";
 import found from "./sound-candidates.json";
@@ -13,6 +14,11 @@ import found from "./sound-candidates.json";
 const LISTS = Object.fromEntries(NAMES.map(n => [n, [...FIRST[n], ...((found as Partial<Record<SoundName, Candidate[]>>)[n] ?? [])]])) as Record<SoundName, Candidate[]>;
 const FOUND = Object.keys(found).length > 0;
 const TABS = NAMES.filter(n => LISTS[n].length > 0);
+const FILES = Object.fromEntries(NAMES.map(n => [n, LISTS[n].flatMap(c => c.url ?? [])])) as Record<SoundName, string[]>;
+/** the short ones come down first: all of them take less time than the music */
+const seconds = (n: SoundName) => LISTS[n].reduce((s, c) => s + (c.seconds ?? 0), 0);
+const SHORT_FIRST = [...NAMES].sort((a, b) => seconds(a) - seconds(b));
+const TOTAL = new Set(NAMES.flatMap(n => FILES[n])).size;
 /** the ones kept, so a refresh doesn't lose an hour of listening */
 const KEPT = "algoheist.sounds.kept";
 type Ids = Partial<Record<SoundName, string[]>>;
@@ -36,12 +42,16 @@ export default function AmbianceDemo() {
   const office = useRef<OfficeHandle | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const list = useRef<HTMLUListElement>(null);
+  /** the tab opened last: its files are downloaded before the others */
+  const wanted = useRef<SoundName | null>(null);
   const [tab, setTab] = useState<SoundName>("office");
   /** what each sound is in the game right now; none to begin with */
   const [picks, setPicks] = useState<Partial<Record<SoundName, string>>>({});
   const [kept, setKept] = useState<Ids>({});
   const [broken, setBroken] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState<string | null>(null);
+  /** how many recordings are in the browser */
+  const [stored, setStored] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [volume, setVolume] = useState(60);
   const [awake, setAwake] = useState(false);
@@ -96,7 +106,7 @@ export default function AmbianceDemo() {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    let cancelled = false;
+    let cancelled = false, stopKeeping = () => {};
     const s = createSound();
     sound.current = s;
     if (process.env.NODE_ENV !== "production") Object.assign(window, { __sound: s });
@@ -117,7 +127,7 @@ export default function AmbianceDemo() {
       const o = createOffice(el, {
         fonts, explore: true, interact: true, fly: false, crew: { id: me.id, female: me.female },
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-        onPrompt: setNear,
+        onPrompt: what => setNear(what === "pc"),
         onSeat: setSeat,
         paintPage: (g, w, h) => {
           g.fillStyle = "#061008"; g.fillRect(0, 0, w, h);
@@ -134,7 +144,11 @@ export default function AmbianceDemo() {
         },
       });
       office.current = o;
-      if (!(await o.built.then(() => true, () => false)) || cancelled) return;
+      const built = await o.built.then(() => true, () => false);
+      if (cancelled) return;
+      // after the office, so they don't slow it down
+      stopKeeping = keepAll(() => [...(wanted.current ? FILES[wanted.current] : []), ...SHORT_FIRST.flatMap(n => FILES[n])], setStored);
+      if (!built) return;
       life.current = createLife(o.scene, fonts.mono);
       body = createBodyWatch(o.scene, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
     }, 0);
@@ -142,6 +156,7 @@ export default function AmbianceDemo() {
     return () => {
       cancelled = true;
       clearTimeout(t);
+      stopKeeping();
       pending.forEach(clearTimeout);
       removeEventListener("pointerdown", wake);
       removeEventListener("keydown", wake);
@@ -182,7 +197,7 @@ export default function AmbianceDemo() {
 
         <nav aria-label="Sounds" style={ROW}>
           {TABS.map(n => (
-            <button key={n} type="button" aria-current={n === tab || undefined} className={n === tab ? "inverse" : "text-ph-dim hover:text-ph-hi"} style={TAB} onClick={() => { setTab(n); void sound.current?.prefetch(n, LISTS[n].slice(0, 4)); }}>
+            <button key={n} type="button" aria-current={n === tab || undefined} className={n === tab ? "inverse" : "text-ph-dim hover:text-ph-hi"} style={TAB} onClick={() => { setTab(n); wanted.current = n; void sound.current?.prefetch(n, LISTS[n].slice(0, 4)); }}>
               {SOUNDS[n].label}
             </button>
           ))}
@@ -210,6 +225,7 @@ export default function AmbianceDemo() {
           })}
         </ul>
         <p className="text-ph-dim">Up/Down: hear the next one. Space: keep it.</p>
+        {stored !== null && <p className="text-ph-dim">{stored} of {TOTAL} sounds downloaded</p>}
         {!FOUND && <p className="text-ph-dim">Only the first set so far: the rest needs scripts/find-sounds.mjs.</p>}
 
         <div style={ROW}>

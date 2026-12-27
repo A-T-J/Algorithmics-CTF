@@ -9,7 +9,9 @@ import TitleBar from "@/components/crt/TitleBar";
 import CodeEditor from "@/components/game/CodeEditor";
 import Output from "@/components/game/Output";
 import type { Kind, Line } from "@/components/game/useRun";
+import { heistCompletions } from "@/lib/heist/completions";
 import { hintFor } from "@/lib/heist/hints";
+import { OFFICE_MODULES } from "@/lib/heist/modules";
 import type { RobotCall, RunDone, RunSpec } from "@/lib/heist/protocol";
 import * as runner from "@/lib/heist/runner";
 import { loadCode, START_FILE as FILE } from "@/lib/storage";
@@ -22,6 +24,7 @@ const STARTER = `# ADAM switched AlgoBot off.
 
 `;
 const SPEC: RunSpec = { file: FILE, lock: null, sticky: false, rooms: ["room1"] };
+const EXTENSIONS = [heistCompletions(OFFICE_MODULES)];
 
 /**
  * The PC before the first room: Python on the left, the office's own camera on the right. What you write
@@ -122,7 +125,7 @@ export default function StartDesk({ active, signal, feed, still, perform, onType
         <div className="grid min-h-0 grid-rows-[1fr_minmax(110px,28%)] gap-[18px]">
           <Panel name={FILE} active>
             <div ref={editor} className="absolute inset-x-[1ch] top-4 bottom-2.5" onKeyDown={onType}>
-              <CodeEditor file={FILE} starter={STARTER} onRun={run} />
+              <CodeEditor file={FILE} starter={STARTER} onRun={run} extensions={EXTENSIONS} />
             </div>
           </Panel>
           <Panel name={python === "loading" ? "output · starting python" : "output"}>

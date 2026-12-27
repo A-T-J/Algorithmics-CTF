@@ -10,6 +10,7 @@
  *   /pyodide/<version>/...   the Python runtime, in a folder named after its version: cache first
  *   /favicon.ico, /icon.svg  with the content hash Next.js adds as their query: cache first
  *   page loads               network first (a new deploy shows at once), the cached copy when offline
+ *   /host                    not touched: behind a password, so no copy of it stays on a laptop
  *   everything else          not touched (React Server Component data, the dev server, APIs)
  *
  * Changing VERSION drops every cache on the next visit. To retire the worker, deploy one whose
@@ -25,7 +26,7 @@ const LIMITS = { [STATIC]: 400, [ASSETS]: 200, [PAGES]: 40 };
 /** what this worker has served: in use, whatever its age (a file that never changes is the oldest entry there is) */
 const used = new Set();
 /** the game's pages, kept from the first visit so it can start offline */
-const START_PAGES = ["/", "/join", "/crew", "/play", "/host"];
+const START_PAGES = ["/", "/join", "/crew", "/play"];
 /** a page load waits this long for the network before showing the copy it has */
 const NETWORK_WAIT_MS = 4000;
 
@@ -56,7 +57,7 @@ self.addEventListener("fetch", event => {
   if (path.startsWith("/_next/static/")) event.respondWith(cacheFirst(event, STATIC));
   else if ((path.startsWith("/assets/") && url.searchParams.has("v")) || /^\/pyodide\/[^/]+\/[^/]+$/.test(path)
            || ((path === "/favicon.ico" || path === "/icon.svg") && url.search)) event.respondWith(cacheFirst(event, ASSETS));
-  else if (req.mode === "navigate") event.respondWith(networkFirst(event));
+  else if (req.mode === "navigate" && path !== "/host") event.respondWith(networkFirst(event));
 });
 
 // The page that registered the worker loaded its scripts before the worker was there: it sends their
