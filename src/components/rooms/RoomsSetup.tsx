@@ -1,5 +1,6 @@
 "use client";
 
+import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/crt/Button";
 import Dialog from "@/components/crt/Dialog";
@@ -8,10 +9,14 @@ import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
 import CameraMonitor from "@/components/game/CameraMonitor";
-import CodeView from "@/components/game/CodeView";
+import CodeEditor from "@/components/game/CodeEditor";
 import LockPanel from "@/components/game/LockPanel";
+import ModulesPanel from "@/components/game/ModulesPanel";
+import Output from "@/components/game/Output";
 import { useRun } from "@/components/game/useRun";
 import type { MonitorHandle } from "@/lib/game/monitor";
+import { heistCompletions } from "@/lib/heist/completions";
+import { modules as modulesIn } from "@/lib/heist/modules";
 import * as runner from "@/lib/heist/runner";
 import { buildRooms, ROOM_NAMES, saveSettings, useSavedSetups, useSettings, type RoomSettings, type Settings } from "@/lib/heist/settings";
 import { problem, solution, untypeable } from "@/lib/heist/solution";
@@ -19,9 +24,13 @@ import RoomOptions from "./RoomOptions";
 import RoomSteps from "./RoomSteps";
 import Setups from "./Setups";
 
+/** what Python calls the rooms; a try here may go to any of them and look through any camera */
+const PYTHON_ROOMS = ROOM_NAMES.map((_, i) => `room${i + 1}`);
+
 /**
  * The host's second step: the game as the students will see it, with each room's options and its solution where
- * their code goes. The lock, the brief and the solution follow every change, and F5 lets AlgoBot try the solution.
+ * their code goes. The lock, the brief and the solution follow every change, and F5 lets AlgoBot try what is in
+ * the editor. What the host types over a solution lasts until that room's options change, and goes nowhere.
  */
 export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; onCreate: (rooms: RoomSettings[]) => void }) {
   const settings = useSettings();
@@ -29,8 +38,15 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
   const rooms = useMemo(() => buildRooms(settings.rooms), [settings]);
   const [at, setAt] = useState(0);
   const [setups, setSetups] = useState(false);          // the saved setups are open
+  const [modules, setModules] = useState(false);        // the modules' folders are open, in place of the cameras
+  const [solo, setSolo] = useState<number | null>(null);   // the camera picked with camera.show(); null: all four
+  const [edits, setEdits] = useState<Record<number, string | undefined>>({});   // by room, over its solution
+  const [fresh, setFresh] = useState(0);                // a new number remounts the editor with the room's text
   const s = settings.rooms[at], room = rooms[at];
   const code = useMemo(() => solution(s), [s]);
+  const text = edits[at] ?? code;
+  const rows = room.spec.lock!.rows > 1, words = !!room.spec.words;
+  const extensions = useMemo(() => [heistCompletions(modulesIn({ rows, words, rooms: true })), EditorView.lineWrapping], [rows, words]);
   const wrong = s.on ? problem(s) : null;
   const broken = settings.rooms.findIndex(r => r.on && untypeable(r));   // a room nobody could open
 
@@ -39,19 +55,32 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
   const { phase, open } = program;
   const cameras = useMemo(() => ROOM_NAMES.map((_, cam) => open && cam === at), [open, at]);
   const names = useMemo(() => ROOM_NAMES.map((n, i) => (settings.rooms[i].on ? n : `${n}: skipped`)), [settings]);
-  const result = phase === "idle" ? program.lines.findLast(l => l.kind === "sys")?.text.trim().split("\n").at(-1)
-    : phase === "running" && program.python === "loading" ? "Starting Python..." : null;
 
   const options = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDivElement>(null);
   useEffect(() => { (setups ? dialog : options).current?.querySelector<HTMLElement>("input:enabled, button:enabled")?.focus(); }, [setups]);
 
   function change(next: Settings) {
     program.reset();                                   // the last try was for another lock
+    // and so was what was typed over its solution
+    setEdits(e => Object.fromEntries(Object.entries(e).filter(([i]) => next.rooms[Number(i)] === settings.rooms[Number(i)])));
+    setFresh(n => n + 1);
+    setSolo(null);
     saveSettings(next);
   }
   function go(next: number) {
     program.reset();
+    setSolo(null);
     setAt(next);
+  }
+  function resetCode() {
+    setEdits(e => ({ ...e, [at]: undefined }));
+    setFresh(n => n + 1);
+  }
+  function tryIt() {
+    setModules(false);                                 // back to the cameras, to watch him
+    program.run(text, { ...room.spec, at: PYTHON_ROOMS[at], rooms: PYTHON_ROOMS, cameras: PYTHON_ROOMS }, {
+      onCamera: view => setSolo(view === "all" ? null : PYTHON_ROOMS.indexOf(view)),
+    });
   }
 
   return (
@@ -60,7 +89,7 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
 
       {/* the cameras are always wide enough for the widest lock, so nothing shifts while its size changes */}
       <main className="relative grid min-h-0 grid-cols-[minmax(0,47fr)_minmax(744px,53fr)] gap-[2ch]">
-        <div inert={setups} className="grid min-h-0 grid-rows-[auto_1fr] gap-[18px]">
+        <div inert={setups} className="grid min-h-0 grid-rows-[auto_1fr_minmax(100px,22%)] gap-[18px]">
           <Panel name="options" active className="px-[1.5ch] pt-4 pb-2.5">
             <div ref={options}>
               <RoomOptions
@@ -70,25 +99,44 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
             </div>
             {wrong && <p role="status" className="mt-1 text-ph-hi">! {wrong}</p>}
           </Panel>
-          <Panel name={`solution · ${room.spec.file}`} active className="flex flex-col pt-4 pb-2.5">
+          <Panel name={`solution · ${room.spec.file}`} active className="pt-4">
             {s.on ? (
               <>
-                <div className="relative mx-[1ch] min-h-0 flex-1"><CodeView label="The solution" code={code} /></div>
-                {result && <p role="status" className="px-[1.5ch] pt-1 text-ph-hi">{result}</p>}
+                <button
+                  type="button" onClick={resetCode} disabled={text === code} title="Put the solution back"
+                  className="absolute -top-[0.65em] right-[1.5ch] z-10 cursor-pointer bg-crt px-[1ch] hover:text-ph-hi focus-visible:outline-2 focus-visible:outline-ph disabled:cursor-default disabled:text-ph-faint"
+                >
+                  [reset]
+                </button>
+                <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
+                  <CodeEditor
+                    key={`${at}:${fresh}`} file={room.spec.file} starter={code} onRun={tryIt} extensions={extensions}
+                    keep={{ load: () => edits[at] ?? null, save: typed => setEdits(e => ({ ...e, [at]: typed })) }}
+                  />
+                </div>
               </>
             ) : <p className="px-[1.5ch] text-ph-dim">Students don&apos;t play this room.</p>}
           </Panel>
+          <Panel name={program.python === "loading" ? "output · starting python" : "output"}>
+            <Output lines={program.lines} busy={phase !== "idle"} />
+          </Panel>
         </div>
 
-        {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
-        <Panel name={room.name.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
-          <CameraMonitor
-            names={names} room={at} cracked={cameras} osd={program.osd} say={program.say}
-            onMonitor={m => { monitor.current = m; }}
-            onReady={runner.warmUp}
-          />
-          {s.on && <LockPanel brief={room.brief} spec={room.spec} view={program.view} />}
-        </Panel>
+        <div className="grid min-h-0 *:[grid-area:1/1]">
+          {/* hidden and not removed, so the cameras stay built */}
+          <div className="grid min-h-0" style={{ visibility: modules ? "hidden" : undefined }}>
+            {/* the camera picture draws its own scanlines, so this pane sits above the screen's overlay */}
+            <Panel name={room.name.toLowerCase()} active className="z-[7] bg-black px-[2ch] pt-3.5 pb-3">
+              <CameraMonitor
+                names={names} room={at} solo={solo} cracked={cameras} osd={program.osd} say={program.say}
+                onMonitor={m => { monitor.current = m; }}
+                onReady={runner.warmUp}
+              />
+              {s.on && <LockPanel brief={room.brief} spec={room.spec} view={program.view} />}
+            </Panel>
+          </div>
+          {modules && <ModulesPanel rows={rows} words={words} rooms />}
+        </div>
 
         {setups && (
           <div ref={dialog} role="dialog" aria-label="Saved setups" className="absolute inset-0 z-20 grid place-items-center bg-crt/80">
@@ -103,8 +151,9 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
       </main>
 
       <KeyBar keys={setups ? [{ key: "Escape", label: "Done", onPress: () => setSetups(false) }] : [
-        ...(s.on ? [{ key: "F5", label: phase === "running" ? "Stop" : "Try it", onPress: () => program.run(code, room.spec) }] : []),
+        ...(s.on ? [{ key: "F5", label: phase === "running" ? "Stop" : "Try it", onPress: tryIt }] : []),
         ...(phase === "replaying" ? [{ key: "F9", label: "To the end", onPress: program.skip }] : []),
+        { key: "F2", label: modules ? "Cameras" : "Modules", onPress: () => setModules(m => !m) },
         { key: "F3", label: "Setups", onPress: () => setSetups(true) },
         { key: "Escape", label: "Back", onPress: onBack },
       ]}>

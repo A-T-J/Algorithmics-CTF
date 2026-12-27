@@ -10,9 +10,11 @@ import CameraView from "./CameraView";
  * It hands its monitor to the page (`onMonitor`), which moves AlgoBot, and shows what he says and the
  * playback's speed (`osd`, from the director).
  */
-export default function CameraMonitor({ names, room, cracked, active = true, osd, say, onMonitor, onReady }: {
+export default function CameraMonitor({ names, room, solo = null, cracked, active = true, osd, say, onMonitor, onReady }: {
   names: readonly string[];
   room: number;
+  /** only this camera, filling the screen; null: all four */
+  solo?: number | null;
   cracked: readonly boolean[];
   active?: boolean;
   osd: string;
@@ -24,14 +26,15 @@ export default function CameraMonitor({ names, room, cracked, active = true, osd
 }) {
   const host = useRef<HTMLDivElement>(null);
   const monitor = useRef<MonitorHandle | null>(null);
-  const latest = useRef({ room, cracked, active, onMonitor, onReady });
+  const latest = useRef({ room, solo, cracked, active, onMonitor, onReady });
 
-  useEffect(() => { latest.current = { room, cracked, active, onMonitor, onReady }; });
+  useEffect(() => { latest.current = { room, solo, cracked, active, onMonitor, onReady }; });
 
   useEffect(() => {
     monitor.current?.show(room, cracked);
+    monitor.current?.pick(solo);
     monitor.current?.setActive(active);
-  }, [room, cracked, active]);
+  }, [room, solo, cracked, active]);
 
   useEffect(() => {
     const el = host.current;
@@ -43,6 +46,7 @@ export default function CameraMonitor({ names, room, cracked, active = true, osd
       if (cancelled) { m.dispose(); return; }
       monitor.current = m;
       m.show(latest.current.room, latest.current.cracked);
+      m.pick(latest.current.solo);
       m.setActive(latest.current.active);
       return m.built.then(() => { if (!cancelled) latest.current.onMonitor(m); });
     }).catch(() => {}).then(() => { if (!cancelled) latest.current.onReady?.(); }), 0);
@@ -56,7 +60,7 @@ export default function CameraMonitor({ names, room, cracked, active = true, osd
   }, []);
 
   return (
-    <CameraView names={names} room={room} osd={osd} say={say}>
+    <CameraView names={names} room={room} solo={solo} osd={osd} say={say}>
       <div ref={host} aria-hidden="true" className="absolute inset-0 overflow-hidden bg-black" />
     </CameraView>
   );
