@@ -127,7 +127,7 @@ export default function AmbianceDemo() {
       const o = createOffice(el, {
         fonts, explore: true, interact: true, fly: false, crew: { id: me.id, female: me.female },
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-        onPrompt: setNear,
+        onPrompt: what => setNear(what === "pc"),
         onSeat: setSeat,
         paintPage: (g, w, h) => {
           g.fillStyle = "#061008"; g.fillRect(0, 0, w, h);

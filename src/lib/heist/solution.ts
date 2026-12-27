@@ -2,7 +2,7 @@
  * The program that opens a room, written from its settings: the simplest one that always gets there before the
  * alarm. Same Python as the starters (rooms.ts): lists, while, for over lists, enumerate, if.
  */
-import { comment, GROUPS, KEY_GROUPS, keysOf, shape, type RoomSettings } from "./settings";
+import { comment, GROUPS, KEY_GROUPS, keysOf, shape, writtenOut, type RoomSettings } from "./settings";
 
 interface Plan {
   /** one: one character of the lock after another. all: the same character everywhere at once */
@@ -23,8 +23,9 @@ function plan(s: RoomSettings): Plan {
   const budget = Math.min(s.tries ?? Infinity, MOST_CHECKS);
   const last = s.sticky ? 0 : 1;                      // the whole code, checked at the end; with sticky the lock opens by itself
 
+  // where right characters stay lit there is nothing to save, so the same character everywhere is also the simplest
   const each = rows * length * keys + last;
-  if (each <= budget) return { way: "one", letters: null, tries: each, fits: true };
+  if (!s.sticky && each <= budget) return { way: "one", letters: null, tries: each, fits: true };
   if (keys + last <= budget || !code) return { way: "all", letters: null, tries: keys + last, fits: keys + last <= budget };
 
   // your own code: try only the kinds of keys it is made of, or if that is still too many, only its own characters
@@ -59,25 +60,29 @@ const indent = (lines: string[], by = 1) => lines.map(l => (l ? "    ".repeat(by
 function filled(name: string, char: string, many: boolean): string[] {
   const list = (n: string, size: string, item: string[]) => [`${n} = []`, `while len(${n}) < lock.${size}:`, ...indent(item)];
   return many
-    ? list(name, "ROWS", [...list("row", "LENGTH", [`row.append(${char})`]), `${name}.append(row)`])
-    : list(name, "LENGTH", [`${name}.append(${char})`]);
+    ? list(name, "number_of_rows", [...list("row", "length", [`row.append(${char})`]), `${name}.append(row)`])
+    : list(name, "length", [`${name}.append(${char})`]);
 }
 
-function oneAtATime(keys: string, sticky: boolean, many: boolean): string[] {
+function oneAtATime(keys: string, many: boolean): string[] {
   const at = many ? "[r][i]" : "[i]";
   const row = [
     "i = 0",
-    "while i < lock.LENGTH:",
+    "while i < lock.length:",
     `    for letter in ${keys}:`,
     ...indent(filled("guess", "'?'", many), 2),
     `        guess${at} = letter`,
-    ...(sticky ? ["        lock.check(guess)"] : ["        result = lock.check(guess)", `        if result${at}:`, `            code${at} = letter`]),
+    "        result = lock.check(guess)",
+    `        if result${at}:`,
+    `            code${at} = letter`,
     "    i = i + 1",
   ];
-  return many ? ["r = 0", "while r < lock.ROWS:", ...indent(row), "    r = r + 1"] : row;
+  return many ? ["r = 0", "while r < lock.number_of_rows:", ...indent(row), "    r = r + 1"] : row;
 }
 
-function allAtOnce(keys: string, sticky: boolean, many: boolean): string[] {
+/** `short`: the guess written out, for a small lock where right characters stay lit */
+function allAtOnce(keys: string, sticky: boolean, many: boolean, short: string | null): string[] {
+  if (sticky && short) return [`for letter in ${keys}:`, `    lock.check(${short})`];
   const save = many
     ? ["for r, row in enumerate(result):", "    for i, right in enumerate(row):", "        if right:", "            code[r][i] = letter"]
     : ["for i, right in enumerate(result):", "    if right:", "        code[i] = letter"];
@@ -91,7 +96,8 @@ function allAtOnce(keys: string, sticky: boolean, many: boolean): string[] {
 /** The solution, as Python. */
 export function solution(s: RoomSettings): string {
   const { way, letters } = plan(s), many = shape(s).rows > 1;
-  const search = (way === "one" ? oneAtATime : allAtOnce)(letters == null ? "lock.ALPHABET" : "letters", s.sticky, many);
+  const keys = letters == null ? "lock.possible_characters" : "letters";
+  const search = way === "one" ? oneAtATime(keys, many) : allAtOnce(keys, s.sticky, many, writtenOut(s, "letter"));
   return [
     comment(explain(s)),
     "",

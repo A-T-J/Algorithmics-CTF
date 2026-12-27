@@ -7,6 +7,7 @@ import { drawLogo } from "@/lib/three/prints";
 import type { Materials } from "@/lib/office/materials";
 import type { OfficeFonts } from "@/lib/office/textures";
 import { ROOM } from "@/lib/office/world";
+import { OFFICE_DOOR } from "@/lib/game/map";
 import { A, blob, stops } from "./city";
 
 /*
@@ -183,7 +184,7 @@ export function dressWalls(b: Builder, M: Materials, kit: WallsKit, parts?: Wall
     whiteboard(b, M, K, -5.05);
     clock(b, M, K, -6.75);
     copier(b, M, K, -9.4);
-    cooler(b, M, K, -11.85);
+    cooler(b, M, K, COOLER.z);
   });
   news.at(ROOM.x1, 0, 0, -Math.PI / 2, () => {
     framed(news, M.steelLight, K.gloss, -7.6, 1.62, 0.62, 0.86, 0.022, 0.014, TILE.poster);
@@ -194,12 +195,12 @@ export function dressWalls(b: Builder, M: Materials, kit: WallsKit, parts?: Wall
 
 /* ===================================================================== skirting */
 
-/** The doors in the right wall, by their centre (world z): the stairwell, and the first room AlgoBot is sent to. */
-export const DOORS = { exit: -2.35, room1: 1.35 } as const;
+/** The doors in the right wall, by their centre (world z): the stairwell, and room 1, which is really there behind it. */
+export const DOORS = { exit: -2.35, room1: OFFICE_DOOR.z } as const;
 export type DoorName = keyof typeof DOORS;
 const DOOR_HALF = 0.511;                            // half a frame's outside width
 /** a door's leaf */
-export const LEAF = { w: 0.915, h: 2.13 };
+export const LEAF = { w: OFFICE_DOOR.w, h: OFFICE_DOOR.h };
 /** a door's hinge (the leaf goes from there towards the windows), on the wall at ROOM.x1 */
 export const hinge = (door: DoorName) => ({ z: DOORS[door] + LEAF.w / 2, ry: -Math.PI / 2 });
 const SKIRT: V2[] = [[0.013, 0], [0.0095, 0.0025], [0.0062, 0.0068], [0.0046, 0.013], [0.0046, 0.094], [0.0036, 0.0988], [0.0016, 0.1], [0, 0.1]];
@@ -220,10 +221,10 @@ function skirting(b: Builder, M: Materials) {
 /* ===================================================================== window wall */
 
 interface Blind { raise: number; tilt: number; crook?: number }
-/** Nobody agrees on the blinds: some down with the slats tilted, some up, two pulled crooked. */
+/** Nobody agrees on the blinds: some down with the slats tilted, some up (the two in the middle, for the view), two pulled crooked. */
 const BLINDS: Blind[] = [
   { raise: 0, tilt: 0.45 }, { raise: 1.6, tilt: 0.3 }, { raise: 9, tilt: 0 }, { raise: 0, tilt: 0.28 },
-  { raise: 1.78, tilt: 0.35, crook: -0.035 }, { raise: 0, tilt: 0.55 }, { raise: 1.36, tilt: 0.25, crook: 0.03 },
+  { raise: 2.1, tilt: 0.35, crook: -0.035 }, { raise: 1.95, tilt: 0.4 }, { raise: 1.36, tilt: 0.25, crook: 0.03 },
   { raise: 0, tilt: 0.33 }, { raise: 2.02, tilt: 0.3 },
 ];
 
@@ -335,6 +336,10 @@ function roomDoor(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
     b.put(cyl(0.011, 0.011, 0.05, 12), M.alu, hx, y, FACE + 0.03, 0, Math.PI / 2);
     b.put(cyl(0.01, 0.01, 0.13, 12), M.alu, hx + 0.055, y, FACE + 0.052, 0, 0, Math.PI / 2);
     b.put(cyl(0.009, 0.009, 0.006, 12), M.alu, hx, y - 0.085, FACE + 0.012, 0, Math.PI / 2);
+    // and on the side of the room
+    b.put(cbox(0.05, 0.2, 0.01, 0.003), M.steelLight, hx, y - 0.03, -0.003);
+    b.put(cyl(0.011, 0.011, 0.05, 12), M.alu, hx, y, -0.028, 0, Math.PI / 2);
+    b.put(cyl(0.01, 0.01, 0.13, 12), M.alu, hx + 0.055, y, -0.05, 0, 0, Math.PI / 2);
   });
   const w = 0.8, h = 0.25, y = 2.4;
   b.put(cbox(w + 0.03, h + 0.03, 0.045, 0.006), K.enamel, x, y, 0.0225);
@@ -490,27 +495,46 @@ function copier(b: Builder, M: Materials, K: Kit, x: number) {
   b.rect(x, z, D + 0.12, W + 0.12, 0.22, 0.25);
 }
 
+/**
+ * The water cooler, for drinking.ts: its middle (world z), and spots by it, each [along the wall from the middle
+ * (towards the copier), height, out from the wall].
+ */
+export const COOLER = {
+  z: -11.85,
+  /** the cold tap's nozzle */
+  tap: [0.05, 1.002, 0.4],
+  /** the middle of the cup that pokes out of the dispenser */
+  cups: [-0.2, 1.14, 0.32],
+  /** the bin for the used cups, on the floor */
+  bin: [0.42, 0, 0.42],
+} as const;
+
 const BOTTLE: V2[] = [[0, 0], [0.027, 0], [0.027, 0.07], [0.042, 0.088], [0.1, 0.122], [0.13, 0.16], [0.135, 0.2], [0.132, 0.235], [0.135, 0.27], [0.135, 0.31], [0.132, 0.345], [0.135, 0.38], [0.135, 0.43], [0.122, 0.472], [0.075, 0.494], [0, 0.5]];
 const WATER: V2[] = [[0, 0.004], [0.024, 0.004], [0.024, 0.07], [0.039, 0.088], [0.097, 0.122], [0.127, 0.16], [0.131, 0.2], [0.129, 0.235], [0.131, 0.27], [0.131, 0.31], [0.13, 0.34], [0, 0.34]];
 
 function cooler(b: Builder, M: Materials, K: Kit, x: number) {
   const z = 0.2;
   b.put(box(0.26, 0.02, 0.26), M.charcoal, x, 0.01, z);
-  b.put(cbox(0.3, 0.9, 0.3, 0.02), K.plastic, x, 0.47, z);
-  b.put(box(0.2, 0.2, 0.004), M.charcoal, x, 0.8, z + 0.152);                 // dispensing alcove
-  b.put(cbox(0.21, 0.02, 0.07, 0.004), M.charcoal, x, 0.705, z + 0.175);      // drip tray
+  b.put(cbox(0.3, 1.05, 0.3, 0.02), K.plastic, x, 0.545, z);                // tall enough to fill a cup standing up
+  b.put(box(0.2, 0.2, 0.004), M.charcoal, x, 0.96, z + 0.152);                // dispensing alcove
+  b.put(cbox(0.21, 0.02, 0.07, 0.004), M.charcoal, x, 0.855, z + 0.175);      // drip tray
   for (const [dx, s] of [[-0.05, "hot"], [0.05, "cold"]] as const) {
-    b.put(inSwatch(cbox(0.034, 0.03, 0.045, 0.006), s), K.gloss, x + dx, 0.865, z + 0.175);
-    b.put(inSwatch(cbox(0.022, 0.035, 0.008, 0.003), s), K.gloss, x + dx, 0.85, z + 0.2, 0, -0.25);
+    b.put(inSwatch(cbox(0.034, 0.03, 0.045, 0.006), s), K.gloss, x + dx, 1.035, z + 0.175);
+    b.put(inSwatch(cbox(0.022, 0.035, 0.008, 0.003), s), K.gloss, x + dx, 1.02, z + 0.2, 0, -0.25);
   }
-  b.put(cyl(0.12, 0.135, 0.03, 20), K.plastic, x, 0.935, z);
-  b.put(lathe(WATER, 24), K.water, x, 0.95, z);        // water first: the shell must draw over it
-  b.put(lathe(BOTTLE, 24), K.bottle, x, 0.95, z);
-  b.put(box(0.03, 0.06, 0.04), K.plastic, x + 0.165, 0.8, z);                 // cup tube on the aisle side
-  b.put(cyl(0.04, 0.04, 0.3, 14), K.plastic, x + 0.195, 0.78, z);
-  b.put(cyl(0.036, 0.028, 0.05, 12), M.paper, x + 0.195, 0.605, z);
+  b.put(cyl(0.12, 0.135, 0.03, 20), K.plastic, x, 1.085, z);
+  b.put(lathe(WATER, 24), K.water, x, 1.1, z);         // water first: the shell must draw over it
+  b.put(lathe(BOTTLE, 24), K.bottle, x, 1.1, z);
+  const [ca, cy, co] = COOLER.cups;                                           // cup tube on the window side
+  b.put(box(0.025, 0.2, 0.035), K.plastic, x - 0.162, 1.085, co);            // its bracket, up the side
+  b.put(cyl(0.04, 0.04, 0.26, 14), K.plastic, x + ca, cy + 0.155, co);
+  b.put(cyl(0.035, 0.029, 0.05, 16), M.paper, x + ca, cy, co);               // the next cup
   b.rect(x, z, 0.3, 0.3, 0.5, 0.05);
   b.rect(x, z, 0.42, 0.42, 0.2, 0.2);
+
+  const [ba, , bo] = COOLER.bin;
+  b.put(lathe([[0, 0.004], [0.095, 0.004], [0.125, 0.32], [0.117, 0.32], [0.089, 0.014], [0, 0.014]], 24), M.charcoal, x + ba, 0, bo);
+  b.rect(x + ba, bo, 0.24, 0.24, 0.45, 0.05);
 }
 
 /* ===================================================================== prints */

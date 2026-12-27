@@ -1,6 +1,6 @@
 /*
  * The heist runtime, both halves:
- *  - PRELUDE: the Python that runs once at worker start-up (the lock and algobot modules, sandbox, run_student).
+ *  - PRELUDE: the Python that runs once at worker start-up (the lock, algobot and camera modules, sandbox, run_student).
  *  - createHeistRun(): the JavaScript half of one run. It makes the secrets and counts the tries
  *    in a closure, and its `api` is what Python sees as the `_heist` module.
  * No runtime imports, so the worker and a plain Node test can both load this file.
@@ -13,6 +13,8 @@ export const MAX_JUMPS = 5_000_000;
 
 const GESTURES: readonly Gesture[] = ["wave", "dance", "jump", "yes", "no", "thumbs_up", "punch", "sit", "fall", "turn_left", "turn_right"];
 const FACES: readonly Face[] = ["normal", "angry", "sad", "surprised"];
+/** every room there is, in the order you walk through them */
+const ROOM_IDS: readonly string[] = ["room1", "room2", "room3", "room4"];
 
 /** A uniform random index in [0, n), from crypto.getRandomValues with rejection sampling. */
 export function randomIndex(n: number): number {
@@ -40,12 +42,14 @@ export function makeSecret(lock: LockSpec, pick: (n: number) => number = randomI
 
 /** What Python's `_heist` module exposes. Only plain strings and numbers cross the bridge. */
 export interface HeistApi {
-  /** JSON: { words, rooms, lock: { rows, length, alphabet, maxTries } or null } */
+  /** JSON: { words, rooms, at, cameras, lock: { rows, length, alphabet, maxTries } or null }; rooms and at as they are right now */
   info(): string;
-  /** the guess row after row; "1011..." one digit per character, or "alarm:N", "limit" or "len" */
+  /** the guess row after row; "1011..." one digit per character, or "alarm:N", "away:room2", "limit" or "len" */
   check(guess: string): string;
   tries(): number;
   robot(kind: string, arg?: unknown): void;
+  /** put this camera on the player's screen: "all" or one of RunSpec.cameras */
+  camera(view: string): void;
 }
 
 export interface HeistOutcome {
@@ -71,18 +75,33 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
   let dead = false;
   let deadTries = 0;
   let robotCalls = 0;
+  let at = spec.at ?? "office";
+  let gotos = 0;
+  let view: string | null = null;                  // what this program put on the screen last
+  let switches = 0;
+
+  /** the rooms goto() may go to now: once this program opens its lock, the room behind it too */
+  const reach = () => {
+    const next = open && spec.room ? ROOM_IDS[ROOM_IDS.indexOf(spec.room) + 1] : undefined;
+    if (!spec.rooms) return null;
+    return next && !spec.rooms.includes(next) ? [...spec.rooms, next] : spec.rooms;
+  };
 
   const api: HeistApi = {
     info() {
       return JSON.stringify({
         words: spec.words ?? null,
-        rooms: spec.rooms ?? null,
-        lock: spec.lock && { rows: spec.lock.rows, length: spec.lock.length, alphabet: spec.lock.alphabet, maxTries: spec.lock.maxTries },
+        rooms: reach(),
+        at,
+        cameras: spec.cameras ?? null,
+        lock:spec.lock && { rows: spec.lock.rows, length: spec.lock.length, alphabet: spec.lock.alphabet, maxTries: spec.lock.maxTries },
       });
     },
     check(guess) {
       if (!spec.lock) return "len";
       if (dead) return `alarm:${deadTries}`;
+      // AlgoBot types on this keypad, so he has to be in its room; this costs no try
+      if (spec.room && at !== spec.room) return `away:${spec.room}`;
       if (open) return "1".repeat(chars.length);
       const g = Array.from(String(guess));
       if (g.length !== chars.length) return "len";
@@ -106,16 +125,31 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
     },
     tries: () => tries,
     robot(kind, arg) {
+      if (kind === "goto") {
+        // a limit of its own, so a chatty program can still send him to the lock; `at` changes only when the move is sent
+        const room = String(arg);
+        if (room === at || gotos >= MAX_ROBOT_CALLS || !reach()?.includes(room)) return;
+        gotos++;
+        at = room;
+        emit({ k: "robot", call: { kind: "goto", room } });
+        return;
+      }
       if (robotCalls >= MAX_ROBOT_CALLS) return;
       let call: RobotCall;
       if (kind === "say") call = { kind: "say", text: String(arg ?? "").slice(0, 120) };
       else if (kind === "face" && (FACES as readonly string[]).includes(String(arg))) call = { kind: "face", name: String(arg) as Face };
-      else if (kind === "goto" && spec.rooms?.includes(String(arg))) call = { kind: "goto", room: String(arg) };
       else if (kind === "walk" && Number.isInteger(arg) && Math.abs(arg as number) <= 20) call = { kind: "walk", steps: arg as number };
       else if ((GESTURES as readonly string[]).includes(kind)) call = { kind: kind as Gesture };
       else return;
       robotCalls++;
       emit({ k: "robot", call });
+    },
+    camera(next) {
+      if (next === view || switches >= MAX_ROBOT_CALLS) return;
+      if (next !== "all" && !spec.cameras?.includes(next)) return;
+      view = next;
+      switches++;
+      emit({ k: "camera", view: next });
     },
   };
 
@@ -156,11 +190,12 @@ _STEPS_MSG = ("Stopped: your loop went round 5,000,000 times without finishing. 
 _LIMIT_MSG = ("Stopped: your program checked the vault 20,000 times without finishing. "
               "Does something inside the loop change, so the loop can end?")
 _ALARM_MSG = "ALARM! The alarm went off after {} tries. Fix your code and press F5."
-_IMPORT_MSG = "AlgoBot only packed algobot, lock, random, string, math and time."
+_AWAY_MSG = "AlgoBot isn't at this lock. Send him here first: algobot.goto(\"{}\")"
+_IMPORT_MSG = "AlgoBot only packed algobot, camera, lock, random, string, math and time."
 _INPUT_MSG = ("AlgoBot can't hear you: there's no keyboard inside the vault. "
               "Put the value in a variable instead.")
 
-_run = {"file": "", "alarm": None, "live": False, "stopped": False, "rooms": None}
+_run = {"file": "", "alarm": None, "live": False, "stopped": False, "rooms": None, "cameras": None}
 # set once the alarm, the check limit or a Stop trips: every later loop step raises it again,
 # so a bare except inside a loop cannot keep the program going
 _halt = []
@@ -184,11 +219,13 @@ def _student_line():
 
 # ---------------------------------------------------------------- the vault
 
-_LOCK_NAMES = ["ROWS", "LENGTH", "ALPHABET", "MAX_TRIES", "tries", "check", "WORDS"]
+_LOCK_NAMES = ["number_of_rows", "length", "possible_characters", "max_tries", "tries_used", "check", "words"]
 _OPTIONAL = {
-    "WORDS": "This lock has no WORDS list.",
-    "ROWS": "This lock is one list of characters, so it has no ROWS.",
+    "words": "This lock has no words list.",
+    "number_of_rows": "This lock is one list of characters, so it has no number_of_rows.",
 }
+# programs saved in the browser before the rename still say these
+_RENAMED = {"ALPHABET": "possible_characters", "LENGTH": "length", "ROWS": "number_of_rows", "MAX_TRIES": "max_tries", "tries": "tries_used"}
 
 
 def _is_row(x):
@@ -197,26 +234,26 @@ def _is_row(x):
 
 class Lock:
     """The lock: a list of characters, or a list of rows. Type help(lock) to see how it works."""
-    __slots__ = ("ROWS", "LENGTH", "ALPHABET", "MAX_TRIES", "WORDS")
+    __slots__ = ("number_of_rows", "length", "possible_characters", "max_tries", "words")
     __name__ = "lock"
 
     def __init__(self, info, words):
         s = object.__setattr__
         if info["rows"] > 1:
-            s(self, "ROWS", info["rows"])
-        s(self, "LENGTH", info["length"])
-        s(self, "ALPHABET", list(info["alphabet"]))
-        s(self, "MAX_TRIES", info["maxTries"])
+            s(self, "number_of_rows", info["rows"])
+        s(self, "length", info["length"])
+        s(self, "possible_characters", list(info["alphabet"]))
+        s(self, "max_tries", info["maxTries"])
         if words is not None:
-            s(self, "WORDS", list(words))
+            s(self, "words", list(words))
 
     @property
-    def tries(self):
+    def tries_used(self):
         return _heist.tries()
 
     def _text(self, guess):
         """The guess row after row, or an error that says what is wrong with it."""
-        n, rows = self.LENGTH, getattr(self, "ROWS", None)
+        n, rows = self.length, getattr(self, "number_of_rows", None)
         if rows is None:
             if not _is_row(guess):
                 raise TypeError('lock.check() wants a list of single characters, like ["A", "B"], or text like "AB".')
@@ -238,6 +275,8 @@ class Lock:
         if extra or kw:
             raise TypeError('lock.check() takes one guess, like lock.check(guess).')
         r = _heist.check(self._text(guess))
+        if r.startswith("away"):
+            raise RobotError(_AWAY_MSG.format(r.split(":")[1]))
         if r.startswith("alarm"):
             msg = _ALARM_MSG.format(r.split(":")[1])
             if _run["alarm"] is None:
@@ -249,14 +288,16 @@ class Lock:
                 _halt.append((TooManySteps, _LIMIT_MSG))
             raise TooManySteps(_LIMIT_MSG)
         right = [c == "1" for c in r]
-        if not hasattr(self, "ROWS"):
+        if not hasattr(self, "number_of_rows"):
             return right
-        return [right[i:i + self.LENGTH] for i in range(0, len(right), self.LENGTH)]
+        return [right[i:i + self.length] for i in range(0, len(right), self.length)]
 
     def __setattr__(self, name, value):
         raise AttributeError("The lock's settings can't be changed from Python.")
 
     def __getattr__(self, name):
+        if name in _RENAMED:
+            raise AttributeError(f"lock.{name} is now called lock.{_RENAMED[name]}.")
         if name in _OPTIONAL:
             raise AttributeError(_OPTIONAL[name])
         close = difflib.get_close_matches(name, _LOCK_NAMES, n=1, cutoff=0.6)
@@ -268,10 +309,10 @@ class Lock:
 
     @property
     def __all__(self):
-        return [x for x in dir(self) if x != "tries"]  # for "from lock import *": a copied number would never change
+        return [x for x in dir(self) if x != "tries_used"]  # for "from lock import *": a copied number would never change
 
     def __repr__(self):
-        shape = f"{self.ROWS} rows of {self.LENGTH}" if hasattr(self, "ROWS") else f"{self.LENGTH}"
+        shape = f"{self.number_of_rows} rows of {self.length}" if hasattr(self, "number_of_rows") else f"{self.length}"
         return f"<lock: {shape} characters, type help(lock) to see how it works>"
 
     __str__ = __repr__
@@ -298,22 +339,22 @@ class NoLock:
 def _lock_manual(v):
     if isinstance(v, NoLock):
         return "There is no lock here."
-    many = hasattr(v, "ROWS")
-    mt = "no limit" if v.MAX_TRIES is None else v.MAX_TRIES
+    many = hasattr(v, "number_of_rows")
+    mt = "no limit" if v.max_tries is None else v.max_tries
     lines = ["The lock is a list of rows, and every row is a list of characters." if many else "The lock is a list of characters."]
     if many:
-        lines.append(f"  lock.ROWS        rows: {v.ROWS}")
+        lines.append(f"  lock.number_of_rows       rows: {v.number_of_rows}")
     lines += [
-        f"  lock.LENGTH      characters{' in every row' if many else ''}: {v.LENGTH}",
-        f"  lock.ALPHABET    characters it can use: {len(v.ALPHABET)}",
-        f"  lock.MAX_TRIES   tries before the alarm: {mt}",
-        "  lock.tries       tries used so far",
+        f"  lock.length               characters{' in every row' if many else ''}: {v.length}",
+        f"  lock.possible_characters  characters it can use: {len(v.possible_characters)}",
+        f"  lock.max_tries            tries before the alarm: {mt}",
+        "  lock.tries_used           tries used so far",
         "  lock.check(guess)",
         "      True or False for every character,",
         "      like [[True, False], [False, True]]" if many else "      like [True, False, True]",
     ]
-    if hasattr(v, "WORDS"):
-        lines.append("  lock.WORDS       words ADAM uses, most used first")
+    if hasattr(v, "words"):
+        lines.append("  lock.words                words ADAM uses, most used first")
     return "\n".join(lines)
 
 
@@ -323,6 +364,12 @@ _GESTURES = ["wave", "dance", "jump", "yes", "no", "thumbs_up", "punch", "sit", 
              "turn_left", "turn_right"]
 _FACES = ["normal", "angry", "sad", "surprised"]
 _ROBOT_NAMES = _GESTURES + ["say", "face", "walk"]
+_ROOMS = ("room1", "room2", "room3", "room4")
+
+
+def _robot_names():
+    return (["goto"] if _run["rooms"] else []) + _ROBOT_NAMES
+
 
 _ROBOT_MANUAL = "\n".join([
     "Useful:",
@@ -356,7 +403,10 @@ def _gesture(name):
 class AlgoBot:
     """AlgoBot, the robot you are programming. Type help(algobot) to see what he can do."""
     __slots__ = ()
-    __all__ = _ROBOT_NAMES
+
+    @property
+    def __all__(self):
+        return _robot_names()
 
     def walk(self, *args, **kwargs):
         base = "algobot.walk() needs a whole number of steps, like algobot.walk(3)."
@@ -374,16 +424,20 @@ class AlgoBot:
         _send("walk", a)
 
     def goto(self, *args, **kwargs):
-        rooms = _run["rooms"]
+        now = json.loads(_heist.info())  # where he is and what is open, at this moment of the program
+        rooms = now["rooms"]
         if not rooms:
             return self.__getattr__("goto")
+        furthest = max(rooms)
         if kwargs or len(args) != 1 or not isinstance(args[0], str):
-            raise RobotError(f'algobot.goto() needs the name of a room, in quotes: algobot.goto("{rooms[0]}").')
+            raise RobotError(f'algobot.goto() needs the name of a room, in quotes: algobot.goto("{furthest}").')
         room = args[0].strip().lower().replace(" ", "")
-        if room not in rooms:
-            if room in ("room1", "room2", "room3", "room4"):
-                raise RobotError(f'{room} is still locked. Start with algobot.goto("{rooms[0]}").')
-            raise RobotError(f'AlgoBot doesn\'t know a room called "{args[0]}". Try algobot.goto("{rooms[0]}").')
+        if room != now["at"] and room not in rooms:
+            if room not in _ROOMS:
+                raise RobotError(f'AlgoBot doesn\'t know a room called "{args[0]}". Try algobot.goto("{furthest}").')
+            if now["at"] == "office" and furthest == "room1":
+                raise RobotError(f'{room} is still locked. Start with algobot.goto("room1").')
+            raise RobotError(f"{room} is still locked. Open room {furthest[-1]} first.")
         _send("goto", room)
 
     def say(self, *args, **kwargs):
@@ -401,7 +455,7 @@ class AlgoBot:
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
-        close = difflib.get_close_matches(name.lower(), _ROBOT_NAMES, n=1, cutoff=0.6)
+        close = difflib.get_close_matches(name.lower(), _robot_names(), n=1, cutoff=0.6)
         hint = f" Did you mean algobot.{close[0]}()?" if close else " Type help(algobot) to see what he can do."
         raise RobotError(f'AlgoBot doesn\'t know how to "{name}".{hint}')
 
@@ -409,7 +463,7 @@ class AlgoBot:
         raise RobotError("AlgoBot's parts can't be changed from Python. Use his functions, like algobot.dance().")
 
     def __dir__(self):
-        return list(_ROBOT_NAMES)
+        return _robot_names()
 
     def __repr__(self):
         return "<AlgoBot: type help(algobot) to see what he can do>"
@@ -421,11 +475,60 @@ for _g in _GESTURES:
     setattr(AlgoBot, _g, _gesture(_g))
 
 
+# ---------------------------------------------------------------- the cameras
+
+class Camera:
+    """The security cameras on your screen. Type help(camera) to see how to pick one."""
+    __slots__ = ()
+    __name__ = "camera"
+    __all__ = ["show"]
+
+    def show(self, *args, **kwargs):
+        cameras = _run["cameras"]
+        if not cameras:
+            raise RobotError("The room cameras aren't connected yet. They come on once AlgoBot is in room1.")
+        example = f'camera.show("{cameras[0]}") or camera.show("all")'
+        if kwargs or len(args) != 1 or not isinstance(args[0], str):
+            raise RobotError(f"camera.show() needs the name of a camera, in quotes: {example}.")
+        view = args[0].strip().lower().replace(" ", "")
+        if view != "all" and view not in cameras:
+            raise RobotError(f'There is no camera called "{args[0]}". Try {example}.')
+        _flush()
+        _heist.camera(view)
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise AttributeError(f'The camera has no "{name}". Use camera.show(), like camera.show("all").')
+
+    def __setattr__(self, name, value):
+        raise AttributeError("The camera can't be changed from Python. Use camera.show().")
+
+    def __dir__(self):
+        return ["show"]
+
+    def __repr__(self):
+        return "<camera: type help(camera) to see how to pick one>"
+
+    __str__ = __repr__
+
+
+def _camera_manual():
+    cameras = _run["cameras"]
+    if not cameras:
+        return "The room cameras aren't connected yet."
+    lines = ["The security cameras on your screen."]
+    lines += [f'  camera.show("{name}")'.ljust(24) + "  one camera, filling the screen" for name in cameras]
+    lines.append('  camera.show("all")'.ljust(24) + "  all of them at once")
+    lines.append("Your screen stays like that until you change it.")
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- the sandbox
 
 _ALLOWED = frozenset({"random", "string", "math", "time", "itertools", "collections"})
 _real_import = builtins.__import__
-_modules = {}  # algobot and lock, new for every run
+_modules = {}  # algobot, camera and lock, new for every run
 
 
 def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
@@ -445,17 +548,21 @@ def _no_input(*args, **kwargs):
 def _help(thing=None, *args, **kwargs):
     _flush()
     if isinstance(thing, AlgoBot):
-        print(_ROBOT_MANUAL)
+        rooms = _run["rooms"]
+        goto = f'  algobot.goto("{max(rooms)}")  to a room whose door is open\n' if rooms else ""
+        print(_ROBOT_MANUAL.replace("Useful:\n", "Useful:\n" + goto))
     elif isinstance(thing, (Lock, NoLock)):
         print(_lock_manual(thing))
+    elif isinstance(thing, Camera):
+        print(_camera_manual())
     elif thing is None:
-        print("Try help(algobot) or help(lock), after you import them.")
+        print("Try help(algobot), help(camera) or help(lock), after you import them.")
     else:
         real = getattr(builtins, "help", None)
         try:
             real(thing)
         except BaseException:
-            print("No manual for that. Try help(algobot) or help(lock).")
+            print("No manual for that. Try help(algobot), help(camera) or help(lock).")
 
 
 # ---------------------------------------------------------------- errors
@@ -594,7 +701,8 @@ def run_student(src, fn, max_jumps=5_000_000):
     linecache.cache[fn] = (len(src), None, src.splitlines(True), fn)
     info = json.loads(_heist.info())
     _run["rooms"] = info["rooms"]
-    _modules.update(algobot=AlgoBot(), lock=Lock(info["lock"], info["words"]) if info["lock"] else NoLock())
+    _run["cameras"] = info["cameras"]
+    _modules.update(algobot=AlgoBot(), camera=Camera(), lock=Lock(info["lock"], info["words"]) if info["lock"] else NoLock())
     safe = dict(vars(builtins))
     safe.update(__import__=_guarded_import, input=_no_input, help=_help)
     ns = {"__name__": "__main__", "__builtins__": safe}

@@ -23,6 +23,8 @@ export interface DirectorOutputs {
   lock(view: LockView): void;
   /** resolves when the robot has played it (the robot scales its own speed by setRate) */
   robot(cmd: RobotCommand): Promise<void>;
+  /** put a camera on the screen: "all" or a room, like "room2" */
+  camera(view: string): void;
   setRate(rate: number): void;
   /** VCR label on the camera: "PLAY", "FF x8", "SKIP", or "" */
   osd(label: string): void;
@@ -71,6 +73,8 @@ const NO_TYPE_RATE = 8;
 const MOST_TYPED = 40;
 /** cosmetic robot calls that always play */
 const FREE_MOVES = 12;
+/** a camera switch stays this long, so a program that goes from one to the next can be watched */
+const SWITCH_MS = 700;
 
 /** seconds one check takes at 1x: 0.35 s reach + 0.12 s per character + 0.35 s result */
 const baseSec = (len: number) => 0.7 + 0.12 * len;
@@ -99,6 +103,7 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   /** seconds per check in turbo, fixed once done.checks is known */
   let turboPerCheck: number | null = null;
   let moves = 0;
+  let switches = 0;
   let skippedMoves = 0;
   let noteShown = false;
   /** index of the last event whose print (out, err or say) has been shown */
@@ -339,6 +344,12 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   }
 
   async function playMove(call: RobotCall, i: number) {
+    if (call.kind === "goto") {                        // never left out: he has to get there
+      setRateNow(1);
+      await settle();
+      await robot(call);
+      return;
+    }
     moves++;
     if (call.kind === "say") {
       out.print(call.text, "say");
@@ -359,6 +370,12 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
     await robot(call);
   }
 
+  async function playCamera(view: string) {
+    await settle();
+    out.camera(view);
+    if (mode !== "max" && ++switches <= FREE_MOVES) await hold(SWITCH_MS);
+  }
+
   async function play(e: RunEvent, i: number): Promise<void> {
     switch (e.k) {
       case "out":
@@ -372,6 +389,8 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
         return playAlarm(e);
       case "robot":
         return playMove(e.call, i);
+      case "camera":
+        return playCamera(e.view);
     }
   }
 
@@ -410,6 +429,9 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
         if (idx > printedThrough) out.print(e.text, e.k);
       } else if (e.k === "robot") {
         if (e.call.kind === "say" && idx > printedThrough) out.print(e.call.text, "say");
+        if (e.call.kind === "goto") void out.robot(e.call);      // he still has to walk there
+      } else if (e.k === "camera") {
+        out.camera(e.view);
       } else if (e.k === "check") {
         showView(checkView(e), e.opened);
         if (e.opened && !opened) {

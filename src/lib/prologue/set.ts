@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { OfficeStage } from "@/lib/office/engine";
 import { curvedScreen, SCREEN_SIZE } from "@/lib/office/props/crt";
-import { type DoorName, hinge, LEAF } from "@/lib/office/props/walls";
+import { hinge, LEAF } from "@/lib/office/props/walls";
 import { LIGHTS, ROOM } from "@/lib/office/world";
 import { box, Builder, V } from "@/lib/three/builder";
 import { glow } from "@/lib/three/kit";
@@ -11,7 +11,7 @@ import { rng } from "@/lib/three/rng";
 
 /*
  * Everything in the office the prologue moves or changes, apart from the people: what is on the monitors,
- * the ceiling lights, ADAM's banner, the doors to the stairwell and to room 1.
+ * the ceiling lights, ADAM's banner, the stairwell door.
  */
 
 /** What a monitor shows. `write` is the one that types (one at a time, for close-ups). */
@@ -162,24 +162,8 @@ const stairwell = () => paint(128, 256, (g, w, h) => {
   g.beginPath(); g.moveTo(w * 0.2, h * 0.5); g.lineTo(w, h * 0.72); g.stroke();
 });
 
-/** the lobby of the restricted wing (lib/game/rooms.ts, room 1): white walls, shiny tiles, the lights on */
-const lobby = () => paint(128, 256, (g, w, h) => {
-  const x0 = w * 0.3, x1 = w * 0.74, y0 = h * 0.24, y1 = h * 0.66;            // its far wall
-  const area = (c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
-  area("#b9bdc2", 0, 0, w, 0, x1, y0, x0, y0);
-  area("#f4f6f8", w * 0.3, 0, w * 0.72, 0, w * 0.6, y0 * 0.8, w * 0.42, y0 * 0.8);      // a ceiling light
-  area("#9ea3aa", 0, 0, x0, y0, x0, y1, 0, h);
-  area("#aab0b7", w, 0, x1, y0, x1, y1, w, h);
-  area("#878d95", 0, h, x0, y1, x1, y1, w, h);
-  area("#a9afb6", w * 0.32, h, w * 0.43, y1, w * 0.6, y1, w * 0.72, h);                 // and its reflection on the floor
-  area("#c3c7cc", x0, y0, x1, y0, x1, y1, x0, y1);
-  area("#10203d", x0 + 6, y0, x1 - 6, y0, x1 - 6, y1, x0 + 6, y1);
-  area("#c6d2dc", x0 + 13, y0 + 24, x1 - 13, y0 + 24, x1 - 13, y1, x0 + 13, y1);        // the glass doors
-  g.fillStyle = "#4b5665"; g.fillRect((x0 + x1) / 2 - 1, y0 + 24, 2, y1 - y0 - 24);
-});
-
 export function createSet(stage: OfficeStage) {
-  const { scene, staffed, fonts, materials: M, lights } = stage;
+  const { hall: scene, staffed, fonts, materials: M, lighting } = stage;
 
   /* ---------- monitors ---------- */
   const maps = { code: code(fonts.mono), sheet: sheet(fonts.sans), mail: mail(fonts.sans), adam: adam(fonts.sans), logo: logo(fonts.sans) };
@@ -213,26 +197,22 @@ export function createSet(stage: OfficeStage) {
     scene.add(mesh);
     return mesh;
   }));
-  const full = { ceiling: lights.ceiling.intensity, sky: lights.sky.intensity, floor: M.carpet.lightMapIntensity, ceil: M.ceil.lightMapIntensity };
+  const full = { floor: M.carpet.lightMapIntensity, ceil: M.ceil.lightMapIntensity };
   let level = 1, goal = 1;
   function lit() {
-    lights.ceiling.intensity = full.ceiling * (0.12 + 0.88 * level);
-    lights.sky.intensity = full.sky * (0.4 + 0.6 * level);
+    lighting.office = level;
     M.carpet.lightMapIntensity = full.floor * (0.1 + 0.9 * level);
     M.ceil.lightMapIntensity = full.ceil * (0.07 + 0.93 * level);
   }
   const count = () => lamps.filter(l => !l.visible).length / lamps.length;
 
-  /* ---------- the doors: narrower and narrower is what a door swinging away from you looks like ---------- */
-  const opening = new THREE.PlaneGeometry(LEAF.w, LEAF.h).translate(-LEAF.w / 2, LEAF.h / 2 + 0.005, 0);
-  const doorway = (name: DoorName, beyond: THREE.Texture) => {
-    const hole = new THREE.Mesh(opening, new THREE.MeshBasicMaterial({ map: beyond })), { z, ry } = hinge(name);
-    hole.position.set(ROOM.x1 - 0.003, 0, z);
-    hole.rotation.y = ry;
-    scene.add(hole);
-    return { hole, beyond, leaf: staffed.doors[name], open: 0, goal: 0 };
-  };
-  const doors = { exit: doorway("exit", stairwell()), room1: doorway("room1", lobby()) }, doorways = Object.values(doors);
+  /* ---------- the stairwell door: narrower and narrower is what a door swinging away from you looks like ---------- */
+  const night = new THREE.MeshBasicMaterial({ map: stairwell() }), exit = hinge("exit");
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(LEAF.w, LEAF.h).translate(-LEAF.w / 2, LEAF.h / 2 + 0.005, 0), night);
+  hole.position.set(ROOM.x1 - 0.003, 0, exit.z);
+  hole.rotation.y = exit.ry;
+  scene.add(hole);
+  let door = 0, doorGoal = 0;
 
   /* ---------- the banner ---------- */
   let drop = -1;                                    // seconds since it was let go; -1: rolled up
@@ -260,7 +240,7 @@ export function createSet(stage: OfficeStage) {
       goal = level = count();
       lit();
     },
-    door(name: DoorName, open: boolean, now = false) { const d = doors[name]; d.goal = open ? 1 : 0; if (now) d.open = d.goal; },
+    door(open: boolean, now = false) { doorGoal = open ? 1 : 0; if (now) door = doorGoal; },
     /** let ADAM's banner down, or have it hang there already, or not yet */
     banner(how: "up" | "drop" | "down") { drop = how === "up" ? -1 : how === "drop" ? 0 : 99; hang(); },
     news(v: boolean) { staffed.news.visible = v; },
@@ -269,15 +249,13 @@ export function createSet(stage: OfficeStage) {
       typewriter.update(dt);
       for (const s of scrolls) if ((s.next -= dt) < 0) { s.map.offset.y -= 1 / 24; s.next = 0.5 + s.r() * 2.5; }
       if (level !== goal) { level += (goal - level) * (1 - Math.exp(-dt * 9)); if (Math.abs(level - goal) < 0.002) level = goal; lit(); }
-      for (const d of doorways) {
-        d.open += (d.goal - d.open) * (1 - Math.exp(-dt * 6));
-        d.leaf.scale.x = Math.max(0.06, Math.cos(d.open * 1.5));
-      }
+      door += (doorGoal - door) * (1 - Math.exp(-dt * 6));
+      staffed.doors.exit.scale.x = Math.max(0.06, Math.cos(door * 1.5));
       if (drop >= 0 && drop < 9) { drop += dt; hang(); }
     },
     dispose() {
-      scene.remove(...doorways.map(d => d.hole), ...lamps, ...monitors.map(m => m.mesh));
-      for (const o of [glass, lampGeo, dark, black, opening, ...doorways.flatMap(d => [d.hole.material, d.beyond]), typewriter.texture, ...Object.values(maps), ...Object.values(flat),
+      scene.remove(hole, ...lamps, ...monitors.map(m => m.mesh));
+      for (const o of [glass, lampGeo, dark, black, hole.geometry, night, night.map!, typewriter.texture, ...Object.values(maps), ...Object.values(flat),
         ...monitors.flatMap(m => [m.code, m.code.map!])]) o.dispose();
     },
   };

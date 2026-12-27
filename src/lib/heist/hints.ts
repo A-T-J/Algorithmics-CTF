@@ -1,7 +1,7 @@
 /*
  * One plain-English line under the real Python traceback, in the game's voice: deadpan, simple, kind.
  * The real message comes first (Level 2 is learning to read it); this only says what to try next.
- * Matched on the error type and its message. null = no hint (RobotError is already a finished sentence).
+ * Matched on the error type and its message. null = no hint (a RobotError is mostly a finished sentence already).
  */
 import type { RunError } from "./protocol";
 
@@ -22,6 +22,9 @@ export function hintFor(err: RunError): string | null {
 
   switch (type) {
     case "RobotError":
+      // the one that needs a second step: goto only works after the import
+      if ((m = msg.match(/^AlgoBot isn't at this lock.*goto\("(room\d)"\)/)))
+        return `Put  import algobot  at the top, and algobot.goto("${m[1]}") before the first lock.check().`;
       return null;
 
     case "NameError":
@@ -29,6 +32,7 @@ export function hintFor(err: RunError): string | null {
         const name = m[1];
         if (/^(algobot|robot)$/i.test(name)) return "Put import algobot at the top of your program, then write algobot.dance().";
         if (/^(lock|vault)$/i.test(name)) return "Put import lock at the top of your program, then write lock.check(guess).";
+        if (/^(cameras?|cam|crt|screen)$/i.test(name)) return 'Put import camera at the top of your program, then write camera.show("all").';
         if (/^(true|false|none)$/.test(name)) return `Python writes it with a capital letter: ${name[0].toUpperCase()}${name.slice(1)}.`;
         return `AlgoBot doesn't know the word "${name}". Check the spelling; Python also cares about capital letters. Text needs quotes around it.`;
       }
@@ -103,11 +107,11 @@ export function hintFor(err: RunError): string | null {
 
     case "ValueError":
       if ((m = msg.match(/^The lock has (\d+) characters/)))
-        return `Your guess needs exactly ${m[1]} characters: append to it while len(guess) < lock.LENGTH.`;
+        return `Your guess needs exactly ${m[1]} characters: append to it while len(guess) < lock.length.`;
       if ((m = msg.match(/^The lock has (\d+) rows/)))
-        return `Your guess needs exactly ${m[1]} rows: append a row to it while len(guess) < lock.ROWS.`;
+        return `Your guess needs exactly ${m[1]} rows: append a row to it while len(guess) < lock.number_of_rows.`;
       if ((m = msg.match(/^Every row has (\d+) characters/)))
-        return `Every row needs exactly ${m[1]} characters: append to it while len(row) < lock.LENGTH.`;
+        return `Every row needs exactly ${m[1]} characters: append to it while len(row) < lock.length.`;
       if ((m = msg.match(/invalid literal for int\(\) with base 10: (.+)/)))
         return `int() only turns digits into a number, and ${m[1]} isn't only digits.`;
       return null;

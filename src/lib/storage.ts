@@ -13,8 +13,12 @@ const SCALE = "algoheist.scale";
 /**
  * `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one.
  * `story`: they have seen the prologue ("office"), and sent AlgoBot to the rooms ("rooms"); missing: it is still to come.
+ * `opened`: the rooms whose lock is open (0-3), and `robot`: the one AlgoBot is in (1-4), see lib/game/heist.ts.
  */
-export interface Player { name: string; team: string | null; event: string; character?: string; story?: "office" | "rooms" }
+export interface Player {
+  name: string; team: string | null; event: string; character?: string;
+  story?: "office" | "rooms"; opened?: number[]; robot?: number;
+}
 
 // "storage" only fires in other tabs, so writes here tell this tab's hooks themselves
 const listeners = new Set<() => void>();

@@ -11,7 +11,7 @@ const Folder = ({ open }: { open: boolean }) => (
 );
 
 /** The modules players can import, as folders: open one to see what is in it. */
-export default function ModulesPanel(room: { rows: boolean; words: boolean }) {
+export default function ModulesPanel(room: { rows: boolean; words: boolean; rooms?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
@@ -37,7 +37,7 @@ export default function ModulesPanel(room: { rows: boolean; words: boolean }) {
                   {m.parts.map(p => (
                     <div key={p.title ?? p.of} className="mt-2">
                       {p.title && <h3 className="font-normal text-ph-hi">{p.title}</h3>}
-                      <dl className="grid grid-cols-[20ch_1fr] gap-x-[2ch]">
+                      <dl className="grid grid-cols-[24ch_1fr] gap-x-[2ch]">
                         {p.members.map(f => (
                           <div key={f.name} className="contents">
                             <dt>{p.of}.{f.name}{f.args}</dt>

@@ -698,7 +698,7 @@ function pinned(b: Builder, K: KM, c: Cell, w: number, h: number, x: number, y: 
  * Everything on and around the developer's own desk (hero detail). Cubicle frame. Returns the mug group (the engine turns it toward the camera).
  * The papers about ADAM go into `news`, which may be a builder of its own (in the prologue they come later).
  */
-export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Scene, news = b): { mug: THREE.Group } {
+export function heroDesk(b: Builder, M: Materials, kit: Kit, scene: THREE.Object3D, news = b): { mug: THREE.Group } {
   const K = kit.materials;
   // his mug (left of the keyboard); on the right a ring where it usually stands, the plant nobody waters, a pen cup
   const mug = heroMug(M);

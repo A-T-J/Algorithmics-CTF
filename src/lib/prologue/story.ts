@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import type { OfficeStage, OfficeStory } from "@/lib/office/engine";
+import { OFFICE_DOOR } from "@/lib/game/map";
+import { createRobot } from "@/lib/game/robot";
+import type { Robot } from "@/lib/game/types";
 import type { RobotCall } from "@/lib/heist/protocol";
 import { DOORS } from "@/lib/office/props/walls";
 import { V } from "@/lib/three/builder";
@@ -14,7 +17,7 @@ import { P } from "./walker";
  * The prologue: one film, played in the real office. Everyone is at work, you too; ADAM arrives; people are
  * fired one by one, and only you (and your team) are left. The last shot ends behind you, and the game begins
  * in the same office: you walk, you sit down at the one old computer ADAM doesn't run, and from there you send
- * AlgoBot to the first room in Python.
+ * AlgoBot to the first room in Python. He really goes there (game/robot.ts), and you can too.
  *
  * Each part is a generator: it sets the whole room up itself, so any of them can be started from nowhere,
  * then yields how many seconds to wait, or a test to wait for. The film's parts cut straight into each other.
@@ -36,6 +39,12 @@ export interface StoryPage {
   team: boolean;
   /** `film`: the story has the camera */
   onState?(s: { part: Part; film: boolean }): void;
+  /** the room AlgoBot is in when the story starts after he left the office (1-4) */
+  robot?: number;
+  /** what "room1" is on the map (1-4): the host may have left out the ones before it */
+  first?: number;
+  /** he walked into this room (1-4) */
+  onRobot?(room: number): void;
   /** the camera on your screen has a new picture */
   onFeed?(): void;
 }
@@ -49,9 +58,8 @@ const cctvFov = (aspect: number) => 2 * THREE.MathUtils.radToDeg(Math.atan(Math.
 const OFF = { x: -2.3, z: 1.45, a: 0.35 };
 /** where the film leaves you: behind your chair, a step too far to sit down (sitting.ts, REACH) */
 const YOU = { x: -0.12, z: 1.5 };
-/** out through the stairwell door, for the people; and through the door to room 1, for AlgoBot */
+/** out through the stairwell door */
 const EXIT = [P(3.45, -1.55), P(3.85, -2.3), P(5.4, DOORS.exit)];
-const ROOM1 = [P(3.1, 1.75), P(3.7, 1.4), P(5.4, DOORS.room1)];
 const smooth = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, k)));
 const facing = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
 
@@ -62,6 +70,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
   const { camera, explore, staffed } = stage, { desks } = staffed;
   const set = createSet(stage), blob = footBlob(), box = thingsBox(stage.materials);
   let people: (Person & { desk: number })[] = [], bot: Bot | null = null;
+  let algo: Robot | null = null;                   // the same AlgoBot, taking orders (game/robot.ts)
   const leaving: Person[] = [];                    // not in the story any more: thrown away one a frame
   let disposed = false, up = false;                // on screen, everyone loaded
 
@@ -138,8 +147,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     free = false;
     next = null;
     unblock();
-    set.door("exit", false, true);
-    set.door("room1", false, true);
+    set.door(false, true);
     set.banner(how === "before" ? "up" : "down");
     set.news(how !== "before");
     set.showAll(i => {
@@ -263,7 +271,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     yield () => first.root.position.z < -0.6;
     bot!.walker.turnTo(2.2);
     yield () => first.root.position.z < -1.2;
-    set.door("exit", true);
+    set.door(true);
     yield () => !first.shown;
     bot!.face("sad");
     yield 0.6;
@@ -318,7 +326,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     bot!.place(2.86, 0.3, facing(2.86, 0.3, 4.2, -2.35));         // he watches them go, out of their way
     const t0 = clock, empty = desks.map((_, i) => i).filter(i => !at(i));
     film({ a: V(-1.75, 2.45, 3.78), b: V(-1.6, 2.32, 3.2), la: V(-0.6, 0.72, -4), f: 53, t: 16, ease: false });
-    set.door("exit", true);
+    set.door(true);
     for (const [i, { p, k, path, pace }] of plan.entries()) {
       yield () => clock - t0 >= starts[i];
       set.show(p.desk, "logo");
@@ -333,7 +341,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     yield 0.5;
     yield () => !plan.some(q => q.p.shown) || clock - t0 > 17;
     for (const { p } of plan) p.hide();
-    set.door("exit", false);
+    set.door(false);
     for (const e of empty) set.show(e, "logo");
     set.lampsOn(yours);
     yield 1.3;
@@ -371,6 +379,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
   function* rooms(): Script {
     room("empty");
     stand(YOU.x, YOU.z, Math.PI);
+    algo?.enter(o.robot || 1, "now");
     play("rooms");
   }
 
@@ -400,14 +409,9 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       yield 0.45;
       yield b.play("Wave");
       yield b.play("ThumbsUp") * 0.7;
-      w.go(ROOM1, 1.75);
-      yield () => b.root.position.x > 2.3;
-      set.door("room1", true);
-      yield () => b.root.position.x > 4.6;
-      b.hide();
-      set.door("room1", false);
-      yield 1.1;
-      part = "rooms";
+      void algo?.play({ kind: "goto", room: `room${o.first ?? 1}` });              // the door opens for him (game/visit.ts)
+      yield () => b.root.position.x > OFFICE_DOOR.x + 0.25;
+      part = "rooms";                                                // the PC goes over to the cameras he walks into
       tell();
     } else if (call.kind === "face") { b.face(call.name); yield 0.4; }
     else if (call.kind === "say") yield 0.6 + call.text.length * 0.05;
@@ -454,7 +458,14 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     }
     await Promise.all(Array.from({ length: stage.parked ? 2 : 6 }, some));
   }
-  const robot = o.from === "rooms" ? null : insist(() => createBot(stage, blob)).then(b => { if (disposed) b?.dispose(); else bot = b; });
+  const robot = insist(() => createBot(stage, blob)).then(b => {
+    if (disposed) { b?.dispose(); return; }
+    if (!b) return;
+    bot = b;
+    algo = createRobot(b, { onRide: from => stage.visit.ride.robot(from) });
+    algo.onWay = w => { if (w.room) o.onRobot?.(w.room); };
+    stage.visit.robot = algo;
+  });
   let seated = seat(me);
 
   const story: OfficeStory = {
@@ -467,7 +478,9 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       go(!bot ? "rooms" : isFilm(o.from) && !(at(FIRST) && at(5)) ? "office" : o.from);
     },
     get free() { return free; },
-    get feed() { return watching ? 1 / 20 : 0; },
+    get feed() { return !watching ? 0 : part === "rooms" ? 1 / 30 : 1 / 20; },
+    get screen() { return part === "rooms" ? "rooms" : "office"; },
+    get robot() { return algo; },
     fed: () => o.onFeed?.(),
     update(dt) {
       if (!up) return;
@@ -487,8 +500,9 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
         if (p.root.position.distanceToSquared(camera.position) < 36) p.update(dt);
         else if ((i % 2 === 0) === odd) p.update(dt * 2);
       });
-      bot?.update(dt);
+      algo?.update(dt);
       set.update(dt);
+      if (part === "rooms") return;
       if (watching) {
         camera.position.copy(CCTV.pos);
         camera.lookAt(CCTV.look);
@@ -499,6 +513,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     },
     dispose() {
       disposed = true;
+      algo?.dispose();
       bot?.dispose();
       for (const p of [...people, ...leaving]) p.dispose();
       set.dispose();
@@ -539,6 +554,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       cam.position.copy(CCTV.pos);
       cam.lookAt(CCTV.look);
       cam.updateMatrixWorld();
+      stage.visit.aim(null);
       to.getContext("2d")!.drawImage(stage.snap(cam), 0, 0, to.width, to.height);
     },
     /** you pressed a key */

@@ -10,6 +10,7 @@ import { cubicle } from "./props/cubicle";
 import { createInputKit, HOME_KEYS, keyboard, mouse } from "./props/input";
 import { createWallsKit, type DoorName, dressWalls, hinge } from "./props/walls";
 import { createExteriorKit } from "./props/exterior";
+import { OFFICE_DOOR } from "@/lib/game/map";
 import type { Surfaces } from "@/lib/three/surfaces";
 import type { OfficeFonts } from "./textures";
 
@@ -79,7 +80,7 @@ export type Kits = ReturnType<typeof createKits> extends Generator<unknown, infe
    The office (built in slices: a generator for drain(), lib/slice.ts)
    ===================================================================== */
 /** `staff`: these people still work here (the prologue), so nothing is packed. */
-export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material, staff?: readonly [name: string, role: string][]) {
+export function* buildOffice(scene: THREE.Object3D, M: Materials, K: Kits, screenMat: THREE.Material, staff?: readonly [name: string, role: string][]) {
   const b = new Builder(), news = staff ? new Builder() : b, leaves = { exit: new Builder(), room1: new Builder() };
   const desks: Desk[] = [];
   const RW = ROOM.x1 - ROOM.x0, RD = ROOM.z1 - ROOM.z0, CX = (ROOM.x0 + ROOM.x1) / 2, CZ = (ROOM.z0 + ROOM.z1) / 2;
@@ -95,7 +96,16 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
 
   // walls (the window wall at z0 comes with dressWalls)
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x0, ROOM.h / 2, CZ, Math.PI / 2);
-  b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x1, ROOM.h / 2, CZ, -Math.PI / 2);
+  // the right wall in three pieces, round the doorway to room 1 (the door's frame covers the edges); one picture on all of them
+  const right = (za: number, zb: number, y0: number) => {
+    const g = new THREE.PlaneGeometry(zb - za, ROOM.h - y0), uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (za - ROOM.z0 + uv.getX(i) * (zb - za)) / RD, (y0 + uv.getY(i) * (ROOM.h - y0)) / ROOM.h);
+    b.put(g, M.wall, ROOM.x1, (ROOM.h + y0) / 2, (za + zb) / 2, -Math.PI / 2);
+  };
+  const hole = OFFICE_DOOR.w / 2 + 0.012;
+  right(ROOM.z0, OFFICE_DOOR.z - hole, 0);
+  right(OFFICE_DOOR.z + hole, ROOM.z1, 0);
+  right(OFFICE_DOOR.z - hole, OFFICE_DOOR.z + hole, OFFICE_DOOR.h + 0.02);
   b.put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
   dressWalls(b, M, K.walls, staff && { leaves, news });
   yield;
@@ -188,6 +198,7 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
       doors[name].rotation.y = ry;
       leaves[name].bake(doors[name]);
     }
+    doors.room1.userData.moves = true;               // you walk through it (collision.ts)
     scene.add(papers, doors.exit, doors.room1);
     staffed = { desks, banner, news: papers, doors, rename: (desk, name, role) => K.clutter.labels.replate(staff[desk], [name, role]) };
   }

@@ -1,42 +1,46 @@
 import * as THREE from "three";
 import { floorMaps, verticalAO } from "@/lib/three/bake";
-import { box, Builder, cyl, lathe, rbox, V } from "@/lib/three/builder";
+import { box, Builder, cyl } from "@/lib/three/builder";
 import { ceilingLights, chair, glow, plant, std, type Kit } from "@/lib/three/kit";
 import { paint } from "@/lib/three/paint";
 import { adamBanner, sign, synergyPoster, wordmark } from "@/lib/three/prints";
 import type { Surfaces } from "@/lib/three/surfaces";
+import { createElevator } from "./cabin";
+import { createKeypads } from "./keypad";
+import { AT, CAMERA, ENTRY, EXIT, KEYPAD, LASERS, RY, SHELL, VAULT_DOOR, WALL, type Doorway } from "./map";
+import type { Elevator, Vault, Wing, WingRoom } from "./types";
+import { createVault } from "./vault";
 
 /*
- * The four rooms of Artificialslop's restricted wing, one scene each, so every camera only
- * pays for its own lights. Every room shares a shell: back wall at z0, left wall at x0, and
- * the security camera high in the far right corner.
+ * The four rooms of Artificialslop's restricted wing, part of the same world as the office (map.ts). Each is a group
+ * built in its own frame: the lock's wall at z0 with the way on in it, the way in through the wall at z1, the security
+ * camera high in the corner. A door belongs to the room whose lock opens it.
  */
 
-const R = { x0: -2.6, x1: 3.4, z0: -1, z1: 4, h: 2.7 };
-const RW = R.x1 - R.x0, RD = R.z1 - R.z0, CX = (R.x0 + R.x1) / 2, CZ = (R.z0 + R.z1) / 2;
-const ON_WALL = R.z0 + 0.002;
+/** The rooms have no lights of their own: the office's sky and two far lights reach them. These make up for it. */
+const LIGHT = {
+  /** the walls' and the ceiling's own glow, through their texture */
+  wall: 0.2, ceiling: 0.2,
+  /** the pools of light painted under the ceiling panels: on the floor, and glowing back on the ceiling */
+  floorPools: 0.4, ceilingPools: 2.2,
+};
+/** seconds a room's door takes to open or shut: the vault's is heavy */
+const DOOR_TIME = [1.2, 1.2, 1.2, 3.6];
+const CABIN_LIP = 0.05;         // cabin.ts lines this much of an elevator's doorway itself, and lays its sill
 
-export interface Room {
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  /** the one shadow-casting light; its shadow map is redrawn only when something moves */
-  light: THREE.SpotLight;
-  /** where AlgoBot comes in, and where he stands to work the keypad */
-  enter: THREE.Vector3;
-  stand: THREE.Vector3;
-  /** 0 = locked, 1 = cracked (doors open, lasers off) */
-  setOpen(t: number): void;
-  tick(t: number, live: boolean): void;
-}
+const { x0: X0, x1: X1, z0: Z0, z1: Z1, h: H } = SHELL;
+const RW = X1 - X0, RD = Z1 - Z0, CX = (X0 + X1) / 2, CZ = (Z0 + Z1) / 2;
+const ON_WALL = Z0 + 0.002;
 
 type Materials = ReturnType<typeof roomMaterials>["M"];
-interface Ctx { b: Builder; M: Materials; K: Kit; scene: THREE.Scene }
+interface Ctx { b: Builder; M: Materials; K: Kit; group: THREE.Group; elevator: Elevator; vault: Vault }
 interface Spec {
+  /** a material of its own: the room's baked shadows and light go on it */
   floor: THREE.MeshStandardMaterial;
-  /** x of the keypad on the back wall */
-  keypad: number;
-  setOpen?(t: number): void;
-  tick?(t: number): void;
+  /** what covers part of the lock's wall: the keypad would go on it, the skirting stops at it */
+  panel?: { x0: number; x1: number; depth: number };
+  /** the lock's door, 0 shut to 1 open */
+  door(v: number): void;
 }
 
 /* =====================================================================
@@ -69,13 +73,14 @@ function roomMaterials(S: Surfaces) {
     wordmark: wordmark(), adam: adamBanner(), synergy: synergyPoster(), rack: rack.map, leds: rack.leds,
     restricted: sign(["RESTRICTED AREA", "Authorized staff only"], { accent: "#c62828" }),
     server: sign(["SERVER ROOM 2", "Badge and code required"], { accent: "#1f5fd6" }),
-    floor: sign(["12  EXECUTIVE", "Floor display"], { w: 384, h: 112, bg: "#0b1220", fg: "#ffb02e" }),
     core: sign(["ADAM", "Core systems · Do not disturb"], { w: 640, h: 160, bg: "#10203d", fg: "#fff", accent: "#5fb3ff" }),
   };
   const rackMat = () => std({ map: P.rack, emissive: 0xffffff, emissiveMap: P.leds, emissiveIntensity: 1.4, roughness: 0.5, metalness: 0.3 });
+  const wall = S.get("wall", RW, H), ceil = S.get("ceiling", RW / 0.6, RD / 0.6);
   const M = {
-    wall:     std({ ...S.get("wall", RW, R.h), normalScale: n(0.5), color: 0xf1f2f4, roughness: 0.9, aoMap: aoWall }),
-    ceil:     std({ ...S.get("ceiling", RW / 0.6, RD / 0.6), normalScale: n(0.8), roughness: 1 }),
+    wall:     std({ ...wall, normalScale: n(0.5), color: 0xf1f2f4, roughness: 0.9, aoMap: aoWall,
+                    emissive: 0xffffff, emissiveMap: wall.map, emissiveIntensity: LIGHT.wall }),
+    ceil:     std({ ...ceil, normalScale: n(0.8), roughness: 1, emissive: 0xffffff, emissiveMap: ceil.map, emissiveIntensity: LIGHT.ceiling }),
     tiles:    std({ ...S.get("tiles", RW / 1.2, RD / 1.2), roughness: 0.16 }),
     carpet:   std({ ...S.get("carpet", RW, RD), normalScale: n(0.9), color: 0x5d6878, roughness: 1 }),
     stone:    std({ ...S.get("tiles", 1.5, 2), color: 0x4c535d, roughness: 0.18 }),
@@ -83,20 +88,15 @@ function roomMaterials(S: Surfaces) {
     navy:     std({ color: 0x10203d, roughness: 0.45 }),
     frosted:  std({ color: 0xe4ebf1, roughness: 0.2, emissive: 0xaebfcf, emissiveIntensity: 0.25 }),
     black:    std({ color: 0x15181d, roughness: 0.4, metalness: 0.2 }),
-    keycap:   std({ color: 0xd9dde2, roughness: 0.35, metalness: 0.4 }),
     base:     std({ color: 0x2b2f35, roughness: 0.6 }),
     wood:     std({ color: 0x8a6b4e, roughness: 0.55 }),
-    behind:   std({ color: 0x252b33, roughness: 0.8 }),
     poster:   std({ map: P.synergy, roughness: 0.6 }),
     restricted: std({ map: P.restricted, roughness: 0.5 }),
     server:   std({ map: P.server, roughness: 0.5 }),
     rackA:    rackMat(),
     rackB:    rackMat(),
-    screen:   glow(1.6),
-    cabin:    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.35, 1.1) }),
     logo:     glow(1.5, P.wordmark),
     tv:       glow(1.1, P.adam),
-    display:  glow(1.4, P.floor),
     core:     glow(1.3, P.core),
     laser:    new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.3, 0.25) }),
     halo:     new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.1, 0.08), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -105,45 +105,106 @@ function roomMaterials(S: Surfaces) {
 }
 
 /* =====================================================================
-   Pieces every room uses
+   Walls with real openings
    ===================================================================== */
-function shell({ b, M, K }: Ctx) {
-  b.put(new THREE.PlaneGeometry(RW, R.h), M.wall, CX, R.h / 2, R.z0);
-  b.put(new THREE.PlaneGeometry(RD, R.h), M.wall, R.x0, R.h / 2, CZ, Math.PI / 2);
-  b.put(new THREE.PlaneGeometry(RD, R.h), M.wall, R.x1, R.h / 2, CZ, -Math.PI / 2);
-  b.put(new THREE.PlaneGeometry(RW, R.h), M.wall, CX, R.h / 2, R.z1, Math.PI);
-  b.put(box(RW, 0.08, 0.015), M.base, CX, 0.04, R.z0 + 0.008);
-  b.put(box(0.015, 0.08, RD), M.base, R.x0 + 0.008, 0.04, CZ);
-  ceilingLights(b, K, [-1.2, 1.6], [0.2, 2.6], R.h);
+/** Lay a piece's texture (and the shading up it) as if its wall or panel were whole: it starts at x `from` and is `w` long. */
+function lay(g: THREE.BufferGeometry, from: number, w: number) {
+  const p = g.getAttribute("position"), n = g.getAttribute("normal"), uv = g.getAttribute("uv");
+  for (let i = 0; i < p.count; i++) {
+    const side = Math.abs(n.getX(i)) > 0.5, top = Math.abs(n.getY(i)) > 0.5;
+    uv.setXY(i, side ? p.getZ(i) / w : (p.getX(i) - from) / w, (top ? p.getZ(i) : p.getY(i)) / H);
+  }
+  return g;
 }
 
-/** Badge reader and keypad on the back wall. Returns its LED, which blinks while the room is live. */
-function keypad({ b, M }: Ctx, x: number, y = 1.3) {
-  const led = glow(0.4);
-  b.at(x, y, R.z0 + 0.02, 0, () => {
-    b.put(rbox(0.16, 0.25, 0.04, 0.012), M.black);
-    b.put(new THREE.PlaneGeometry(0.11, 0.035), M.screen, 0, 0.08, 0.021);
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) b.put(rbox(0.032, 0.024, 0.012, 0.004), M.keycap, (k - 1) * 0.042, 0.025 - r * 0.034, 0.024);
-    b.put(new THREE.SphereGeometry(0.007, 8, 6), led, 0.058, 0.105, 0.02);
-    b.put(rbox(0.09, 0.12, 0.03, 0.01), M.black, 0, -0.22, 0);
+/** A wall or a panel from `a` to `b` round an opening in it: what is left beside it and over it, as [from, to, bottom]. */
+const around = (a: number, b: number, d: Doorway) =>
+  ([[a, d.x - d.w / 2, 0], [d.x - d.w / 2, d.x + d.w / 2, d.h], [d.x + d.w / 2, b, 0]] as const).filter(([p, q]) => q - p > 0.001);
+
+/**
+ * A sheet from `a` to `b` with the vault door's opening cut out: the round hole, and straight down to the floor where
+ * vault.ts runs its walkway (a hair wider, so its sides hide this cut). `depth` 0: a wall. More: a panel standing on one.
+ */
+function vaultSheet(a: number, b: number, depth: number) {
+  const { x, y, r } = VAULT_DOOR, half = EXIT[3].w / 2 + 0.004, cut = Math.asin(half / r), low = y - r * Math.cos(cut);
+  const arc = Array.from({ length: 63 }, (_, i) => {           // angles from straight down: over the top, left to right
+    const angle = Math.PI * 2 - cut - (Math.PI * 2 - cut * 2) * (i + 1) / 64;
+    return [x + r * Math.sin(angle), y - r * Math.cos(angle)];
   });
-  return led;
+  const outline = [[a, 0], [x - half, 0], [x - half, low], ...arc, [x + half, low], [x + half, 0], [b, 0], [b, H], [a, H]];
+  const sheet = new THREE.Shape(outline.map(([px, py]) => new THREE.Vector2(px, py)));
+  return depth ? new THREE.ExtrudeGeometry(sheet, { depth, bevelEnabled: false }) : new THREE.ShapeGeometry(sheet);
 }
 
-/** A door-sized frame on the back wall with something dark behind it. */
-function doorFrame({ b, M }: Ctx, x: number, w: number, h: number) {
-  b.put(box(w + 0.12, 0.1, 0.08), M.steel, x, h + 0.05, R.z0 + 0.04);
-  for (const s of [-1, 1]) b.put(box(0.06, h + 0.1, 0.08), M.steel, x + s * (w / 2 + 0.03), (h + 0.1) / 2, R.z0 + 0.04);
-  b.put(new THREE.PlaneGeometry(w, h), M.behind, x, h / 2, ON_WALL + 0.03);
+/** One of the two walls with a doorway: the lock's (at z0, facing +z) or the way in (at z1, turned round by `ry`). */
+function endWall({ b, M }: Ctx, z: number, d: Doorway, ry: number) {
+  for (const [p, q, y] of around(X0, X1, d)) {
+    const g = new THREE.PlaneGeometry(q - p, H - y).rotateY(ry).translate((p + q) / 2, (y + H) / 2, z);
+    b.put(lay(g, ry ? X1 : X0, ry ? -RW : RW), M.wall);
+  }
 }
 
-function sliding(scene: THREE.Scene, mat: THREE.Material, x: number, w: number, h: number, z: number) {
-  return [-1, 1].map(s => {
-    const panel = new THREE.Mesh(box(w / 2 - 0.01, h, 0.03), mat);
-    panel.position.set(x + (s * w) / 4, h / 2, z);
-    panel.castShadow = panel.receiveShadow = true;
-    scene.add(panel);
-    return (t: number) => { panel.position.x = x + (s * w) / 4 + s * (w / 2 - 0.04) * t; };
+/** A steel frame round an opening, `post` wide, from the wall at `z` out to `to`. */
+function frame({ b, M }: Ctx, d: Doorway, z: number, to: number, post = 0.06) {
+  const mid = (z + to) / 2, deep = Math.abs(to - z);
+  b.put(box(d.w + post * 2, 0.1, deep), M.steel, d.x, d.h + 0.05, mid);
+  for (const s of [-1, 1]) b.put(box(post, d.h, deep), M.steel, d.x + s * (d.w + post) / 2, d.h / 2, mid);
+}
+
+/** The inside of a doorway, from `z` and `deep` towards +z: its sides, its top and, unless there is a sill, a metal threshold. */
+function lining({ b, M }: Ctx, d: Doorway, z: number, deep: number = WALL, sill = false) {
+  const mid = z + deep / 2;
+  for (const s of [-1, 1]) b.put(new THREE.PlaneGeometry(deep, d.h), M.steel, d.x + s * d.w / 2, d.h / 2, mid, -s * Math.PI / 2);
+  b.put(new THREE.PlaneGeometry(d.w, deep), M.steel, d.x, d.h, mid, 0, Math.PI / 2);
+  if (!sill) b.put(new THREE.PlaneGeometry(d.w, deep), M.steel, d.x, 0.003, mid, 0, -Math.PI / 2);
+}
+
+/** The base strip along an end wall, stopping at what is from `a` to `b`. */
+function skirting({ b, M }: Ctx, z: number, a: number, q: number) {
+  for (const [from, to] of [[X0, a], [q, X1]]) if (to - from > 0.001) b.put(box(to - from, 0.08, 0.015), M.base, (from + to) / 2, 0.04, z);
+}
+
+/** Room `i`'s walls, ceiling lights and doorways. */
+function shell(c: Ctx, i: number, panel: Spec["panel"]) {
+  const { b, M, K } = c, entry = ENTRY[i], exit = EXIT[i];
+  if (i === 3) b.put(lay(vaultSheet(X0, X1, 0).translate(0, 0, Z0), X0, RW), M.wall);     // vault.ts frames and lines it
+  else {
+    endWall(c, Z0, exit, 0);
+    if (i === 2) lining(c, exit, Z0 - WALL + CABIN_LIP, WALL - CABIN_LIP, true);
+    else lining(c, exit, Z0 - WALL);
+  }
+  endWall(c, Z1, entry, Math.PI);
+  // the ways in that no lock opens: from the office, and out of the elevator
+  if (i === 0) lining(c, entry, Z1);
+  if (i === 3) lining(c, entry, Z1, WALL - CABIN_LIP, true);
+  frame(c, entry, Z1, Z1 - 0.08);
+
+  b.put(new THREE.PlaneGeometry(RD, H), M.wall, X0, H / 2, CZ, Math.PI / 2);
+  b.put(new THREE.PlaneGeometry(RD, H), M.wall, X1, H / 2, CZ, -Math.PI / 2);
+  for (const x of [X0 + 0.008, X1 - 0.008]) b.put(box(0.015, 0.08, RD), M.base, x, 0.04, CZ);
+  const jamb = (d: Doorway) => [d.x - d.w / 2 - 0.06, d.x + d.w / 2 + 0.06] as const;
+  skirting(c, Z0 + 0.008, ...(panel ? [panel.x0, panel.x1] as const : jamb(exit)));
+  skirting(c, Z1 - 0.008, ...jamb(entry));
+  ceilingLights(b, K, [-1.2, 1.6], [0.2, 2.6], H);
+}
+
+/* =====================================================================
+   Pieces more than one room uses
+   ===================================================================== */
+/** A frosted glass panel in the depth of the lock's doorway, so that it slides away into the wall. */
+function leaf({ M, group }: Ctx, x: number, w: number, h: number) {
+  const mesh = new THREE.Mesh(box(w, h, 0.03), M.frosted);
+  mesh.position.set(x, h / 2, Z0 - WALL / 2);
+  mesh.userData.moves = true;
+  group.add(mesh);
+  return mesh;
+}
+
+/** Something framed on the right wall, at eye height. */
+function picture({ b, M }: Ctx, mat: THREE.Material, w: number, h: number, y = 1.55) {
+  b.at(X1, y, 1.5, -Math.PI / 2, () => {
+    b.put(box(w + 0.05, h + 0.05, 0.03), M.black, 0, 0, 0.015);
+    b.put(new THREE.PlaneGeometry(w, h), mat, 0, 0, 0.031);
   });
 }
 
@@ -151,222 +212,227 @@ function sliding(scene: THREE.Scene, mat: THREE.Material, x: number, w: number, 
    1 · The front door: lobby of the restricted wing, sliding glass doors
    ===================================================================== */
 function frontDoor(c: Ctx): Spec {
-  const { b, M, K, scene } = c;
-  const dx = -1.35;
-  b.put(box(2.5, R.h, 0.03), M.navy, dx, R.h / 2, R.z0 + 0.015);
-  b.put(new THREE.PlaneGeometry(1.7, 0.32), M.logo, dx, 2.38, R.z0 + 0.032);
-  doorFrame(c, dx, 1.74, 2.1);
-  const doors = sliding(scene, M.frosted, dx, 1.74, 2.08, R.z0 + 0.1);
-  b.rect(dx, R.z0 + 0.1, 1.9, 0.12, 0.3, 0.08);
+  const { b, M, K } = c, d = EXIT[0], floor = M.tiles.clone();
+  floor.color.set(0xb9bcc0);                                    // white tiles, but not blinding under this much light
+  const panel = { x0: d.x - 1.25, x1: d.x + 1.25, depth: 0.03 };
+  const cut = { x: d.x, w: d.w + 0.004, h: d.h + 0.002 };       // a hair wide: its edges hide in the frame, or they would flicker
+  for (const [p, q, y] of around(panel.x0, panel.x1, cut)) b.put(box(q - p, H - y, panel.depth), M.navy, (p + q) / 2, (y + H) / 2, Z0 + panel.depth / 2);
+  b.put(new THREE.PlaneGeometry(1.7, 0.32), M.logo, d.x, 2.38, Z0 + 0.032);
+  frame(c, d, Z0, Z0 + 0.08);
+  const leaves = [-1, 1].map(s => ({ s, mesh: leaf(c, d.x + s * d.w / 4, d.w / 2 - 0.002, d.h) }));
 
   b.put(new THREE.PlaneGeometry(0.5, 0.156), M.restricted, 0.2, 1.75, ON_WALL);
-  b.put(box(1.38, 0.5, 0.05), M.black, 2.15, 1.55, R.z0 + 0.025);                // MEET ADAM on the lobby screen
-  b.put(new THREE.PlaneGeometry(1.3, 0.43), M.tv, 2.15, 1.55, R.z0 + 0.051);
+  b.put(box(1.38, 0.5, 0.05), M.black, 2.15, 1.55, Z0 + 0.025);                   // MEET ADAM on the lobby screen
+  b.put(new THREE.PlaneGeometry(1.3, 0.43), M.tv, 2.15, 1.55, Z0 + 0.051);
   plant(b, K, -2.2, 0, 0.9, { seed: 3 });
   chair(b, K, -2.1, 2.0, -Math.PI / 2);
   chair(b, K, -2.1, 2.75, -Math.PI / 2);
-  return { floor: M.tiles, keypad: 0.2, setOpen: t => doors.forEach(d => d(t)) };
+  picture(c, M.poster, 0.6, 0.8);
+  return {
+    floor, panel,
+    door: v => { for (const l of leaves) l.mesh.position.x = d.x + l.s * d.w * (0.25 + v / 2); },
+  };
 }
 
 /* =====================================================================
    2 · The laser hall: server corridor, a laser fence in front of the server room
    ===================================================================== */
 function laserHall(c: Ctx): Spec {
-  const { b, M, scene } = c;
+  const { b, M, group } = c, d = EXIT[1];
   for (let i = 0; i < 5; i++) {                                                   // racks along the left wall
     const z = -0.6 + i * 0.66;
-    b.put(box(0.9, 2.0, 0.62), M.black, R.x0 + 0.45, 1.0, z);
-    b.put(new THREE.PlaneGeometry(0.6, 1.96), i % 2 ? M.rackB : M.rackA, R.x0 + 0.902, 1.0, z, Math.PI / 2);
-    b.rect(R.x0 + 0.45, z, 0.9, 0.62, 0.5, 0.1);
+    b.put(box(0.9, 2.0, 0.62), M.black, X0 + 0.45, 1.0, z);
+    b.put(new THREE.PlaneGeometry(0.6, 1.96), i % 2 ? M.rackB : M.rackA, X0 + 0.902, 1.0, z, Math.PI / 2);
+    b.rect(X0 + 0.45, z, 0.9, 0.62, 0.5, 0.1);
   }
-  doorFrame(c, -0.55, 1.0, 2.1);
-  b.put(new THREE.PlaneGeometry(0.98, 2.08), M.frosted, -0.55, 1.04, R.z0 + 0.05);
-  b.put(new THREE.PlaneGeometry(0.6, 0.187), M.server, -0.55, 2.42, ON_WALL);
+  frame(c, d, Z0, Z0 + 0.08);
+  const door = leaf(c, d.x, d.w, d.h);
+  b.put(new THREE.PlaneGeometry(0.6, 0.187), M.server, d.x, 2.42, ON_WALL);
+  picture(c, M.restricted, 0.64, 0.2);
 
-  const [ax, bx, z] = [-1.55, 0.45, -0.4];                                         // two posts, beams between them
-  for (const x of [ax, bx]) { b.put(box(0.08, 2.1, 0.08), M.black, x, 1.05, z); b.rect(x, z, 0.1, 0.1, 0.5, 0.06); }
-  const beams = new THREE.Group();
+  const { x0, x1, z } = LASERS;                                                    // two posts, beams between them
+  for (const x of [x0, x1]) { b.put(box(0.08, 2.1, 0.08), M.black, x, 1.05, z); b.rect(x, z, 0.1, 0.1, 0.5, 0.06); }
+  const fence = new Builder(), beams = new THREE.Group();
   const beam = (y1: number, y2: number) => {
-    const p = V(ax + 0.04, y1, z), q = V(bx - 0.04, y2, z);
-    const dir = q.clone().sub(p), len = dir.length();
-    const rot = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.normalize());
-    for (const [r, m] of [[0.005, M.laser], [0.025, M.halo]] as const) {
-      const mesh = new THREE.Mesh(cyl(r, r, len, 8), m);
-      mesh.position.copy(p).add(q).multiplyScalar(0.5);
-      mesh.quaternion.copy(rot);
-      beams.add(mesh);
-    }
+    const from = x0 + 0.04, to = x1 - 0.04, length = Math.hypot(to - from, y2 - y1), lean = Math.atan2(from - to, y2 - y1);
+    for (const [r, m] of [[0.005, M.laser], [0.025, M.halo]] as const) fence.put(cyl(r, r, length, 8), m, (from + to) / 2, (y1 + y2) / 2, z, 0, 0, lean);
   };
   for (const y of [0.3, 0.7, 1.1, 1.5, 1.9]) beam(y, y);
   beam(0.25, 1.95); beam(1.95, 0.25);
-  scene.add(beams);
+  fence.bake(beams);
+  beams.userData.moves = true;                                                    // or you would bump into them after they are off
+  group.add(beams);
 
   const floor = M.tiles.clone();                                                   // grey raised-floor tiles
-  floor.color.set(0xc3cad3);
+  floor.color.set(0xa8afb8);
   return {
-    floor, keypad: 0.95,
-    setOpen: t => { beams.visible = t < 0.5; },
-    tick: t => {
-      M.halo.opacity = 0.3 + 0.06 * Math.sin(t * 9);
-      M.rackA.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 5.3));
-      M.rackB.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 4.1 + 2));
+    floor,
+    door: v => {
+      beams.visible = v < 0.25;                                                    // the fence goes off, then the door is out of the way
+      door.position.x = d.x - (d.w + 0.005) * v;
     },
   };
 }
 
 /* =====================================================================
-   3 · The elevator: executive lift, brushed steel doors in a stone surround
+   3 · The elevator: executive lift, its doors (cabin.ts) in a stone surround
    ===================================================================== */
-function elevator(c: Ctx): Spec {
-  const { b, M, K, scene } = c;
-  const ex = -1.05;
-  b.put(box(2.0, R.h, 0.05), M.stone, ex, R.h / 2, R.z0 + 0.025);
-  b.put(box(1.34, 2.2, 0.06), M.steel, ex, 1.1, R.z0 + 0.05);
-  b.put(new THREE.PlaneGeometry(1.2, 2.1), M.cabin, ex, 1.05, R.z0 + 0.081);
-  const doors = sliding(scene, M.steel, ex, 1.2, 2.1, R.z0 + 0.1);
-  b.put(new THREE.PlaneGeometry(0.5, 0.146), M.display, ex, 2.4, R.z0 + 0.052);
+function lift(c: Ctx): Spec {
+  const { b, M, K, elevator } = c, d = EXIT[2];
+  const panel = { x0: d.x - 1, x1: d.x + 1, depth: 0.05 };
+  for (const [p, q, y] of around(panel.x0, panel.x1, d)) {
+    const stone = box(q - p, H - y, panel.depth).translate((p + q) / 2, (y + H) / 2, Z0 + panel.depth / 2);
+    b.put(lay(stone, panel.x0, panel.x1 - panel.x0), M.stone);
+  }
+  frame(c, d, Z0 + panel.depth, Z0 + 0.08, 0.07);
 
-  b.put(box(0.66, 0.86, 0.03), M.black, 1.75, 1.5, R.z0 + 0.015);                 // SYNERGY, framed
-  b.put(new THREE.PlaneGeometry(0.6, 0.8), M.poster, 1.75, 1.5, R.z0 + 0.031);
+  b.put(box(0.66, 0.86, 0.03), M.black, 1.75, 1.5, Z0 + 0.015);                   // SYNERGY, framed
+  b.put(new THREE.PlaneGeometry(0.6, 0.8), M.poster, 1.75, 1.5, Z0 + 0.031);
   plant(b, K, 2.95, 0, -0.5, { seed: 8 });
   b.put(box(0.42, 0.05, 1.4), M.wood, -2.3, 0.45, 1.9);                            // bench
   for (const z of [1.35, 2.45]) b.put(box(0.36, 0.43, 0.05), M.steel, -2.3, 0.215, z);
   b.rect(-2.3, 1.9, 0.42, 1.4, 0.35, 0.12);
-  return { floor: M.carpet, keypad: 0.35, setOpen: t => doors.forEach(d => d(t)) };
+  picture(c, M.logo, 1.6, 0.3, 1.7);
+  return { floor: M.carpet.clone(), panel, door: v => elevator.setDoors("low", v) };
 }
 
 /* =====================================================================
-   4 · The safe: ADAM's core, a round vault door that swings open
+   4 · The safe: ADAM's core, behind the round vault door (vault.ts)
    ===================================================================== */
 function safe(c: Ctx): Spec {
-  const { b, M, K, scene } = c;
-  const vx = -1.2, vy = 1.12;
-  b.put(box(2.6, R.h, 0.03), M.navy, vx, R.h / 2, R.z0 + 0.015);
-  b.put(new THREE.PlaneGeometry(0.8, 0.2), M.core, vx, 2.42, R.z0 + 0.032);
+  const { b, M, K, vault } = c, vx = VAULT_DOOR.x;
+  const panel = { x0: vx - 1.3, x1: vx + 1.3, depth: 0.03 };
+  b.put(vaultSheet(panel.x0, panel.x1, panel.depth).translate(0, 0, Z0), M.navy);
+  b.put(new THREE.PlaneGeometry(0.8, 0.2), M.core, vx, 2.5, Z0 + 0.032);           // high enough to clear the door's frame
+  b.rect(vx, Z0 + 0.2, 2.1, 0.25, 0.35, 0.12);
 
-  const vault = new THREE.Group();                                                 // the vault, at 80 % scale
-  vault.position.set(vx, vy, R.z0 + 0.03);
-  vault.scale.setScalar(0.8);
-  scene.add(vault);
-  const frame = new Builder();
-  frame.put(lathe([[1.0, 0], [1.0, 0.07], [1.05, 0.12], [1.22, 0.12], [1.28, 0.03], [1.3, 0]]), M.steel, 0, 0, 0, 0, Math.PI / 2);
-  frame.put(new THREE.CircleGeometry(0.99, 48), M.behind, 0, 0, 0.005);
-  frame.put(cyl(0.09, 0.09, 1.3, 24), M.steel, 1.18, 0, 0.12);                     // hinge
-  frame.bake(vault);
-
-  const hinge = new THREE.Group();
-  hinge.position.x = 0.98;
-  vault.add(hinge);
-  const door = new Builder();
-  door.at(-0.98, 0, 0, 0, () => {
-    door.put(lathe([[0, 0.24], [0.1, 0.24], [0.12, 0.22], [0.48, 0.22], [0.5, 0.19], [0.74, 0.19], [0.76, 0.16], [0.92, 0.16], [0.95, 0.11], [0.98, 0.02], [0.98, 0]]), M.steel, 0, 0, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      door.put(cyl(0.03, 0.03, 0.05, 12), K.chrome, Math.cos(a) * 0.84, Math.sin(a) * 0.84, 0.18, 0, Math.PI / 2);
-    }
-    door.put(new THREE.TorusGeometry(0.34, 0.026, 12, 48), K.chrome, 0, 0, 0.3);
-    door.put(cyl(0.08, 0.08, 0.1, 24), K.chrome, 0, 0, 0.3, 0, Math.PI / 2);
-    for (let i = 0; i < 4; i++) door.put(cyl(0.018, 0.018, 0.68, 10), K.chrome, 0, 0, 0.3, 0, 0, (i * Math.PI) / 4);
-    door.put(cyl(0.09, 0.1, 0.05, 32), K.chrome, -0.52, 0.05, 0.25, 0, Math.PI / 2);
-  });
-  door.bake(hinge);
-  b.rect(vx, R.z0 + 0.2, 2.1, 0.25, 0.35, 0.12);
-
-  const key = new THREE.SpotLight(0xffffff, 16, 8, Math.PI / 7, 0.6, 2);           // dramatic light on the vault
-  key.position.set(0.3, 2.6, 1.8);
-  key.target.position.set(vx, vy, R.z0);
-  scene.add(key, key.target);
-
-  const boxes = new THREE.InstancedMesh(box(0.03, 0.2, 0.3), M.steel, 40);         // deposit boxes on the left wall
-  const handles = new THREE.InstancedMesh(box(0.02, 0.02, 0.08), K.chrome, 40);
-  const m = new THREE.Matrix4();
-  for (let r = 0, k = 0; r < 8; r++) for (let col = 0; col < 5; col++, k++) {
-    boxes.setMatrixAt(k, m.makeTranslation(R.x0 + 0.016, 0.35 + r * 0.22, 0.2 + col * 0.32));
-    handles.setMatrixAt(k, m.makeTranslation(R.x0 + 0.036, 0.35 + r * 0.22, 0.2 + col * 0.32));
+  for (let r = 0; r < 8; r++) for (let col = 0; col < 5; col++) {                  // deposit boxes on the left wall
+    const y = 0.35 + r * 0.22, z = 0.2 + col * 0.32;
+    b.put(box(0.03, 0.2, 0.3), M.steel, X0 + 0.016, y, z);
+    b.put(box(0.02, 0.02, 0.08), K.chrome, X0 + 0.036, y, z);
   }
-  boxes.receiveShadow = true;
-  scene.add(boxes, handles);
+  picture(c, M.tv, 1.3, 0.43);
 
   const dark = M.tiles.clone();
   dark.color.set(0x5a6371);
   dark.roughness = 0.12;
-  return { floor: dark, keypad: 0.55, setOpen: t => { hinge.rotation.y = 1.6 * t; } };
+  return { floor: dark, panel, door: v => vault.setOpen(v) };
 }
 
 /* =====================================================================
    Assembly
    ===================================================================== */
-/** Built a room at a time (a generator for drain(), lib/slice.ts). */
-export function* buildRooms(S: Surfaces, K: Kit, environment: THREE.Texture) {
-  const { M, textures } = roomMaterials(S);
-  const own: { dispose(): void }[] = [];                                           // per-room materials and bakes
+const smooth = (v: number) => v * v * (3 - 2 * v);
 
-  const rooms: Room[] = [];
-  for (const [index, spec] of [frontDoor, laserHall, elevator, safe].entries()) {
+/** Built a piece at a time (a generator for drain(), lib/slice.ts). */
+export function* buildWing(S: Surfaces, K: Kit): Generator<unknown, Wing> {
+  const { M, textures: prints } = roomMaterials(S);
+  yield;
+  const elevator = createElevator();
+  yield;
+  const vault = createVault(S);
+  yield;
+  const keypads = createKeypads(4);
+
+  // what is made here, to be thrown away here (the other parts throw away their own)
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = Object.values(M);
+  const textures: THREE.Texture[] = [...prints];
+
+  const wing = new THREE.Group();
+  const rooms: WingRoom[] = [];
+  const doors: { at: number; to: number; move(v: number): void }[] = [];
+  for (const [i, plan] of [frontDoor, laserHall, lift, safe].entries()) {
     yield;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xdde2e8);
-    scene.environment = environment;
-    scene.environmentIntensity = 0.6;
-    scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x8f8a80, 1.0));
-    const light = new THREE.SpotLight(0xfff6ea, index === 1 ? 16 : 26, 12, Math.PI / 2.6, 0.9, 1.6);
-    light.position.set(0.6, R.h - 0.05, 1.3);
-    light.target.position.set(-0.4, 0, -0.5);
-    light.castShadow = true;
-    light.shadow.mapSize.set(1024, 1024);
-    light.shadow.bias = -0.0005;
-    light.shadow.normalBias = 0.02;
-    light.shadow.autoUpdate = false;
-    light.shadow.needsUpdate = true;
-    scene.add(light, light.target);
+    const group = new THREE.Group();
+    group.position.set(AT[i].x, 0, AT[i].z);
+    group.rotation.y = RY;
+    wing.add(group);
 
-    const ctx: Ctx = { b: new Builder(), M, K, scene };
-    shell(ctx);
-    const s = spec(ctx);
-    const led = keypad(ctx, s.keypad);
-    ctx.b.bake(scene);
+    const ctx: Ctx = { b: new Builder(), M, K, group, elevator, vault };
+    const spec = plan(ctx);
+    shell(ctx, i, spec.panel);
+    yield;
 
-    // baked contact shadows and light pools on the floor, light glow on the ceiling
-    const { aoTex, lightTex } = floorMaps(ctx.b.layout, R, 0.28);
+    // baked contact shadows and light pools on the floor, the same pools glowing back on the ceiling
+    const { aoTex, lightTex } = floorMaps(ctx.b.layout, SHELL, 0.28);
     const ceilTex = lightTex.clone();
-    ceilTex.flipY = false;
-    const floorMat = s.floor.clone();
-    Object.assign(floorMat, { aoMap: aoTex, lightMap: lightTex, lightMapIntensity: 0.7 });
-    const ceilMat = M.ceil.clone();
-    Object.assign(ceilMat, { lightMap: ceilTex, lightMapIntensity: 1.2 });
-    for (const [mat, y, rx] of [[floorMat, 0, -Math.PI / 2], [ceilMat, R.h, Math.PI / 2]] as const) {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), mat);
-      mesh.rotation.x = rx;
-      mesh.position.set(CX, y, CZ);
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-    }
-    own.push(led, floorMat, ceilMat, aoTex, lightTex, ceilTex);
-    if (s.floor !== M.tiles && s.floor !== M.carpet) own.push(s.floor);
+    ceilTex.flipY = false;                                  // the ceiling faces down, so its rows run the other way
+    const floor = spec.floor, ceil = M.ceil.clone();
+    Object.assign(floor, { aoMap: aoTex, lightMap: lightTex, lightMapIntensity: LIGHT.floorPools });
+    Object.assign(ceil, { lightMap: ceilTex, lightMapIntensity: LIGHT.ceilingPools });
+    ctx.b.put(new THREE.PlaneGeometry(RW, RD), floor, CX, 0, CZ, 0, -Math.PI / 2);
+    ctx.b.put(new THREE.PlaneGeometry(RW, RD), ceil, CX, H, CZ, 0, Math.PI / 2);
+    ctx.b.bake(group);
+    materials.push(floor, ceil);
+    textures.push(aoTex, lightTex, ceilTex);
+    group.traverse(o => { if ((o as THREE.Mesh).isMesh) geometries.push((o as THREE.Mesh).geometry); });
 
-    const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 20);
-    camera.position.set(3.05, 2.5, 3.55);
-    camera.lookAt(-0.75, 0.85, -0.6);
+    const camera = new THREE.PerspectiveCamera(CAMERA.fov, 4 / 3, 0.05, 20);
+    camera.position.set(CAMERA.x, CAMERA.y, CAMERA.z);
+    camera.lookAt(CAMERA.look.x, CAMERA.look.y, CAMERA.look.z);      // before it has a parent: so this is in the room's frame
 
-    rooms.push({
-      scene, camera, light,
-      enter: V(3.0, 0, 3.6),
-      stand: V(s.keypad, 0, R.z0 + 0.55),
-      setOpen: t => s.setOpen?.(t),
-      tick(t, live) {
-        led.color.setScalar(live && Math.sin(t * 6) > 0 ? 3 : 0.35);
-        s.tick?.(t);
-      },
-    });
+    const keypad = keypads[i], { panel } = spec;
+    const covered = panel && KEYPAD.x[i] > panel.x0 && KEYPAD.x[i] < panel.x1;
+    keypad.group.position.set(KEYPAD.x[i], KEYPAD.y, KEYPAD.z + (covered ? panel.depth : 0));
+    keypad.light("locked");
+
+    group.add(camera, keypad.group);
+    if (i === 2) group.add(elevator.low);
+    if (i === 3) group.add(elevator.high, vault.group);
+    group.traverse(o => { o.castShadow = o.receiveShadow = false; });
+    rooms.push({ group, camera, keypad });
+    doors.push({ at: 0, to: 0, move: spec.door });
   }
 
+  const opened = (i: number) => smooth(doors[i].at);
+  /** lock `i`'s doorway shows the next room; never through the elevator, from room 3 to room 4 */
+  const through = (i: number) => i !== 2 && opened(i) > 0.01;
+
   return {
+    group: wing,
     rooms,
+    elevator,
+    materials: [...new Set([...materials, ...keypads.flatMap(k => k.materials), ...elevator.materials, ...vault.materials])],
+    textures: [...new Set([...textures, ...keypads.flatMap(k => k.textures), ...elevator.textures, ...vault.textures])],
+    opened,
+    setOpen(room, open, now = false) {
+      const door = doors[room], to = open ? 1 : 0;
+      if (door.to !== to) {                                  // only then: somebody typing keeps the keypad "busy"
+        door.to = to;
+        keypads[room].light(open ? "open" : "locked");
+      }
+      if (now && door.at !== to) { door.at = to; door.move(to); }
+    },
+    see(from, door = false) {
+      let first = 0, last = -1;                              // the rooms from `first` to `last` are on view
+      if (from === null) {
+        if (door) for (last = 0; last < 3 && through(last);) last++;
+      } else {
+        const n = from === "vault" ? 3 : from;
+        first = last = n;
+        while (last < 3 && last - n < 2 && through(last)) last++;
+        while (first > 0 && n - first < 2 && through(first - 1)) first--;
+      }
+      for (let i = 0; i < rooms.length; i++) rooms[i].group.visible = i >= first && i <= last;
+    },
+    update(dt, t) {
+      for (const [i, door] of doors.entries()) {
+        if (door.at === door.to) continue;
+        const step = dt / DOOR_TIME[i];
+        door.at = door.to > door.at ? Math.min(door.to, door.at + step) : Math.max(door.to, door.at - step);
+        door.move(smooth(door.at));
+      }
+      M.halo.opacity = 0.3 + 0.06 * Math.sin(t * 9);
+      M.rackA.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 5.3));
+      M.rackB.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 4.1 + 2));
+      for (let i = 0; i < rooms.length; i++) if (rooms[i].group.visible) rooms[i].keypad.update(dt, t);
+    },
     dispose() {
-      for (const r of rooms) r.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-      for (const m of Object.values(M)) m.dispose();
-      for (const t of textures) t.dispose();
-      for (const d of own) d.dispose();
+      for (const k of keypads) k.dispose();
+      elevator.dispose();
+      vault.dispose();
+      for (const d of [...geometries, ...materials, ...textures]) d.dispose();
     },
   };
 }

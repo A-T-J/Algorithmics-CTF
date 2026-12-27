@@ -8,7 +8,7 @@
  */
 import type { DemoRoom } from "./protocol";
 
-export interface BaseRoom extends Omit<DemoRoom, "brief" | "spec"> {
+export interface BaseRoom extends Omit<DemoRoom, "brief" | "byHand" | "spec"> {
   /** the student's file */
   file: string;
 }
@@ -32,26 +32,16 @@ print(result)
 `;
 
 const FRONT = py`
+# The front door program, with a guess as long as this lock.
+# It finds every character, but nothing stays lit here.
+
 import lock
 
-code = []
-while len(code) < lock.LENGTH:
-    code.append('?')
-
-i = 0
-while i < lock.LENGTH:
-    for letter in lock.ALPHABET:
-        guess = []
-        while len(guess) < lock.LENGTH:
-            guess.append('?')
-        guess[i] = letter
-        result = lock.check(guess)
-        if result[i]:
-            code[i] = letter
-    i = i + 1
-
-lock.check(code)
-print(code)
+for letter in lock.possible_characters:
+    guess = []
+    while len(guess) < lock.length:
+        guess.append(letter)
+    lock.check(guess)
 `;
 
 const LASER_ROBOT = py`
@@ -61,12 +51,12 @@ import lock
 algobot.say('Lasers. Sure.')
 
 code = []
-while len(code) < lock.LENGTH:
+while len(code) < lock.length:
     code.append('?')
 
-for letter in lock.ALPHABET:
+for letter in lock.possible_characters:
     guess = []
-    while len(guess) < lock.LENGTH:
+    while len(guess) < lock.length:
         guess.append(letter)
     result = lock.check(guess)
     for i, right in enumerate(result):
@@ -80,16 +70,17 @@ algobot.say('Nobody saw that.')
 `;
 
 const LASER = py`
-# The laser hall program: the same character everywhere, for every key in lock.ALPHABET.
+# The laser hall program: the same character everywhere,
+# for every key in lock.possible_characters.
 
 import lock
 
 code = []
-while len(code) < lock.LENGTH:
+while len(code) < lock.length:
     code.append('?')
-for letter in lock.ALPHABET:
+for letter in lock.possible_characters:
     guess = []
-    while len(guess) < lock.LENGTH:
+    while len(guess) < lock.length:
         guess.append(letter)
     result = lock.check(guess)
     for i, right in enumerate(result):
@@ -108,25 +99,25 @@ export const ROOMS: readonly BaseRoom[] = [
     file: "task1.py",
     starter: py`
 # Task 1 - The front door
-# The keypad changes its code every time you press Run,
-# so you can't find it by hand. Your program must find it in one go.
-# The lock is a list of 6 characters. lock.ALPHABET holds every one it can use.
+# By hand, this lock takes ages. AlgoBot is much faster.
+# He gets a new code every time you press Run.
+# Any A in the code lights up and stays lit.
+# When all 6 are lit, the door opens.
 
 import lock
 
-guess = ['A', '7', 'K', 'Q', '2', 'X']
-result = lock.check(guess)
-print(result)
+lock.check(['A', 'A', 'A', 'A', 'A', 'A'])
 
-# Your turn: use loops to try every character everywhere in the list.
+# Your turn: try every character, not only A.
+# They are all in lock.possible_characters.
 `,
     solutions: [
       { label: "Guess by hand", code: GUESS_BY_HAND },
     ],
     hints: [
-      "Start with guess[0]: loop over lock.ALPHABET, put each character there, and print which one makes result[0] True.",
-      "Keep your guess in a list so you can change one character: guess[i] = letter.",
-      "Wrap it in a second loop (while i < lock.LENGTH:), save each right character in code[i], and check code at the end.",
+      "Add a second line that checks 'B' everywhere, then press Run. What was right stays lit, so every line gets you closer.",
+      "Nobody wants to write 36 of those lines. A for loop can go through lock.possible_characters for you.",
+      "Start with for letter in lock.possible_characters: and put your lock.check line inside it, with letter instead of 'A' (no quotes).",
     ],
   },
   {
@@ -135,13 +126,15 @@ print(result)
     file: "task2.py",
     starter: py`
 # Task 2 - The laser hall
-# 16 characters, 95 possible keys, and the alarm goes off after 120 tries.
-# Your front door program would need well over 700 tries here. Find a smarter way.
+# 16 characters, 95 possible keys.
+# The alarm goes off after 120 tries.
+# Your front door loop is a good start, but here nothing
+# stays lit. Save every right character in code.
 
 import lock
 
 code = []
-while len(code) < lock.LENGTH:
+while len(code) < lock.length:
     code.append('?')
 
 # Your code here
@@ -154,9 +147,9 @@ print(code)
       { label: "With robot", code: LASER_ROBOT },
     ],
     hints: [
-      "One check tells you about all 16 characters. Your front door program only learns about one of them per check.",
-      "What would lock.check('AAAAAAAAAAAAAAAA') tell you? Every A in the code lights up, all in one try.",
-      "Loop over lock.ALPHABET; for each letter build a guess of 16 copies; then for i, right in enumerate(result): and save the letter where it is right.",
+      "Use the front door loop again: the same letter everywhere, one try for each key. The guess needs 16 characters now, so build it with while and append.",
+      "Keep what the lock says: result = lock.check(guess). It is a list with True everywhere the letter is right.",
+      "Loop over lock.possible_characters; for each letter build a guess of 16 copies; then for i, right in enumerate(result): and save the letter where it is right.",
     ],
   },
   {
@@ -172,9 +165,9 @@ print(code)
 import lock
 
 guess = []
-while len(guess) < lock.ROWS:
+while len(guess) < lock.number_of_rows:
     row = []
-    while len(row) < lock.LENGTH:
+    while len(row) < lock.length:
         row.append('0')
     guess.append(row)
 
@@ -188,7 +181,7 @@ print(result[0])        # the first row: True where the 0 is right
     ],
     hints: [
       "It is your laser hall lock, 10 times under each other. The starter already checks a 0 everywhere, in one try.",
-      "Put the starter inside for letter in lock.ALPHABET: and append letter instead of '0'. That's 10 tries for the whole lock.",
+      "Put the starter inside for letter in lock.possible_characters: and append letter instead of '0'. That's 10 tries for the whole lock.",
       "result is a list of lists too: for r, row in enumerate(result): then inside it for i, right in enumerate(row): and save the letter in code[r][i].",
     ],
   },
@@ -200,12 +193,13 @@ print(result[0])        # the first row: True where the 0 is right
 # Task 4 - ADAM's vault
 # The code is a message ADAM wrote, 34 characters long.
 # ADAM only types small letters and spaces.
-# lock.ALPHABET has 95 characters. The alarm goes off after 32 tries.
+# lock.possible_characters has 95 characters.
+# The alarm goes off after 32 tries.
 
 import lock
 
 code = []
-while len(code) < lock.LENGTH:
+while len(code) < lock.length:
     code.append('?')
 
 # Your code here
@@ -218,7 +212,7 @@ print(code)
     ],
     hints: [
       "Read the brief again. Which of the 95 characters can be in ADAM's message?",
-      "You don't have to use lock.ALPHABET. Make your own text with only the characters you need, and loop over it.",
+      "You don't have to use lock.possible_characters. Make your own text with only the characters you need, and loop over it.",
       "letters = 'abcdefghijklmnopqrstuvwxyz ' (with the space at the end). That's 27 tries, plus one to check the code.",
     ],
   },

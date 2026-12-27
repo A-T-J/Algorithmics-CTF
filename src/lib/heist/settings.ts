@@ -24,7 +24,7 @@ export interface RoomSettings {
   on: boolean;
   /** null = a new random code on every Run; text = this exact code, every Run, one line for each row of the lock */
   code: string | null;
-  /** random codes only: which kinds of keys the code is made of (also `lock.ALPHABET`) */
+  /** random codes only: which kinds of keys the code is made of (also `lock.possible_characters`) */
   keys: KeyGroup[];
   /** random codes only: 1 = the lock is a list of characters; more = a list of rows, each one a list of characters */
   rows: number;
@@ -54,14 +54,14 @@ const ALL: KeyGroup[] = [...GROUPS];
 export const DEFAULT: Settings = {
   name: null,
   rooms: [
-    { on: true, code: null, keys: ["digits", "upper"], rows: 1, length: 6, tries: null, sticky: false, note: "" },
+    { on: true, code: null, keys: ["digits", "upper"], rows: 1, length: 6, tries: null, sticky: true, note: "" },
     { on: true, code: null, keys: ALL, rows: 1, length: 16, tries: 120, sticky: false, note: "" },
     { on: true, code: null, keys: ["digits"], rows: 10, length: 6, tries: 15, sticky: false, note: "" },
     { on: true, code: "i need a raise ai also likes money", keys: ALL, rows: 1, length: 16, tries: 32, sticky: false, note: "ADAM only types small letters and spaces." },
   ],
 };
 
-/** The keys on the keypad (`lock.ALPHABET`), in ASCII order. Your own code gets the whole keypad, so it gives nothing away. */
+/** The keys on the keypad (`lock.possible_characters`), in ASCII order. Your own code gets the whole keypad, so it gives nothing away. */
 export function keysOf(s: RoomSettings): string {
   if (s.code != null) return CHARSETS.printable;
   return [...GROUPS.filter(g => s.keys.includes(g)).flatMap(g => [...KEY_GROUPS[g].chars])].sort().join("");
@@ -88,13 +88,13 @@ function size(s: RoomSettings): string {
   return rows > 1 ? `${rows} rows of ${each}` : each;
 }
 
-/** The room's rules in sentences, written from the numbers. */
-function facts(s: RoomSettings): string[] {
+/** The room's rules in sentences, written from the numbers. `hand`: for somebody at the keypad, who doesn't press Run. */
+function facts(s: RoomSettings, hand = false): string[] {
   const { code } = shape(s);
   return [
     `${size(s)}, ${keysOf(s).length} keys on the keypad.`,
     s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} ${s.tries === 1 ? "try" : "tries"}.`,
-    code ? "The code is the same every Run." : "New code on every Run.",
+    ...(hand ? [] : [code ? "The code is the same every Run." : "New code on every Run."]),
     ...(s.sticky ? ["Right characters stay lit."] : []),
     ...(s.note.trim() ? [s.note.trim()] : []),
   ];
@@ -115,7 +115,7 @@ export function summary(s: RoomSettings): string {
 
 /** The code under a written starter's comments, for a lock that is a list and for one with rows. */
 const ONE_ROW = `code = []
-while len(code) < lock.LENGTH:
+while len(code) < lock.length:
     code.append('?')
 
 # Your code here
@@ -124,9 +124,9 @@ lock.check(code)
 print(code)
 `;
 const MANY_ROWS = `code = []
-while len(code) < lock.ROWS:
+while len(code) < lock.number_of_rows:
     row = []
-    while len(row) < lock.LENGTH:
+    while len(row) < lock.length:
         row.append('?')
     code.append(row)
 
@@ -137,7 +137,20 @@ print(code)
 `;
 
 /** What a starter's comments and example guess depend on. */
-const lockOf = (s: RoomSettings) => JSON.stringify([shape(s), keysOf(s), s.tries]);
+const lockOf = (s: RoomSettings) => JSON.stringify([shape(s), keysOf(s), s.tries, s.sticky]);
+
+/** A guess with the same thing everywhere, written out: [letter, letter, letter]. Null if the lock is too big for that. */
+export function writtenOut(s: RoomSettings, item: string): string | null {
+  const { rows, length } = shape(s);
+  return rows === 1 && length <= 6 ? `[${Array<string>(length).fill(item).join(", ")}]` : null;
+}
+
+/** The first line of code where right characters stay lit: there is nothing to save, so it is one check. */
+function oneCheck(s: RoomSettings): string | null {
+  const keys = keysOf(s), first = keys.includes("A") ? "A" : keys[0];
+  const guess = s.sticky && first ? writtenOut(s, `'${first}'`) : null;
+  return guess && `lock.check(${guess})\n\n# Your code here\n`;
+}
 
 /** A Python comment, wrapped to fit the editor. */
 export const comment = (text: string) => text.replace(/(\S.{0,53}(?=\s|$)|\S+)\s*/g, "# $1\n").trimEnd();
@@ -150,7 +163,7 @@ function starter(i: number, s: RoomSettings): string {
   const comments = [
     ...facts(s),
     ...(many ? ["The lock is a list of rows, and every row is a list of characters."] : []),
-    "lock.ALPHABET holds every character the code can use.",
+    "lock.possible_characters holds every character the code can use.",
     "lock.check(guess) says True or False for every character.",
   ];
   return [
@@ -159,7 +172,7 @@ function starter(i: number, s: RoomSettings): string {
     "",
     "import lock",
     "",
-    many ? MANY_ROWS : ONE_ROW,
+    oneCheck(s) ?? (many ? MANY_ROWS : ONE_ROW),
   ].join("\n");
 }
 
@@ -174,6 +187,7 @@ function buildRoom(s: RoomSettings, i: number): DemoRoom {
   return {
     cam, name, solutions, hints,
     brief: describe(s),
+    byHand: facts(s, true).join(" "),
     starter: starter(i, s),
     spec: { file, lock, sticky: s.sticky },
   };
