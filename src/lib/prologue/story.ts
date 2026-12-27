@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { OfficeStage, OfficeStory } from "@/lib/office/engine";
 import type { RobotCall } from "@/lib/heist/protocol";
+import { DOORS } from "@/lib/office/props/walls";
 import { V } from "@/lib/three/builder";
 import { type Arms, createArms } from "./arms";
 import { createBot, type Bot } from "./bot";
@@ -42,11 +43,15 @@ export interface StoryPage {
 const FOV = 62;                                    // the walking camera's (explore.ts)
 /** the office's security camera, high in the corner behind you */
 const CCTV = { pos: V(-4.6, 2.52, 3.8), look: V(0.45, 0.62, -0.5), fov: 51 };
+/** its lens for a picture this wide: a narrow one takes in more, so that the door to room 1 is always in it */
+const cctvFov = (aspect: number) => 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(CCTV.fov / 2)) * Math.max(1, 1.2 / aspect)));
 /** where AlgoBot was switched off, in the open floor behind your desk */
 const OFF = { x: -2.3, z: 1.45, a: 0.35 };
 /** where the film leaves you: behind your chair, a step too far to sit down (sitting.ts, REACH) */
 const YOU = { x: -0.12, z: 1.5 };
-const DOORWAY = [P(3.45, -1.55), P(3.85, -2.3), P(5.4, -2.35)];
+/** out through the stairwell door, for the people; and through the door to room 1, for AlgoBot */
+const EXIT = [P(3.45, -1.55), P(3.85, -2.3), P(5.4, DOORS.exit)];
+const ROOM1 = [P(3.1, 1.75), P(3.7, 1.4), P(5.4, DOORS.room1)];
 const smooth = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, k)));
 const facing = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
 
@@ -133,7 +138,8 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     free = false;
     next = null;
     unblock();
-    set.door(false, true);
+    set.door("exit", false, true);
+    set.door("room1", false, true);
     set.banner(how === "before" ? "up" : "down");
     set.news(how !== "before");
     set.showAll(i => {
@@ -246,7 +252,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     // out, with a box
     first.stand(3.35, 1.3, Math.PI);
     first.carry(true);
-    first.walker.go(DOORWAY, 1.2);
+    first.walker.go(EXIT, 1.2);
     bot!.place(2.85, -0.9, 0.35);
     film({ a: V(3.05, 1.5, -5.4), b: V(3.1, 1.47, -5), la: V(3.42, 1.02, -0.8), f: 34, t: 6, ease: false });
     yield 1.1;
@@ -257,7 +263,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     yield () => first.root.position.z < -0.6;
     bot!.walker.turnTo(2.2);
     yield () => first.root.position.z < -1.2;
-    set.door(true);
+    set.door("exit", true);
     yield () => !first.shown;
     bot!.face("sad");
     yield 0.6;
@@ -312,7 +318,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     bot!.place(2.86, 0.3, facing(2.86, 0.3, 4.2, -2.35));         // he watches them go, out of their way
     const t0 = clock, empty = desks.map((_, i) => i).filter(i => !at(i));
     film({ a: V(-1.75, 2.45, 3.78), b: V(-1.6, 2.32, 3.2), la: V(-0.6, 0.72, -4), f: 53, t: 16, ease: false });
-    set.door(true);
+    set.door("exit", true);
     for (const [i, { p, k, path, pace }] of plan.entries()) {
       yield () => clock - t0 >= starts[i];
       set.show(p.desk, "logo");
@@ -327,7 +333,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     yield 0.5;
     yield () => !plan.some(q => q.p.shown) || clock - t0 > 17;
     for (const { p } of plan) p.hide();
-    set.door(false);
+    set.door("exit", false);
     for (const e of empty) set.show(e, "logo");
     set.lampsOn(yours);
     yield 1.3;
@@ -394,12 +400,12 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       yield 0.45;
       yield b.play("Wave");
       yield b.play("ThumbsUp") * 0.7;
-      w.go([P(3.2, 1.9), P(3.45, 1.2), ...DOORWAY], 1.75);
-      yield () => b.root.position.z < -0.6;
-      set.door(true);
+      w.go(ROOM1, 1.75);
+      yield () => b.root.position.x > 2.3;
+      set.door("room1", true);
       yield () => b.root.position.x > 4.6;
       b.hide();
-      set.door(false);
+      set.door("room1", false);
       yield 1.1;
       part = "rooms";
       tell();
@@ -486,7 +492,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       if (watching) {
         camera.position.copy(CCTV.pos);
         camera.lookAt(CCTV.look);
-        camera.fov = CCTV.fov;
+        camera.fov = cctvFov(camera.aspect);
         camera.updateProjectionMatrix();
       } else if (shot) shoot(shot);
       if (watching || working) yourHands(dt);
@@ -516,8 +522,8 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
 
   return {
     story,
-    /** on to the next chapter, or out of the last one */
-    skip() { const i = (CHAPTERS as readonly Part[]).indexOf(part); if (up && i >= 0) go(CHAPTERS[i + 1] ?? "office"); },
+    /** on to the next chapter, or out of the last one; `all`: out of the film, wherever it is */
+    skip(all = false) { const i = (CHAPTERS as readonly Part[]).indexOf(part); if (up && i >= 0) go((!all && CHAPTERS[i + 1]) || "office"); },
     /** the camera on your screen: on while you sit there and the office is what it shows */
     watch(v: boolean) {
       if (v === watching) return;
@@ -529,7 +535,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     },
     /** the same picture, once, onto a canvas */
     still(to: HTMLCanvasElement) {
-      const cam = new THREE.PerspectiveCamera(CCTV.fov, to.width / to.height, camera.near, camera.far);
+      const cam = new THREE.PerspectiveCamera(cctvFov(to.width / to.height), to.width / to.height, camera.near, camera.far);
       cam.position.copy(CCTV.pos);
       cam.lookAt(CCTV.look);
       cam.updateMatrixWorld();

@@ -8,7 +8,9 @@ import { createClutterKit, emptiedDesk, heroDesk, livedInDesk, namePlate } from 
 import { createCrtKit, crt, curvedScreen, SCREEN_LOCAL, SCREEN_SIZE } from "./props/crt";
 import { cubicle } from "./props/cubicle";
 import { createInputKit, HOME_KEYS, keyboard, mouse } from "./props/input";
-import { createWallsKit, dressWalls, HINGE } from "./props/walls";
+import { createWallsKit, type DoorName, dressWalls, hinge } from "./props/walls";
+import { createExteriorKit } from "./props/exterior";
+import type { Surfaces } from "@/lib/three/surfaces";
 import type { OfficeFonts } from "./textures";
 
 /** The open-plan office, in metres. You sit at the origin facing −z (the windows). */
@@ -52,20 +54,22 @@ export interface Staffed {
   banner: THREE.Group;
   /** what is on the walls and pinned up because of ADAM */
   news: THREE.Group;
-  /** the stairwell door's leaf; its origin is the hinge, its width along -x */
-  door: THREE.Group;
+  /** the leaves of the doors to the stairwell and to room 1; the origin is the hinge, the width along -x */
+  doors: Record<DoorName, THREE.Group>;
   /** somebody else sits at this desk: their name on its plate */
   rename(desk: number, name: string, role: string): void;
 }
 
 /** The printed and painted things each prop family brings. The engine disposes them. Painted in slices (lib/slice.ts). */
-export function* createKits(fonts: OfficeFonts, staffed = false) {
+export function* createKits(fonts: OfficeFonts, surfaces: Surfaces, staffed = false) {
   const crt = createCrtKit(); yield;
   const input = createInputKit(); yield;
   const clutter = yield* createClutterKit(fonts); yield;
   const ceiling = createCeilingKit(); yield;
   const walls = yield* createWallsKit(fonts, staffed);
-  const kits = { crt, input, clutter, ceiling, walls };
+  yield;
+  const exterior = createExteriorKit(surfaces);
+  const kits = { crt, input, clutter, ceiling, walls, exterior };
   const all = Object.values(kits) as { materials: Record<string, THREE.Material>; textures: THREE.Texture[] }[];
   return { ...kits, materials: all.flatMap(k => Object.values(k.materials)), textures: all.flatMap(k => k.textures) };
 }
@@ -76,7 +80,7 @@ export type Kits = ReturnType<typeof createKits> extends Generator<unknown, infe
    ===================================================================== */
 /** `staff`: these people still work here (the prologue), so nothing is packed. */
 export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMat: THREE.Material, staff?: readonly [name: string, role: string][]) {
-  const b = new Builder(), news = staff ? new Builder() : b, leaf = new Builder();
+  const b = new Builder(), news = staff ? new Builder() : b, leaves = { exit: new Builder(), room1: new Builder() };
   const desks: Desk[] = [];
   const RW = ROOM.x1 - ROOM.x0, RD = ROOM.z1 - ROOM.z0, CX = (ROOM.x0 + ROOM.x1) / 2, CZ = (ROOM.z0 + ROOM.z1) / 2;
 
@@ -93,7 +97,7 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x0, ROOM.h / 2, CZ, Math.PI / 2);
   b.put(new THREE.PlaneGeometry(RD, ROOM.h), M.wall, ROOM.x1, ROOM.h / 2, CZ, -Math.PI / 2);
   b.put(new THREE.PlaneGeometry(RW, ROOM.h), M.wall, CX, ROOM.h / 2, ROOM.z1, Math.PI);
-  dressWalls(b, M, K.walls, staff && { leaf, news });
+  dressWalls(b, M, K.walls, staff && { leaves, news });
   yield;
 
   suspendedCeiling(b, M, K.ceiling, ROOM, LIGHTS.xs, LIGHTS.zs);
@@ -176,13 +180,16 @@ export function* buildOffice(scene: THREE.Scene, M: Materials, K: Kits, screenMa
   b.bake(scene);
   let staffed: Staffed | null = null;
   if (staff) {
-    const papers = new THREE.Group(), door = new THREE.Group();
+    const papers = new THREE.Group(), doors = { exit: new THREE.Group(), room1: new THREE.Group() };
     news.bake(papers);
-    door.position.set(ROOM.x1, 0, HINGE.z);
-    door.rotation.y = HINGE.ry;
-    leaf.bake(door);
-    scene.add(papers, door);
-    staffed = { desks, banner, news: papers, door, rename: (desk, name, role) => K.clutter.labels.replate(staff[desk], [name, role]) };
+    for (const name of ["exit", "room1"] as const) {
+      const { z, ry } = hinge(name);
+      doors[name].position.set(ROOM.x1, 0, z);
+      doors[name].rotation.y = ry;
+      leaves[name].bake(doors[name]);
+    }
+    scene.add(papers, doors.exit, doors.room1);
+    staffed = { desks, banner, news: papers, doors, rename: (desk, name, role) => K.clutter.labels.replate(staff[desk], [name, role]) };
   }
   yield;
 

@@ -30,6 +30,12 @@ export function createSurfaces(renderer: THREE.WebGLRenderer, manager: THREE.Loa
   }
 
   return {
+    /** One picture that isn't tiled: a file under public/assets/textures. */
+    picture(file: string) {
+      const t = texture(file, true, 1, 1);
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      return t;
+    },
     get(name: SurfaceName, rx = 1, ry = rx): Surface {
       return { map: texture(`${name}.png`, true, rx, ry), normalMap: texture(`${name}_n.png`, false, rx, ry) };
     },

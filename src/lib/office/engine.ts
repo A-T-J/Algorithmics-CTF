@@ -218,12 +218,13 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const env = (yield createOfficeEnvironment(renderer)) as THREE.WebGLRenderTarget;   // drain() waits for it
     const { materials: M, textures } = createMaterials(surfaces, opts.fonts);
     yield;
-    const kits = yield* createKits(opts.fonts, !!opts.story);
+    const kits = yield* createKits(opts.fonts, surfaces, !!opts.story);
     const screens = createScreens(opts.fonts.mono, opts.interact ? SCREEN_SIZE : null);
     const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(2.2) });   // brighter than white, so it glows
     const office = yield* buildOffice(scene, M, kits, screenMat, opts.story?.staff);
     const statics: THREE.Mesh[] = [];                 // the office alone, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
+    scene.add(kits.exterior.group);                   // after it: nobody walks out there
     const glossy: THREE.MeshStandardMaterial[] = [];
     for (const m of [...Object.values(M), ...kits.materials] as THREE.MeshStandardMaterial[]) {
       if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.roughness <= 0.3)) { m.envMap = env.texture; glossy.push(m); }   // metal, glass, glazed mug

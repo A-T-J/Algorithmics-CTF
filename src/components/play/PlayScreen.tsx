@@ -23,7 +23,7 @@ const DEV = process.env.NODE_ENV !== "production";
  * On the PC is StartDesk until AlgoBot has left for the rooms, then the CTF. The page's layer is placed by the
  * engine (see lib/office/sitting.ts); while you walk around, the monitor shows a picture of the same page
  * (lib/office/pagePicture.ts), as you left it.
- * The film plays once after /crew: a reload goes on from where you were.
+ * The film plays once after /crew: a reload goes on from where you were. Holding Tab skips it.
  * three.js loads on demand after the page shows. Coming from home, join and crew, the office is already
  * built and compiled, its people in it (lib/office/standby.ts, components/useStandby.ts), and simply moves onto this page.
  */
@@ -44,6 +44,7 @@ export default function PlayScreen() {
   const [ready, setReady] = useState(false);       // the office is on screen, fading in
   const [slow, setSlow] = useState(false);         // it is taking a while
   const [visit, setVisit] = useState(0);           // Next keeps a page you leave, with its state: back here is a new visit
+  const [holding, setHolding] = useState(false);   // Tab is down, to skip the film
 
   /** the office's canvas back where it was, before anyone sees the office again */
   const giveBack = useCallback(() => {
@@ -132,9 +133,10 @@ export default function PlayScreen() {
     return () => { clearTimeout(t); cancelIdle(); };
   }, [ready, screen]);
 
-  // your monitor: your own work until everyone is gone, then the page as it is now
+  // your monitor: your own work until everyone is gone, then the page as it is now. Once more when the film is over:
+  // skipped, its part changes while the room is still full.
   const paint = useCallback(() => place.current?.office.refreshScreen(), []);
-  useEffect(() => { if (ready) paint(); }, [ready, part, screen, paint]);
+  useEffect(() => { if (ready) paint(); }, [ready, part, film, screen, paint]);
   const onGame = useCallback(() => {
     cameras.open();
     setScreen("game");
@@ -158,6 +160,31 @@ export default function PlayScreen() {
     void import("@/lib/game/standby").then(m => m.prepareMonitor()).catch(() => {});
   }, [seat, screen]);
 
+  // Tab, held down, skips the film. Let go too early, or gone to another window, and it plays on.
+  useEffect(() => {
+    if (seat !== "walking") return;                  // in the editor, Tab indents
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const cancel = () => { clearTimeout(t); t = undefined; setHolding(false); };
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      // still down after the film, it would move the focus out of the page, and WASD with it
+      if (film || e.repeat) e.preventDefault();
+      if (!film || !ready || t) return;
+      setHolding(true);
+      t = setTimeout(() => place.current?.story()?.skip(true), HOLD_MS);
+    };
+    const onUp = (e: KeyboardEvent) => { if (e.key === "Tab") cancel(); };
+    addEventListener("keydown", onDown);
+    addEventListener("keyup", onUp);
+    addEventListener("blur", cancel);
+    return () => {
+      cancel();
+      removeEventListener("keydown", onDown);
+      removeEventListener("keyup", onUp);
+      removeEventListener("blur", cancel);
+    };
+  }, [film, ready, seat]);
+
   // development: Enter goes on to the next chapter
   useEffect(() => {
     if (!DEV || !film) return;
@@ -172,6 +199,13 @@ export default function PlayScreen() {
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
       {slow && !ready && <p style={LOADING}>loading the office ...</p>}
       {[{ top: 0 }, { bottom: 0 }].map((side, i) => <div key={i} aria-hidden="true" style={{ ...BAR, ...side, height: ready && film ? "9vh" : 0 }} />)}
+      {/* in the lower black bar; it lights up from the left while you hold */}
+      {ready && film && (
+        <p style={SKIP}>
+          {SKIP_TEXT}
+          <span aria-hidden="true" style={{ ...LIT, clipPath: `inset(0 ${holding ? 0 : 100}% 0 0)`, transition: `clip-path ${holding ? HOLD_MS : 150}ms linear` }}>{SKIP_TEXT}</span>
+        </p>
+      )}
       {walking && <div style={HINT}>Click to look around · WASD move · Shift run</div>}
       {/* what to do; at the PC, the key that does it */}
       {walking && <p style={PROMPT}>{near ? "[E] USE PC" : "Get AlgoBot into ADAM's vault from your PC."}</p>}
@@ -213,10 +247,13 @@ function paintWork(g: CanvasRenderingContext2D, w: number, h: number) {
 
 /** the office's fade from black (engine.ts) */
 const FADE_MS = 1250;
+/** how long Tab is held to skip the film */
+const HOLD_MS = 1000;
+const SKIP_TEXT = "HOLD [TAB] TO SKIP";
 
 // a throwaway overlay, so plain inline styles (like FreecamHud)
 const HINT: CSSProperties = {
-  position: "absolute", left: 12, top: 12, pointerEvents: "none",
+  position: "absolute", left: 24, bottom: 24, maxWidth: "calc(50% - 224px)", pointerEvents: "none",     // in a narrow window it wraps, clear of PROMPT
   color: "rgb(255 255 255 / 0.6)", font: "12px/20px ui-monospace, Consolas, monospace",
 };
 const GREEN: CSSProperties = {
@@ -225,6 +262,8 @@ const GREEN: CSSProperties = {
 };
 const PROMPT: CSSProperties = { ...GREEN, left: "50%", bottom: 24, transform: "translateX(-50%)", whiteSpace: "nowrap" };
 const LOADING: CSSProperties = { ...GREEN, inset: 0, display: "grid", placeItems: "center", color: "#2e8a47" };
+const SKIP: CSSProperties = { ...GREEN, right: 24, bottom: "4.5vh", transform: "translateY(50%)", whiteSpace: "nowrap", color: "#2e8a47" };
+const LIT: CSSProperties = { position: "absolute", inset: 0, color: "#d4ffdd" };
 /** the film's black bars */
 const BAR: CSSProperties = { position: "absolute", left: 0, right: 0, background: "#000", transition: "height .5s ease", pointerEvents: "none" };
 const PAGE: CSSProperties = { position: "fixed", left: 0, top: 0, width: "100%", height: "100%", zIndex: 10, visibility: "hidden" };

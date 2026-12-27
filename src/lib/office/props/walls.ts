@@ -7,18 +7,17 @@ import { drawLogo } from "@/lib/three/prints";
 import type { Materials } from "@/lib/office/materials";
 import type { OfficeFonts } from "@/lib/office/textures";
 import { ROOM } from "@/lib/office/world";
-import { A, blob, LAYERS, paintCity, stops } from "./city";
+import { A, blob, stops } from "./city";
 
 /*
  * Everything fixed to the walls of the office, plus the whole window wall at z0.
  *
  *  - Skirting: a vinyl cove base swept along x0, x1 and z1.
  *  - Window wall: perimeter heating cabinet with a bar grille, curtain-wall frame (mullions every
- *    ~1.2 m with snap caps, a transom), venetian blinds in the states real offices leave them in,
- *    and the city outside: three unlit painted planes at 4, 14 and 50 m behind the glass, so the
- *    view shifts as the camera sways.
- *  - Right wall (x1), from the camera towards the windows: stairwell door with its EXIT sign, light
- *    switch, thermostat and call point, fire extinguisher, whiteboard, clock, two framed prints,
+ *    ~1.2 m with snap caps, a transom), venetian blinds in the states real offices leave them in.
+ *    What you see through it is exterior.ts.
+ *  - Right wall (x1), from the camera towards the windows: the door to room 1 with its lit sign, the
+ *    stairwell door with its EXIT sign, light switch, thermostat and call point, fire extinguisher, whiteboard, clock, two framed prints,
  *    copier, notice board, water cooler.
  *
  * Right-wall frame: b.at(x1, 0, 0, -PI/2) gives local x = world z, local z = distance into the room.
@@ -33,7 +32,7 @@ type Vt = [V3, V3, V2];
 type Rect = readonly [number, number, number, number];
 type Ctx = CanvasRenderingContext2D;
 
-// both atlases, the prints and the city, are A x A (city.ts)
+// the prints' atlas is A x A (city.ts)
 const TILE = {
   board:  [0, 0, 1296, 720],
   poster: [1312, 0, 512, 717],
@@ -48,6 +47,7 @@ const TILE = {
   thermo: [1344, 1264, 128, 80],
   panel:  [1488, 1264, 320, 112],
   pull:   [1824, 1264, 112, 144],
+  room1:  [8, 1800, 640, 200],
 } as const satisfies Record<string, Rect>;
 const SWATCH = {
   red: "#b0161d", white: "#f1f0ec", black: "#17181b", blue: "#1f4db0", grey: "#6a6d71",
@@ -150,41 +150,35 @@ const card = (w: number, h: number, r: Rect) => onTile(new THREE.PlaneGeometry(w
 
 /** `before`: ADAM hasn't come yet, so nothing on the whiteboard is his (the prologue). */
 export function* createWallsKit(fonts: OfficeFonts, before = false) {
-  const city = cityPixels(ROOM.z0);               // starts now, on another thread
   const prints = yield* paintSheet(A, A, g => paintPrints(g, fonts, before));
-  yield;
-  const view = cityTexture((yield city) as Uint8Array<ArrayBuffer>);   // drain() waits for it
-  const outside = glow(3, view);                  // a bright overcast day: blooms around the frames
-  outside.alphaTest = 0.5;                        // nearer layers are cut out; the MSAA target smooths the cut
-  outside.alphaToCoverage = true;
   return {
     materials: {
       gloss: std({ map: prints, roughness: 0.3 }),          // whiteboard, prints behind acrylic, signs, swatches
       matte: std({ map: prints, roughness: 0.85 }),         // paper and cork
       exit: glow(2.4, prints),                              // same brightness as the ceiling's EXIT sign
-      view: outside,
       enamel: std({ color: 0xe0ddd4, roughness: 0.42, metalness: 0.1 }),   // painted steel: heater cabinet, sign housing
       plastic: std({ color: 0xeceae3, roughness: 0.38 }),                  // switch plates, water cooler
       door: std({ color: 0x6e7a85, roughness: 0.45, metalness: 0.25 }),    // painted hollow-metal fire door
       water: std({ color: 0x5f9bd0, roughness: 0.12, transparent: true, opacity: 0.5 }),
       bottle: std({ color: 0xb4d3ea, roughness: 0.06, transparent: true, opacity: 0.36 }),
     },
-    textures: [prints, view] as THREE.Texture[],
+    textures: [prints] as THREE.Texture[],
   };
 }
 
 type WallsKit = ReturnType<typeof createWallsKit> extends Generator<unknown, infer K> ? K : never;
 type Kit = WallsKit["materials"];
 
-/** What the prologue moves, in builders of its own: the door's leaf (its origin: HINGE), and what is only hung up once ADAM is here. */
-export interface WallParts { leaf: Builder; news: Builder }
+/** What the prologue moves, in builders of its own: the doors' leaves (their origins: hinge()), and what is only hung up once ADAM is here. */
+export interface WallParts { leaves: Record<DoorName, Builder>; news: Builder }
 
 export function dressWalls(b: Builder, M: Materials, kit: WallsKit, parts?: WallParts) {
   const K = kit.materials, news = parts?.news ?? b;
   skirting(b, M);
   windowWall(b, M, K);
   b.at(ROOM.x1, 0, 0, -Math.PI / 2, () => {
-    door(b, M, K, DOOR, parts?.leaf);
+    exitDoor(b, M, K, DOORS.exit, parts?.leaves.exit);
+    roomDoor(b, M, K, DOORS.room1, parts?.leaves.room1);
     extinguisher(b, M, K, -3.6);
     whiteboard(b, M, K, -5.05);
     clock(b, M, K, -6.75);
@@ -200,19 +194,26 @@ export function dressWalls(b: Builder, M: Materials, kit: WallsKit, parts?: Wall
 
 /* ===================================================================== skirting */
 
-const DOOR = -2.35;                                 // stairwell door centre, world z
-const DOOR_HALF = 0.511;                            // half its frame's outside width
-const LEAF_W = 0.915;
-/** the door's hinge (its leaf is 0.915 m wide, towards the windows), on the wall at ROOM.x1 */
-export const HINGE = { z: DOOR + LEAF_W / 2, ry: -Math.PI / 2, w: LEAF_W };
+/** The doors in the right wall, by their centre (world z): the stairwell, and the first room AlgoBot is sent to. */
+export const DOORS = { exit: -2.35, room1: 1.35 } as const;
+export type DoorName = keyof typeof DOORS;
+const DOOR_HALF = 0.511;                            // half a frame's outside width
+/** a door's leaf */
+export const LEAF = { w: 0.915, h: 2.13 };
+/** a door's hinge (the leaf goes from there towards the windows), on the wall at ROOM.x1 */
+export const hinge = (door: DoorName) => ({ z: DOORS[door] + LEAF.w / 2, ry: -Math.PI / 2 });
 const SKIRT: V2[] = [[0.013, 0], [0.0095, 0.0025], [0.0062, 0.0068], [0.0046, 0.013], [0.0046, 0.094], [0.0036, 0.0988], [0.0016, 0.1], [0, 0.1]];
 
 function skirting(b: Builder, M: Materials) {
   const { x0, x1, z0, z1 } = ROOM, s0 = z0 + 0.22;      // side walls start at the heater cabinet's face
   const run = (x: number, z: number, ry: number, len: number) => b.put(sweep(SKIRT, len), M.skirting, x, 0, z, ry);
   run(x0, (s0 + z1) / 2, Math.PI / 2, z1 - s0);
-  run(x1, (s0 + DOOR - DOOR_HALF) / 2, -Math.PI / 2, DOOR - DOOR_HALF - s0);
-  run(x1, (DOOR + DOOR_HALF + z1) / 2, -Math.PI / 2, z1 - DOOR - DOOR_HALF);
+  let from = s0;                                        // along x1, from door to door
+  for (const z of [...Object.values(DOORS).sort((a, b) => a - b), z1 + DOOR_HALF]) {
+    const to = z - DOOR_HALF;
+    run(x1, (from + to) / 2, -Math.PI / 2, to - from);
+    from = z + DOOR_HALF;
+  }
   run((x0 + x1) / 2, z1, Math.PI, x1 - x0);
 }
 
@@ -256,10 +257,6 @@ function windowWall(b: Builder, M: Materials, K: Kit) {
     }
     for (let i = 0; i < n; i++) b.put(cbox(bw - 0.065, 0.055, 0.09, 0.004), M.mullion, X(i + 0.5), TRAN, FZ);
     for (let i = 0; i < n; i++) blind(b, M, X(i + 0.5), bw - 0.075, BLINDS[i % BLINDS.length]);
-
-    /* the city: three cut-out layers, nearest first in the atlas order of depth */
-    for (const L of Object.values(LAYERS))
-      b.put(onTile(new THREE.PlaneGeometry(L.w, L.yt - L.yb), [0, L.y0, A, L.rows]), K.view, L.cx - CX, (L.yb + L.yt) / 2, -L.dz);
   });
 }
 
@@ -299,20 +296,68 @@ function blind(b: Builder, M: Materials, xc: number, w: number, st: Blind) {
 
 /* ===================================================================== right wall */
 
-/** `leaf`: the part that swings, in a builder of its own whose origin is the hinge; without it the door is built shut. */
-function door(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
-  const DW = LEAF_W, DH = 2.13, FW = 0.05, FD = 0.03;
+/**
+ * A frame with a door in it; `fittings` is what is on this one. `leaf`: the part that swings, in a builder of
+ * its own whose origin is the hinge; without it the door is built shut.
+ */
+function door(b: Builder, M: Materials, K: Kit, x: number, leaf: Builder | undefined, fittings: (b: Builder) => void) {
+  const { w: DW, h: DH } = LEAF, FW = 0.05, FD = 0.03;
   // hollow-metal frame 3 cm proud of the wall; the leaf sits 16 mm back inside it
   const jambH = DH + 0.012 + FW;
   for (const s of [-1, 1]) b.put(cbox(FW, jambH, FD, 0.004), M.steel, x + s * (DW / 2 + 0.003 + FW / 2), jambH / 2, FD / 2);
   b.put(cbox(DW + 0.006 + 2 * FW, FW, FD, 0.004), M.steel, x, DH + 0.012 + FW / 2, FD / 2);
-  if (leaf) leaf.at(-x - DW / 2, 0, 0, 0, () => doorLeaf(leaf, M, K, x, DW, DH));
+  if (leaf) leaf.at(-x - DW / 2, 0, 0, 0, () => { doorLeaf(leaf, M, K, x); fittings(leaf); });
   else {
-    doorLeaf(b, M, K, x, DW, DH);
+    doorLeaf(b, M, K, x);
+    fittings(b);
     const cx = x + DW / 2 - 0.2;                        // the closer's arm, to a shoe on the frame
     b.put(box(0.26, 0.012, 0.016), M.steelLight, cx - 0.24, 2.125, 0.05);
     b.put(cbox(0.05, 0.05, 0.03, 0.005), M.steelLight, cx - 0.37, 2.155, 0.045);
   }
+}
+
+/** Painted steel, a kick plate, and on the hinge side a parallel-arm closer. */
+function doorLeaf(b: Builder, M: Materials, K: Kit, x: number) {
+  const { w: DW, h: DH } = LEAF;
+  b.put(cbox(DW, DH, 0.012, 0.003), K.door, x, 0.008 + DH / 2, 0.008);
+  b.put(box(DW - 0.04, 0.25, 0.0016), M.steelLight, x, 0.14, FACE + 0.0012);
+  const cx = x + DW / 2 - 0.2, cy = DH - 0.05;
+  b.put(cbox(0.28, 0.055, 0.05, 0.008), M.steelLight, cx, cy, FACE + 0.025);
+  b.put(cyl(0.01, 0.01, 0.02, 10), M.steelLight, cx - 0.11, cy + 0.035, FACE + 0.035);
+}
+const FACE = 0.014;                                 // the leaf's painted face, from the wall
+
+/** The first room: a lever handle, and a lit sign over it that the security camera can read. */
+function roomDoor(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
+  door(b, M, K, x, leaf, b => {
+    const hx = x - LEAF.w / 2 + 0.075, y = 1.02;
+    b.put(cbox(0.05, 0.2, 0.01, 0.003), M.steelLight, hx, y - 0.03, FACE + 0.005);
+    b.put(cyl(0.011, 0.011, 0.05, 12), M.alu, hx, y, FACE + 0.03, 0, Math.PI / 2);
+    b.put(cyl(0.01, 0.01, 0.13, 12), M.alu, hx + 0.055, y, FACE + 0.052, 0, 0, Math.PI / 2);
+    b.put(cyl(0.009, 0.009, 0.006, 12), M.alu, hx, y - 0.085, FACE + 0.012, 0, Math.PI / 2);
+  });
+  const w = 0.8, h = 0.25, y = 2.4;
+  b.put(cbox(w + 0.03, h + 0.03, 0.045, 0.006), K.enamel, x, y, 0.0225);
+  b.put(card(w, h, TILE.room1), K.exit, x, y, 0.0465);
+}
+
+/** The stairwell: a fire door that swings out, everything a fire inspector asks for around it. */
+function exitDoor(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
+  door(b, M, K, x, leaf, b => {
+    // narrow wired-glass vision panel on the latch side, in a painted bead
+    const DW = LEAF.w, vx = x - DW / 2 + 0.17, vy = 1.55, vw = 0.1, vh = 0.72;
+    b.put(card(vw, vh, TILE.wire), K.gloss, vx, vy, FACE + 0.002);
+    for (const s of [-1, 1]) {
+      b.put(cbox(0.02, vh + 0.04, 0.008, 0.003), K.door, vx + s * (vw / 2 + 0.01), vy, FACE + 0.004);
+      b.put(cbox(vw, 0.02, 0.008, 0.003), K.door, vx, vy + s * (vh / 2 + 0.01), FACE + 0.004);
+    }
+    b.put(card(0.2, 0.1, TILE.stair), K.gloss, x + 0.14, 1.58, FACE + 0.002);
+    // push bar
+    const by = 1.0, bx0 = x - DW / 2 + 0.1, bx1 = x + DW / 2 - 0.07;
+    b.put(cbox(0.1, 0.11, 0.06, 0.008), M.steelLight, bx0, by, FACE + 0.03);
+    b.put(cbox(0.05, 0.09, 0.055, 0.008), M.steelLight, bx1, by, FACE + 0.0275);
+    b.put(cyl(0.017, 0.017, bx1 - bx0, 14), M.alu, (bx0 + bx1) / 2, by, FACE + 0.04, 0, 0, Math.PI / 2);
+  });
   // EXIT sign on a wall plate, flag-mounted so it reads along the aisle; lit faces both sides
   const ey = 2.36;
   b.put(cbox(0.07, 0.2, 0.02, 0.004), K.enamel, x, ey, 0.01);
@@ -328,29 +373,6 @@ function door(b: Builder, M: Materials, K: Kit, x: number, leaf?: Builder) {
   b.put(inSwatch(cbox(0.1, 0.13, 0.05, 0.006), "red"), K.gloss, px, 1.22, 0.025);
   b.put(card(0.088, 0.115, TILE.pull), K.gloss, px, 1.22, 0.052);
   b.put(inSwatch(cbox(0.06, 0.018, 0.022, 0.004), "white"), K.gloss, px, 1.225, 0.06);
-}
-
-function doorLeaf(b: Builder, M: Materials, K: Kit, x: number, DW: number, DH: number) {
-  const face = 0.014;
-  b.put(cbox(DW, DH, 0.012, 0.003), K.door, x, 0.008 + DH / 2, 0.008);
-  // narrow wired-glass vision panel on the latch side, in a painted bead
-  const vx = x - DW / 2 + 0.17, vy = 1.55, vw = 0.1, vh = 0.72;
-  b.put(card(vw, vh, TILE.wire), K.gloss, vx, vy, face + 0.002);
-  for (const s of [-1, 1]) {
-    b.put(cbox(0.02, vh + 0.04, 0.008, 0.003), K.door, vx + s * (vw / 2 + 0.01), vy, face + 0.004);
-    b.put(cbox(vw, 0.02, 0.008, 0.003), K.door, vx, vy + s * (vh / 2 + 0.01), face + 0.004);
-  }
-  b.put(card(0.2, 0.1, TILE.stair), K.gloss, x + 0.14, 1.58, face + 0.002);
-  // push bar (the door swings out into the stairwell), kick plate
-  const by = 1.0, bx0 = x - DW / 2 + 0.1, bx1 = x + DW / 2 - 0.07;
-  b.put(cbox(0.1, 0.11, 0.06, 0.008), M.steelLight, bx0, by, face + 0.03);
-  b.put(cbox(0.05, 0.09, 0.055, 0.008), M.steelLight, bx1, by, face + 0.0275);
-  b.put(cyl(0.017, 0.017, bx1 - bx0, 14), M.alu, (bx0 + bx1) / 2, by, face + 0.04, 0, 0, Math.PI / 2);
-  b.put(box(DW - 0.04, 0.25, 0.0016), M.steelLight, x, 0.14, face + 0.0012);
-  // parallel-arm closer on the hinge side
-  const cx = x + DW / 2 - 0.2, cy = DH - 0.05;
-  b.put(cbox(0.28, 0.055, 0.05, 0.008), M.steelLight, cx, cy, face + 0.025);
-  b.put(cyl(0.01, 0.01, 0.02, 10), M.steelLight, cx - 0.11, cy + 0.035, face + 0.035);
 }
 
 const EXT: V2[] = [[0, 0], [0.055, 0], [0.064, 0.012], [0.065, 0.03], [0.065, 0.34], [0.06, 0.38], [0.045, 0.405], [0.02, 0.415], [0, 0.415]];
@@ -491,30 +513,6 @@ function cooler(b: Builder, M: Materials, K: Kit, x: number) {
   b.rect(x, z, 0.42, 0.42, 0.2, 0.2);
 }
 
-/* ===================================================================== the city outside (city.ts) */
-
-/** The city's pixels, painted by a worker; on the page itself where workers can't paint. */
-function cityPixels(z0: number): Promise<Uint8Array<ArrayBuffer>> {
-  if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return Promise.resolve().then(() => paintCity(z0));
-  return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
-    const worker = new Worker(new URL("./city.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<Uint8Array<ArrayBuffer>>) => { worker.terminate(); resolve(e.data); };
-    worker.onerror = e => { e.preventDefault(); worker.terminate(); reject(new Error(e.message)); };
-    worker.postMessage(z0);
-  }).catch(() => paintCity(z0));
-}
-
-function cityTexture(pixels: Uint8Array<ArrayBuffer>) {
-  const t = new THREE.DataTexture(pixels, A, A, THREE.RGBAFormat);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
-
 /* ===================================================================== prints */
 
 /** Paint inside one atlas rectangle; its background bleeds 6 px out so mip levels don't pick up neighbours. */
@@ -567,6 +565,10 @@ function* paintPrints(g: Ctx, F: OfficeFonts, before: boolean) {
   inTile(g, TILE.exit, "#0b8a3c", (w, h) => {
     g.fillStyle = "#eafff0"; g.font = "bold 104px Arial, Helvetica, sans-serif";     // matches the ceiling sign
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("EXIT", w / 2, h / 2 + 6);
+  });
+  inTile(g, TILE.room1, "#0c1c3a", (w, h) => {               // lit from behind like the EXIT sign, so painted darker than it looks
+    g.fillStyle = "#c9d6ea"; g.textAlign = "center"; g.textBaseline = "middle";
+    fit(g, "ROOM 1", w - 70, 170, px => `800 ${px}px ${F.sans}`); g.fillText("ROOM 1", w / 2, h / 2 + 8);
   });
   inTile(g, TILE.stair, "#1d3767", (w, h) => {
     g.fillStyle = "#fff"; g.font = `800 46px ${F.sans}`; g.fillText("STAIR 2", 18, 58);
