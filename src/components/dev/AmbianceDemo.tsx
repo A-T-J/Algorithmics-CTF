@@ -164,7 +164,7 @@ export default function AmbianceDemo() {
       stopKeeping = keepAll(() => [...(wanted.current ? FILES[wanted.current] : []), ...SHORT_FIRST.flatMap(n => FILES[n])], setStored);
       if (!built) return;
       life.current = createLife(o.scene, fonts.mono);
-      body = createBodyWatch(o.scene, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
+      body = createBodyWatch(() => o.body, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
     }, 0);
     const pending = timers.current;
     return () => {

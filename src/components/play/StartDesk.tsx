@@ -9,6 +9,7 @@ import TitleBar from "@/components/crt/TitleBar";
 import CodeEditor from "@/components/game/CodeEditor";
 import Output from "@/components/game/Output";
 import type { Kind, Line } from "@/components/game/useRun";
+import { toggleMute, useMuted } from "@/lib/game/sounds";
 import { heistCompletions } from "@/lib/heist/completions";
 import { hintFor } from "@/lib/heist/hints";
 import { OFFICE_MODULES } from "@/lib/heist/modules";
@@ -46,6 +47,7 @@ export default function StartDesk({ active, signal, feed, still, perform, onType
 }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
+  const muted = useMuted();
   const [python, setPython] = useState<runner.RunnerPhase>("loading");
   const [say, setSay] = useState("");
   const alive = useRef(true), editor = useRef<HTMLDivElement>(null);
@@ -142,7 +144,7 @@ export default function StartDesk({ active, signal, feed, still, perform, onType
           {say && <p aria-live="polite" className="osd pointer-events-none text-ph-hi" style={{ position: "absolute", left: 12, top: 20, maxWidth: "70%", background: "rgb(6 16 8 / 0.9)", padding: "0 1ch" }}>ALGOBOT&gt; {say}</p>}
         </Panel>
       </main>
-      <KeyBar active={active} keys={[{ key: "F5", label: "Run", onPress: run }, { key: "F9", label: "Leave PC", onPress: onLeave }]} />
+      <KeyBar active={active} keys={[{ key: "F5", label: "Run", onPress: run }, { key: "F7", label: muted ? "Sound on" : "Mute", onPress: toggleMute }, { key: "F9", label: "Leave PC", onPress: onLeave }]} />
     </Screen>
   );
 }

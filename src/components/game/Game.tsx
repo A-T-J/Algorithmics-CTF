@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { errorText, type Run } from "@/lib/api";
 import { useHeist, type Heist } from "@/lib/game/heist";
 import type { MonitorHandle } from "@/lib/game/monitor";
+import { toggleMute, useMuted } from "@/lib/game/sounds";
 import { heistCompletions } from "@/lib/heist/completions";
 import { modules as modulesIn } from "@/lib/heist/modules";
 import type { DemoRoom, RobotCommand } from "@/lib/heist/protocol";
@@ -75,7 +76,7 @@ export default function Game({ active, rooms, heist, session, monitor: cameras, 
       return m && { ...m, robot: { ...m.robot, play: cmd => m.robot.play(placed(cmd)) } };
     },
   }));
-  const program = useRun(monitor);
+  const program = useRun(monitor), muted = useMuted();
   const { phase, print } = program;
   const event = useEventState(session), over = !!useClock(session && event ? session.endsAt : null)?.over;
   const extensions = useMemo(() => [heistCompletions(modulesIn({ rows: spec.lock!.rows > 1, words: !!spec.words, rooms: true }))], [spec]);
@@ -220,6 +221,7 @@ export default function Game({ active, rooms, heist, session, monitor: cameras, 
           ...(phase === "replaying" ? [{ key: "Escape", label: "Skip", onPress: program.skip }] : []),
           { key: "F2", label: side === "modules" ? "Cameras" : "Modules", onPress: () => setSide(s => (s === "modules" ? null : "modules")) },
           ...(session ? [{ key: "F4", label: side === "scores" ? "Cameras" : "Scores", onPress: () => setSide(s => (s === "scores" ? null : "scores")) }] : []),
+          { key: "F7", label: muted ? "Sound on" : "Mute", onPress: toggleMute },
           { key: "F8", label: resetArmed ? "Press again to reset" : "Reset", onPress: reset },
           { key: "F9", label: "Leave PC", onPress: onLeave },
         ]}

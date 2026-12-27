@@ -3,6 +3,7 @@ import type { Face, RobotCommand } from "@/lib/heist/protocol";
 import type { Bot } from "@/lib/prologue/bot";
 import { blend, wrap } from "@/lib/prologue/walker";
 import { route, STATIONS, type P, type Way } from "./map";
+import { keySound } from "./sounds";
 import type { Robot } from "./types";
 
 /*
@@ -250,7 +251,8 @@ export function createRobot(bot: Bot, o: { onRide?: (from: "low" | "high") => Pr
       const { x, y, z } = lock().key;
       keyPoint.set(x, y, z);
       reachGoal = 1; typeT = 0; typeN = n;
-      return { len: 0.35 + 0.12 * n, cut: true, tick: t => { typeT = t; }, end: () => { reachGoal = 0; typeT = -1; end?.(); } };
+      let down = 0;                                  // keys so far; each is heard as his finger gets there (applyArm)
+      return { len: 0.35 + 0.12 * n, cut: true, tick: t => { typeT = t; if (down < n && t > 0.39 + 0.12 * down) { down++; keySound(); } }, end: () => { reachGoal = 0; typeT = -1; end?.(); } };
     }),
   ];
 

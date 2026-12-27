@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MonitorHandle } from "@/lib/game/monitor";
+import { lockSounds } from "@/lib/game/sounds";
 import { createDirector, type Director, type LockView, type SpeedMode } from "@/lib/heist/director";
 import { errorText } from "@/lib/api";
 import { hintFor } from "@/lib/heist/hints";
@@ -124,6 +125,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
 
       function begin(spec: RunSpec, named = false) {
         let told = false;
+        const hear = lockSounds(spec.lock?.rows ?? 1, spec.sticky);
         const opened = () => { if (!told) { told = true; onOpen?.(did); } };
         if (!named) print(`$ python ${spec.file}\n`, "cmd");
         setPhase("running");
@@ -138,7 +140,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
               sayTimer.current = setTimeout(() => setSay(""), 1200 + 50 * text.length);
             } else print(kind === "sys" ? `${text}\n` : text, kind);
           },
-          lock: v => { if (live()) setView(v); },
+          lock: v => { if (live()) { setView(v); hear(v); } },
           robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
           setRate: r => monitor.current?.robot.setRate(r),
           camera: view => { if (live()) onCamera?.(view); },

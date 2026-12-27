@@ -6,6 +6,7 @@ import { errorText } from "@/lib/api";
 import { crewMember } from "@/lib/crew/roster";
 import { createHeist, type Heist } from "@/lib/game/heist";
 import type { MonitorHandle } from "@/lib/game/monitor";
+import { doorSound, keySound, lockSounds, openSounds, setMusic, useMuted } from "@/lib/game/sounds";
 import { roomsFor } from "@/lib/game/tasks";
 import type { LockView } from "@/lib/heist/director";
 import { createHandLock, type HandLock } from "@/lib/heist/handLock";
@@ -72,7 +73,7 @@ export default function PlayScreen() {
   const [visit, setVisit] = useState(0);           // Next keeps a page you leave, with its state: back here is a new visit
   const [holding, setHolding] = useState(false);   // Tab is down, to skip the film
   const [notice, setNotice] = useState<string | null>(null);
-  const router = useRouter();
+  const router = useRouter(), muted = useMuted();
 
   /** the office's canvas back where it was, before anyone sees the office again */
   const giveBack = useCallback(() => {
@@ -112,7 +113,10 @@ export default function PlayScreen() {
         if (connected) { his.add(cam); pad.show(BOT, Array.from(BOT, () => true)); } else if (his.delete(cam)) pad.show("");
         pad.light(s.opened[cam] ? "open" : connected ? "busy" : "locked");
       }
+      let doors = heist.state.opened;
       const offs = [heist.subscribe(s => {
+        if (s.opened.some((o, i) => o && !doors[i])) doorSound();
+        doors = s.opened;
         place.current?.office.rooms?.setOpened(s.opened);
         ROOM_NAMES.forEach((_, cam) => dress(cam));
       })];
@@ -136,12 +140,13 @@ export default function PlayScreen() {
       const lockOf = (cam: number, codes?: () => LockSpec, tried?: (v: LockView) => void): HandLock | null => {
         const room = rooms.find(r => r.cam === cam);
         if (!room?.spec.lock) return null;
-        const l = createHandLock(room.spec.lock, room.spec.sticky, codes);
+        const l = createHandLock(room.spec.lock, room.spec.sticky, codes), hear = lockSounds(room.spec.lock.rows, room.spec.sticky);
         return {
           spec: l.spec,
           get view() { return l.view; },
           check(guess: string) {
             const v = l.check(guess);
+            hear(v);
             if (v.alarm) place.current?.office.rooms?.alarm(cam);
             tried?.(v);
             return v;
@@ -269,6 +274,10 @@ export default function PlayScreen() {
     paint();
   }, [page1, paint]);
 
+  // its sound (lib/game/sounds.ts): the air and your own steps from the start, the music once you play
+  useEffect(() => (ready ? openSounds(() => place.current?.office.body ?? null) : undefined), [ready]);
+  useEffect(() => setMusic(ready && !film), [ready, film]);
+
   // with the office on screen, Python downloads in the background (it is needed once you sit down)
   useEffect(() => {
     if (!ready) return;
@@ -335,7 +344,7 @@ export default function PlayScreen() {
           <span aria-hidden="true" style={{ ...LIT, clipPath: `inset(0 ${holding ? 0 : 100}% 0 0)`, transition: `clip-path ${holding ? HOLD_MS : 150}ms linear` }}>{SKIP_TEXT}</span>
         </p>
       )}
-      {walking && <div style={HINT}>Click to look around · WASD move · Shift run</div>}
+      {walking && <div style={HINT}>Click to look around · WASD move · Shift run · F7 {muted ? "sound on" : "mute"}</div>}
       {/* what to do; at the PC, the key that does it */}
       {walking && <p style={PROMPT}>{notice ?? (near ? DOES[near] : thirsty ? "[E] DRINK WATER" : "Get AlgoBot into ADAM's vault from your PC.")}</p>}
       {/* close up at a lock: type on it by hand. A click must not take the mouse for looking around: Esc would only free it */}
@@ -343,7 +352,7 @@ export default function PlayScreen() {
       {typed && hand && (
         <HandLockHud
           key={`${visit}:${lock}`} name={typed.name} brief={typed.byHand} spec={typed.spec} lock={hand}
-          onPress={ch => pad()?.press(ch)} onText={(text, right) => pad()?.show(text, right)}
+          onPress={ch => { pad()?.press(ch); keySound(); }} onText={(text, right) => pad()?.show(text, right)}
           onOpen={() => { game?.heist.open(typed.cam); place.current?.office.rooms?.leave(); }}
           onAlarm={() => place.current?.office.rooms?.alarm(null)}
           onLeave={() => place.current?.office.rooms?.leave()}

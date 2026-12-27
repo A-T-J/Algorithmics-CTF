@@ -1,6 +1,7 @@
 import { asset, assetsIn, PYODIDE_FILES } from "@/lib/assets";
 import { avatarUrl, clipsUrl, previewUrl, ROSTER } from "@/lib/crew/roster";
 import { castUrls } from "@/lib/prologue/cast";
+import { PICKED_URLS } from "@/lib/sound";
 import { loadPlayer } from "@/lib/storage";
 
 /*
@@ -93,4 +94,5 @@ export async function warmUpGame(prefetch: (href: string) => void) {
   ]);
   await warm(ROSTER.map(p => previewUrl(p.id)));             // everyone on /crew (~6 MB), once what everybody needs is in
   await preloadPython();
+  await warm(PICKED_URLS);                                   // the sounds (~4 MB): the game works without them
 }

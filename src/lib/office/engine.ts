@@ -141,6 +141,8 @@ export interface OfficeRooms {
 }
 
 export interface OfficeHandle {
+  /** the body the player walks in, once it is there */
+  readonly body: THREE.Object3D | null;
   /** zoom into his monitor and log in as this name */
   signIn(name: string): void;
   /** back to the office */
@@ -682,6 +684,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
 
   const handle: OfficeHandle = {
     scene,
+    get body() { return w?.explore?.model ?? null; },
     get rooms() { return rooms ??= w && roomsOf(w); },
     built,
     get lost() { return lost; },

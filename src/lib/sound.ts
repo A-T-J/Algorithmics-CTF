@@ -84,24 +84,33 @@ export const PICKED: Partial<Record<SoundName, Candidate>> = {
   alarm: picked("237423", "Alert 1", "plasterbrain", 4),
 };
 
+/** the files of the first set that are among them */
+export const PICKED_FIRST: readonly FirstFile[] = ["chair-a", "chair-up", "lock"];
+/** what to have in the cache before the game */
+export const PICKED_URLS = [...Object.values(PICKED).flatMap(c => c.url ?? []), ...PICKED_FIRST.map(f => asset(`/assets/sounds/${f}.mp3`))];
+
 type Hit = { at: number; dur: number; loudest: number };
 interface Clip { buffer: AudioBuffer; whole: Hit; hits: Hit[] }
 
-export function createSound() {
+/** a file: one of ours, or a candidate's from Freesound */
+const fileOf = (url: string) => (url.startsWith("/") ? fetch(url).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); }) : recording(url));
+
+/** `files`: which of the first set's to have */
+export function createSound(files: readonly FirstFile[] = FILES) {
   const ctx = new AudioContext({ latencyHint: "interactive" });
   const gain = (v: number, to: AudioNode) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
   const master = gain(0, ctx.destination);
   let volume = 0.6, muted = false, closed = false;
   const setLevel = () => master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05);
   setLevel();
-  const first = createFirstSet(ctx, master);
+  const first = createFirstSet(ctx, master, files);
 
   /* ---------- recordings, decoded: the last 16 are kept (a long one is 15 MB) ---------- */
   const clips = new Map<string, Promise<Clip | null>>();
   function load(c: Candidate, kind: Kind) {
     let clip = clips.get(c.id);
     if (!clip) {
-      clip = recording(c.url!).then(async file => {
+      clip = fileOf(c.url!).then(async file => {
         const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
         return { buffer, ...listen(buffer, kind.each) };
       }).catch(e => {
@@ -139,7 +148,7 @@ export function createSound() {
   function loop(c: Candidate, { level, melt }: Kind) {
     const out = gain(0, master), src = ctx.createBufferSource();
     let over = false;
-    void recording(c.url!).then(async file => {
+    void fileOf(c.url!).then(async file => {
       const whole = await ctx.decodeAudioData(await file.arrayBuffer());
       if (over || closed) return;
       const b = melt && whole.duration > melt * 3 ? melted(ctx, whole, melt) : whole;
@@ -332,6 +341,7 @@ function listen(b: AudioBuffer, each?: number): { whole: Hit; hits: Hit[] } {
    The first set, exactly as it was: soft beds and notes made here, and a few recordings
    ===================================================================== */
 const FILES = ["air", "city", "guitar", "steps", "chair-a", "chair-b", "chair-up", "lock", "vault", "phone"] as const;
+type FirstFile = (typeof FILES)[number];
 /** loops with no seam: seconds, starting PAD into the file (it carries a little of itself on both sides) */
 const LOOP = { air: 40, city: 57 }, PAD = 0.1;
 /** notes for places found: a scale with no sour notes in any order */
@@ -339,7 +349,7 @@ const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 /** the radio stands on the desk in front of yours; its song, then a rest (s) */
 const RADIO = { x: 0.35, z: -2.8 }, RADIO_REST = 25;
 
-function createFirstSet(ctx: AudioContext, master: AudioNode) {
+function createFirstSet(ctx: AudioContext, master: AudioNode, files: readonly FirstFile[]) {
   const gain = (v: number, to: AudioNode) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
   const filter = (type: BiquadFilterType, hz: number, to: AudioNode, q = 0.7) => {
     const f = ctx.createBiquadFilter();
@@ -350,7 +360,7 @@ function createFirstSet(ctx: AudioContext, master: AudioNode) {
   const buffers = new Map<string, AudioBuffer>(), listener = { x: 0, z: 0, yaw: 0 };
   let move: (() => void) | null = null, hiss: AudioBuffer | null = null, lastStep = -1;
 
-  const ready = Promise.all(FILES.map(async f => {
+  const ready = Promise.all(files.map(async f => {
     try { buffers.set(f, await ctx.decodeAudioData(await (await fetch(asset(`/assets/sounds/${f}.mp3`))).arrayBuffer())); }
     catch { /* that one stays silent */ }
   })).then(() => {});
