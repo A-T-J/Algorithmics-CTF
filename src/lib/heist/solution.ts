@@ -1,14 +1,15 @@
 /*
- * The programs that open a room, written from its settings. The first is the simplest one that always gets there
- * before the alarm, in the same Python as the starters (rooms.ts): lists, while, for over lists, enumerate, if.
- * The others are for students who have not had enumerate: one with range, one with an if for every character.
- * The Fibonacci sequence is worked out instead of searched for: as text, which is shorter, and as a list.
+ * The programs that open a room, written from its settings, the easiest to teach first: with range, then with an if
+ * for every character. Not every student has had enumerate, so that one comes after them.
+ * The Fibonacci sequence is worked out instead of searched for: as text, which is shorter, and as a list. So is a code
+ * that counts: with the rows that repeat, where that is short, and with a counter.
  */
 import { comment, fibonacci, GROUPS, KEY_GROUPS, keysOf, shape, writtenOut, type RoomSettings } from "./settings";
 
 interface Plan {
-  /** one: one character of the lock after another. all: the same character everywhere at once. text, list: the Fibonacci sequence, added up */
-  way: "one" | "all" | "text" | "list";
+  /** one: one character of the lock after another. all: the same character everywhere at once. text, list: the Fibonacci sequence,
+   *  added up. repeat, count: a code that counts, as rows that come again and with a counter */
+  way: "one" | "all" | "text" | "list" | "repeat" | "count";
   /** the characters it tries, when it has to try fewer than the whole keypad */
   letters: string | null;
   /** the most tries it can need */
@@ -19,21 +20,24 @@ interface Plan {
 
 /** a program stops after 20,000 checks (MAX_CHECKS in prelude.ts) */
 const MOST_CHECKS = 20_000;
+const budgetOf = (s: RoomSettings) => Math.min(s.tries ?? Infinity, MOST_CHECKS);
+
+/** Of a lock that counts: after how many rows it is the same again, if that is one or two and they fill the lock. Otherwise 0. */
+function repeats({ rows, length }: RoomSettings): number {
+  const every = length === 10 ? 1 : length === 5 ? 2 : 0;
+  return every && rows > every && rows % every === 0 ? every : 0;
+}
 
 function plan(s: RoomSettings): Plan {
   if (s.fibonacci) return { way: s.rows > 1 ? "list" : "text", letters: null, tries: 1, fits: true };
-  const keys = keysOf(s).length, { rows, length, code } = shape(s);
-  const budget = Math.min(s.tries ?? Infinity, MOST_CHECKS);
+  if (s.counting) return { way: repeats(s) ? "repeat" : "count", letters: null, tries: 1, fits: true };
+  const keys = keysOf(s).length, { code } = shape(s), budget = budgetOf(s);
   const last = s.sticky ? 0 : 1;                      // the whole code, checked at the end; with sticky the lock opens by itself
-
-  // where right characters stay lit there is nothing to save, so the same character everywhere is also the simplest
-  const each = rows * length * keys + last;
-  if (!s.sticky && each <= budget) return { way: "one", letters: null, tries: each, fits: true };
   if (keys + last <= budget || !code) return { way: "all", letters: null, tries: keys + last, fits: keys + last <= budget };
 
   // your own code: try only the kinds of keys it is made of, or if that is still too many, only its own characters
   const own = [...code];
-  const kinds = keysOf({ ...s, code: null, keys: GROUPS.filter(g => own.some(c => KEY_GROUPS[g].chars.includes(c))) });
+  const kinds = keysOf({ ...s, code: null, word: false, keys: GROUPS.filter(g => own.some(c => KEY_GROUPS[g].chars.includes(c))) });
   const letters = kinds.length + last <= budget ? kinds : [...new Set(own)].sort().join("");
   return { way: "all", letters, tries: letters.length + last, fits: letters.length + last <= budget };
 }
@@ -41,6 +45,8 @@ function plan(s: RoomSettings): Plan {
 /** How the solution works and what it costs, in a sentence. */
 export function explain(s: RoomSettings, { way, letters, tries, fits }: Plan = plan(s)): string {
   if (way === "text" || way === "list") return `It works out the whole sequence first, as ${way === "text" ? "text" : "a list"}, so it needs only 1 try.`;
+  if (way === "repeat") return "It adds the rows that repeat, again and again, so it needs only 1 try.";
+  if (way === "count") return "It counts with i and keeps the last digit, so 10 is 0. It needs only 1 try.";
   const how = way === "one" ? "One character at a time" : letters ? "Only the keys the code uses, everywhere at once" : "The same character everywhere at once";
   if (!fits) return `${how}: up to ${tries} tries, but the alarm goes off after ${s.tries}.`;
   return `${how}: at most ${tries}${s.tries == null ? "" : ` of the ${s.tries}`} tries.`;
@@ -119,6 +125,27 @@ function addUpList(many: boolean): string[] {
   ];
 }
 
+/** A code that counts, for a lock whose rows repeat: the loop adds them, already written out. */
+function addRows(s: RoomSettings): string[] {
+  const every = repeats(s), { length, code } = shape(s);
+  const row = (r: number) => `guess.append([${[...code!.slice(r * length, (r + 1) * length)].map(d => `"${d}"`).join(", ")}])`;
+  return ["guess = []", `for i in range(${s.rows / every}):`, ...indent(Array.from({ length: every }, (_, r) => row(r))), "", "lock.check(guess)"];
+}
+
+/** The same for any lock, one digit after another. */
+const countUp = (many: boolean): string[] => (many ? [
+  "i = 1",
+  "guess = []",
+  "for r in range(lock.number_of_rows):",
+  "    row = []",
+  "    for n in range(lock.length):",
+  "        row.append(str(i % 10))",
+  "        i = i + 1",
+  "    guess.append(row)",
+  "",
+  "lock.check(guess)",
+] : ["guess = []", "for i in range(1, lock.length + 1):", "    guess.append(str(i % 10))", "", "lock.check(guess)"]);
+
 /** How the characters that were right get from `result` into `code`. ifs: an if for every character, for a small lock */
 type Save = "enumerate" | "range" | "ifs";
 
@@ -137,7 +164,8 @@ function saveRight(s: RoomSettings, save: Save): string[] {
 }
 
 function allAtOnce(s: RoomSettings, keys: string, save: Save): string[] {
-  const many = shape(s).rows > 1, short = writtenOut(s, "letter");   // the guess written out, for a small lock
+  const many = shape(s).rows > 1;
+  const short = s.word ? "letter * lock.length" : writtenOut(s, "letter");   // the guess in one go: a word is text, and a small lock is written out
   return [
     `for letter in ${keys}:`,
     ...(short ? [] : indent(filled("guess", "letter", many))),
@@ -145,21 +173,25 @@ function allAtOnce(s: RoomSettings, keys: string, save: Save): string[] {
   ];
 }
 
-/** Every solution, as Python, the intended one first. Where right characters stay lit there is nothing to save, so there is only one. */
+/** Every solution, as Python, in the order the host sees them. Where right characters stay lit there is nothing to save, so there is only one. */
 export function solutions(s: RoomSettings): string[] {
   const first = plan(s);
+  if (first.way === "repeat") return [write(s, first), write(s, { ...first, way: "count" })];
+  if (first.way === "count") return [write(s, first)];
   if (first.way === "text") return [write(s, first), write(s, { ...first, way: "list" })];
   if (s.sticky || first.way === "list") return [write(s, first)];
-  // where there are tries enough for one character at a time, there are for this too
-  const all: Plan = first.way === "all" ? first : { ...first, way: "all", tries: keysOf(s).length + 1 };
-  const saves: Save[] = writtenOut(s, "") == null ? ["enumerate", "range"] : ["enumerate", "range", "ifs"];
-  return [...(first === all ? [] : [write(s, first)]), ...saves.map(save => write(s, all, save))];
+  const saves: Save[] = writtenOut(s, "") == null ? ["range", "enumerate"] : ["range", "ifs", "enumerate"];
+  // the slow way, where there are tries enough for it
+  const { rows, length } = shape(s), tries = rows * length * keysOf(s).length + 1;
+  const slow: Plan[] = tries <= budgetOf(s) ? [{ way: "one", letters: null, tries, fits: true }] : [];
+  return [...saves.map(save => write(s, first, save)), ...slow.map(p => write(s, p))];
 }
 
-function write(s: RoomSettings, p: Plan, save: Save = "enumerate"): string {
+function write(s: RoomSettings, p: Plan, save: Save = "range"): string {
   const { way, letters } = p, many = shape(s).rows > 1, blank = writtenOut(s, "'?'");
   const keys = letters == null ? "lock.possible_characters" : "letters";
-  const sequence = way === "text" ? addUpText(shape(s).length) : way === "list" ? addUpList(many) : null;
+  const sequence = way === "text" ? addUpText(shape(s).length) : way === "list" ? addUpList(many)
+    : way === "repeat" ? addRows(s) : way === "count" ? countUp(many) : null;
   const search = way === "one" ? oneAtATime(keys, many) : allAtOnce(s, keys, save);
   return [
     comment(explain(s, p)),

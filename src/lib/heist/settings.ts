@@ -27,6 +27,10 @@ export interface RoomSettings {
   code: string | null;
   /** the code is the digits of 1, 1, 2, 3, 5, 8, 13... as many as fit in the lock (setups saved before this don't say) */
   fibonacci?: boolean;
+  /** the code counts, 1, 2, 3... 9, 0, and starts again until the lock is full (nor this) */
+  counting?: boolean;
+  /** `code` is one word, and the keypad has only letters (nor this) */
+  word?: boolean;
   /** random codes only: which kinds of keys the code is made of (also `lock.possible_characters`) */
   keys: KeyGroup[];
   /** not for your own code: 1 = the lock is a list of characters; more = a list of rows, each one a list of characters */
@@ -49,7 +53,8 @@ export interface Settings {
 
 export interface SavedSetup { name: string; rooms: RoomSettings[] }
 
-export const LIMITS = { rows: [1, 12], length: [1, 40], tries: [1, 999], note: 90 } as const;
+/** `counting`: more rows, so that nobody types them by hand, but short ones, which are shown in the starter */
+export const LIMITS = { rows: [1, 12], length: [1, 40], tries: [1, 999], note: 90, counting: { rows: [1, 14], length: [1, 10] } } as const;
 
 export const ROOM_NAMES: readonly string[] = ROOMS.map(r => r.name);
 
@@ -64,9 +69,28 @@ export const DEFAULT: Settings = {
   ],
 };
 
+/** Where a room's code comes from. */
+export type CodeKind = "random" | "own" | "fibonacci" | "counting" | "word";
+export const codeKind = (s: RoomSettings): CodeKind =>
+  s.fibonacci ? "fibonacci" : s.counting ? "counting" : s.code == null ? "random" : s.word ? "word" : "own";
+
+/**
+ * What changes in a room when another kind of code is picked. Counting and the word are whole puzzles: they bring a
+ * lock and an alarm that suit them, and leaving them brings back the ones the room has by default (`usual`).
+ */
+export function pickCode(s: RoomSettings, kind: CodeKind, usual: RoomSettings): Partial<RoomSettings> {
+  const is = { code: null, fibonacci: kind === "fibonacci", counting: kind === "counting", word: kind === "word" };
+  const note = s.note === usual.note ? "" : s.note;     // the default one is a clue to the default code
+  if (kind === "counting") return { ...is, rows: 14, length: 5, tries: 5, sticky: false, note };
+  if (kind === "word") return { ...is, code: "ILoveCoffee", tries: 60, sticky: true, note };
+  const { rows, length, tries, sticky } = s.counting || s.word ? usual : s, lock = { rows, length, tries, sticky };
+  return { ...is, ...lock, code: kind === "own" ? sampleCode({ ...s, ...lock }) : null };
+}
+
 /** The keys on the keypad (`lock.possible_characters`), in ASCII order. Your own code gets the whole keypad, so it gives nothing away. */
 export function keysOf(s: RoomSettings): string {
-  if (s.fibonacci) return CHARSETS.digits;
+  if (s.fibonacci || s.counting) return CHARSETS.digits;
+  if (s.word) return KEY_GROUPS.upper.chars + KEY_GROUPS.lower.chars;
   if (s.code != null) return CHARSETS.printable;
   return [...GROUPS.filter(g => s.keys.includes(g)).flatMap(g => [...KEY_GROUPS[g].chars])].sort().join("");
 }
@@ -81,6 +105,7 @@ export function fibonacci(count: number): string {
 /** The lock's rows, and its code if that is the same every Run: row after row, short rows of your own filled up with spaces. */
 export function shape(s: RoomSettings): { rows: number; length: number; code: string | null } {
   if (s.fibonacci) return { rows: s.rows, length: s.length, code: fibonacci(s.rows * s.length).slice(0, s.rows * s.length) };
+  if (s.counting) return { rows: s.rows, length: s.length, code: Array.from({ length: s.rows * s.length }, (_, i) => (i + 1) % 10).join("") };
   const lines = (s.code ?? "").replace(/\n+$/, "").split("\n");
   const length = Math.max(...lines.map(l => l.length));
   if (!length) return { rows: s.rows, length: s.length, code: null };
@@ -89,7 +114,7 @@ export function shape(s: RoomSettings): { rows: number; length: number; code: st
 
 /** A random code from the room's keys (to start "my own code" with something). */
 export function sampleCode(s: RoomSettings): string {
-  const keys = keysOf({ ...s, code: null, fibonacci: false }) || CHARSETS.upperDigits;
+  const keys = keysOf({ ...s, code: null, fibonacci: false, counting: false, word: false }) || CHARSETS.upperDigits;
   const row = () => Array.from({ length: s.length }, () => keys[Math.floor(Math.random() * keys.length)]).join("");
   return Array.from({ length: s.rows }, row).join("\n");
 }
@@ -102,16 +127,26 @@ function size(s: RoomSettings): string {
 
 const SAME_CODE = "The code is the same every Run.", NEW_CODE = "New code on every Run.", EACH_RUN = new RegExp(` ?(${SAME_CODE}|${NEW_CODE})`);
 const FIBONACCI = "The code is the digits of the Fibonacci sequence: 1, 1, 2, 3...";
+const COUNTING = "The code counts: 1, 2, 3... 9, 0, and starts again.";
+
+/** "11 letters, capital and small", for a word */
+function letters(word: string): string {
+  const both = word !== word.toLowerCase() && word !== word.toUpperCase();
+  return `${word.length} letter${word.length === 1 ? "" : "s"}${both ? ", capital and small" : ""}`;
+}
+const alarm = (s: RoomSettings) => (s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} ${s.tries === 1 ? "try" : "tries"}.`);
+const lit = (s: RoomSettings) => (s.sticky ? [`Right ${s.word ? "letters" : "characters"} stay lit.`] : []);
+const clue = (s: RoomSettings) => (s.note.trim() ? [s.note.trim()] : []);
 
 /** The room's rules in sentences, written from the numbers. `hand`: for somebody at the keypad, who doesn't press Run. */
 function facts(s: RoomSettings, hand = false): string[] {
   const { code } = shape(s);
   return [
-    `${size(s)}, ${keysOf(s).length} keys on the keypad.`,
-    s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} ${s.tries === 1 ? "try" : "tries"}.`,
-    ...(s.fibonacci ? [FIBONACCI] : hand ? [] : [code ? SAME_CODE : NEW_CODE]),
-    ...(s.sticky ? ["Right characters stay lit."] : []),
-    ...(s.note.trim() ? [s.note.trim()] : []),
+    s.word && code ? `${letters(code)}.` : `${size(s)}, ${keysOf(s).length} keys on the keypad.`,
+    alarm(s),
+    ...(s.fibonacci ? [FIBONACCI] : s.counting ? [COUNTING] : hand ? [] : [code ? SAME_CODE : NEW_CODE]),
+    ...lit(s),
+    ...clue(s),
   ];
 }
 
@@ -121,8 +156,10 @@ export const describe = (s: RoomSettings): string => facts(s).join(" ");
 /** A room in a few words, for lists of rooms. */
 export function summary(s: RoomSettings): string {
   if (!s.on) return "skipped";
+  const { code } = shape(s);
   return [
-    s.fibonacci ? `fibonacci sequence, ${size(s)}` : shape(s).code ? `own code, ${size(s)}` : `${size(s)}, ${keysOf(s).length} keys`,
+    s.fibonacci ? `fibonacci sequence, ${size(s)}` : s.counting ? `counting, ${size(s)}`
+      : s.word && code ? `secret word, ${letters(code)}` : code ? `own code, ${size(s)}` : `${size(s)}, ${keysOf(s).length} keys`,
     s.tries == null ? "no alarm" : `${s.tries} tries`,
     s.sticky && "right ones stay lit",
   ].filter(Boolean).join(", ");
@@ -178,12 +215,36 @@ function oneCheck(s: RoomSettings): string | null {
 /** A Python comment, wrapped to fit the editor. */
 export const comment = (text: string) => text.replace(/(\S.{0,53}(?=\s|$)|\S+)\s*/g, "# $1\n").trimEnd();
 
+/** The first rows of a lock that counts, as the list they are: enough to see how it goes on. */
+function picture(s: RoomSettings): string[] {
+  const { rows, length, code } = shape(s), shown = Math.min(rows, 4);
+  const row = (r: number) => `[${[...code!.slice(r * length, (r + 1) * length)].join(", ")}]`;
+  if (rows === 1) return [row(0)];
+  return Array.from({ length: shown }, (_, r) => (r ? " " : "[") + row(r) + (r < shown - 1 ? "," : rows > shown ? ", ... ]" : "]"));
+}
+
+/** What the starter of a whole puzzle says, and the code under it. Null for the other kinds of code. */
+function puzzle(s: RoomSettings): { says: string[]; code: string } | null {
+  const { rows, code } = shape(s);
+  if (s.counting) {
+    return {
+      says: [`This lock is ${rows === 1 ? "one list" : `a list of ${rows} rows`}:`, ...picture(s), 'Every digit is text: "1", not 1.', ...clue(s)],
+      code: "guess = []\n\nlock.check(guess)\n",
+    };
+  }
+  if (!s.word || !code) return null;
+  return {
+    says: [`The code is ${letters(code)}.`, ...lit(s), "lock.possible_characters is a list of all the letters.", ...(s.tries == null ? [] : [alarm(s)]), ...clue(s)],
+    code: "print(lock.possible_characters)\nguess = []\n\nlock.check(guess)\n",
+  };
+}
+
 /** The code in the editor at first: the room's own while it has the default numbers, which that one states; otherwise written from the settings. */
 function starter(i: number, s: RoomSettings): string {
   const own = ROOMS[i].starter;
   if (lockOf(s) === lockOf(DEFAULT.rooms[i])) return own;
-  const many = shape(s).rows > 1;
-  const comments = [
+  const many = shape(s).rows > 1, ready = puzzle(s);
+  const comments = ready ? [] : [
     ...facts(s),
     ...(many ? ["The lock is a list of rows, and every row is a list of characters."] : []),
     ...(s.fibonacci ? [
@@ -195,12 +256,13 @@ function starter(i: number, s: RoomSettings): string {
   return [
     own.split("\n", 1)[0],                           // "# Task 1 - The front door"
     ...comments.map(comment),
+    ...(ready?.says.map(line => (line.length > 54 ? comment(line) : `# ${line}`)) ?? []),      // the picture keeps its spaces
     "",
     "import algobot",
     "import lock",
     "",
     "algobot.connect_to_lock()",
-    s.fibonacci ? EMPTY : oneCheck(s) ?? (many ? MANY_ROWS : ONE_ROW),
+    ...(ready ? [`\n${ready.code}`] : [s.fibonacci ? EMPTY : oneCheck(s) ?? (many ? MANY_ROWS : ONE_ROW)]),
   ].join("\n");
 }
 
@@ -234,7 +296,7 @@ export function playable({ number, name, brief, starter, file, lock, sticky, wor
 /** All four rooms, the ones that are off included (see RoomSettings.on). */
 export const buildRooms = (rooms: RoomSettings[]): DemoRoom[] => rooms.map(buildRoom);
 
-const values = (rooms: RoomSettings[]) => JSON.stringify(rooms.map(r => [r.on, r.code, !!r.fibonacci, r.keys, r.rows, r.length, r.tries, r.sticky, r.note]));
+const values = (rooms: RoomSettings[]) => JSON.stringify(rooms.map(r => [r.on, r.code, !!r.fibonacci, !!r.counting, !!r.word, r.keys, r.rows, r.length, r.tries, r.sticky, r.note]));
 const sameRooms = (a: RoomSettings[], b: RoomSettings[]) => values(a) === values(b);
 
 export const isDefault = (rooms: RoomSettings[]) => sameRooms(rooms, DEFAULT.rooms);

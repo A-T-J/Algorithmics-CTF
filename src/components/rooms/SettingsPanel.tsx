@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/crt/Button";
 import Panel from "@/components/crt/Panel";
-import type { SavedSetup, Settings } from "@/lib/heist/settings";
+import { DEFAULT, type SavedSetup, type Settings } from "@/lib/heist/settings";
 import { explain, problem } from "@/lib/heist/solution";
 import RoomOptions from "./RoomOptions";
 import RoomSteps from "./RoomSteps";
@@ -37,7 +37,7 @@ export default function SettingsPanel({ settings, saved, onChange, room, onClose
           <Setups key={settings.name ?? ""} settings={settings} saved={saved} onLoad={onChange} />
           <RoomSteps rooms={settings.rooms} current={tab} onPick={setTab} />
           <RoomOptions
-            key={tab} room={s} last={s.on && settings.rooms.filter(r => r.on).length === 1}
+            key={tab} room={s} usual={DEFAULT.rooms[tab]} last={s.on && settings.rooms.filter(r => r.on).length === 1}
             onChange={patch => onChange({ ...settings, rooms: settings.rooms.map((r, i) => (i === tab ? { ...r, ...patch } : r)) })}
           />
           <div>

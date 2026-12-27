@@ -1,15 +1,17 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { GROUPS, KEY_GROUPS, keysOf, LIMITS, sampleCode, type KeyGroup, type RoomSettings } from "@/lib/heist/settings";
+import { codeKind, GROUPS, KEY_GROUPS, keysOf, LIMITS, pickCode, type CodeKind, type KeyGroup, type RoomSettings } from "@/lib/heist/settings";
 
 const LABEL = "w-[6ch] shrink-0 text-ph-dim";
 export const TEXT_BOX = "border-2 border-ph-faint bg-transparent px-[0.5ch] text-ph caret-ph outline-none placeholder:text-ph-faint focus:border-ph";
-const CODES = [
+const CODES: readonly { kind: CodeKind; label: string }[] = [
   { kind: "random", label: "random, new every Run" },
   { kind: "own", label: "my own, same every Run" },
   { kind: "fibonacci", label: "fibonacci sequence" },
-] as const;
+  { kind: "counting", label: "counting, 1 2 3 4 5" },
+  { kind: "word", label: "secret word, letters only" },
+];
 
 /** One thing to pick, drawn like the Options list: (*) or [x] picked. */
 function Pick({ type, name, on, disabled, onChange, children }: {
@@ -63,14 +65,16 @@ function Num({ label, value, range: [min, max], none = false, onChange }: {
 }
 
 /** Everything about one room, chosen by hand. A change applies at once. */
-export default function RoomOptions({ room: s, last, onChange }: {
+export default function RoomOptions({ room: s, usual, last, onChange }: {
   room: RoomSettings;
+  /** the same room by default */
+  usual: RoomSettings;
   /** it is the only room left, so it can't be skipped */
   last: boolean;
   onChange: (patch: Partial<RoomSettings>) => void;
 }) {
   const id = useId();
-  const kind = s.fibonacci ? "fibonacci" : s.code != null ? "own" : "random";
+  const kind = codeKind(s), limits = kind === "counting" ? LIMITS.counting : LIMITS;
 
   function toggle(g: KeyGroup) {
     const keys = GROUPS.filter(k => (k === g) !== s.keys.includes(k));   // in the list's order, so equal setups compare equal
@@ -93,7 +97,7 @@ export default function RoomOptions({ room: s, last, onChange }: {
               {CODES.map(c => (
                 <Pick
                   key={c.kind} type="radio" name={id} on={kind === c.kind}
-                  onChange={() => onChange({ code: c.kind === "own" ? sampleCode(s) : null, fibonacci: c.kind === "fibonacci" })}
+                  onChange={() => onChange(pickCode(s, c.kind, usual))}
                 >
                   {c.label}
                 </Pick>
@@ -113,6 +117,17 @@ export default function RoomOptions({ room: s, last, onChange }: {
             </div>
           )}
 
+          {kind === "word" && (
+            <div className="flex items-baseline gap-[1ch]">
+              <label htmlFor={`${id}-word`} className={LABEL}>word</label>
+              <input
+                id={`${id}-word`} value={s.code ?? ""} maxLength={LIMITS.length[1]} size={24} placeholder="letters only, no spaces"
+                spellCheck={false} autoComplete="off" onChange={e => onChange({ code: e.target.value })}
+                className={TEXT_BOX}
+              />
+            </div>
+          )}
+
           {kind === "random" && (
             <fieldset className="flex gap-[1ch]">
               <legend className="sr-only">keys the code can use</legend>
@@ -124,12 +139,12 @@ export default function RoomOptions({ room: s, last, onChange }: {
             </fieldset>
           )}
 
-          {kind !== "own" && (
+          {kind !== "own" && kind !== "word" && (
             <div className="flex items-baseline gap-[1ch] text-ph-dim">
               <span aria-hidden="true" className={LABEL}>lock</span>
-              <Num label="Rows" value={s.rows} range={LIMITS.rows} onChange={v => onChange({ rows: v ?? 1 })} />
+              <Num label="Rows" value={s.rows} range={limits.rows} onChange={v => onChange({ rows: v ?? 1 })} />
               {s.rows === 1 ? "row of" : "rows of"}
-              <Num label="Characters in each row" value={s.length} range={LIMITS.length} onChange={v => onChange({ length: v ?? 1 })} />
+              <Num label="Characters in each row" value={s.length} range={limits.length} onChange={v => onChange({ length: v ?? 1 })} />
               {s.length === 1 ? "character" : "characters"}
             </div>
           )}
