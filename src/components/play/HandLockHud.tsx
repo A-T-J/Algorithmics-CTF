@@ -8,8 +8,10 @@ import type { LockView } from "@/lib/heist/director";
 import type { HandLock } from "@/lib/heist/handLock";
 import type { LockSpec, RunSpec } from "@/lib/heist/protocol";
 
-/** how long OPEN and the alarm stay up, and how long a key that did nothing blinks, in ms */
-const OPEN_MS = 1200, ALARM_MS = 1800, MISS_MS = 200;
+/** how long the alarm stays up; after that it shuts the locks (PlayScreen) */
+export const ALARM_MS = 1800;
+/** how long OPEN stays up, and how long a key that did nothing blinks, in ms */
+const OPEN_MS = 1200, MISS_MS = 200;
 /** of the window's height: all this may cover, so the keypad stays clear above it; and how much of that is not the lock, in px */
 const SHARE = 0.58, AROUND = 200;
 const START = "Type your guess.", FILL = "Fill every box first.";
@@ -81,8 +83,6 @@ export default function HandLockHud(props: {
   onText(text: string, right?: boolean[]): void;
   /** this guess opened it */
   onOpen(): void;
-  /** too many tries */
-  onAlarm(): void;
   /** Esc */
   onLeave(): void;
 }) {
@@ -157,10 +157,7 @@ export default function HandLockHud(props: {
     if (now.current.phase === "open") {
       commit({ ...now.current, phase: "done" });
       props.onOpen();
-    } else {
-      props.onAlarm();
-      commit(reset(total, spec.lock!));
-    }
+    } else commit(reset(total, spec.lock!));
   }
 
   function onKey(event: KeyboardEvent) {

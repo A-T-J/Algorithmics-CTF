@@ -23,6 +23,8 @@ export interface Ride {
   start(from: Side): void;
   /** AlgoBot takes it: the doors shut behind him and open again. Resolves when they are shut */
   robot(from: Side): Promise<void>;
+  /** the alarm: nobody is in it any more, and it is back down with its doors open (what shuts them is room 3's lock) */
+  stop(): void;
   update(dt: number, now: number): void;
 }
 
@@ -205,6 +207,15 @@ export function createRide(o: { camera: THREE.PerspectiveCamera; explore: Explor
       if (trip) return Promise.resolve();
       bot?.done();
       return new Promise<void>(done => { bot = { side: from, t: 0, open: 1, done }; });
+    },
+
+    stop() {
+      if (!trip && !bot) return;
+      bot?.done();
+      trip = bot = null;
+      bothDoors(1);
+      elevator.floor(String(CABINS.low.floor));
+      for (const l of lights) if (l) l.visible = false;
     },
 
     update(dt, now) {

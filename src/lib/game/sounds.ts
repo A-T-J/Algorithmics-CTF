@@ -15,9 +15,9 @@ const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 const isMuted = () => localStorage.getItem(MUTED) === "1";
 
-let sound: Sound | null = null, music = false;
+let sound: Sound | null = null, music = false, people = 0;
 /** the sounds are asked for once, and not at all while it is off */
-let load: (() => void) | null = null;
+let load: (() => void) | null = null, loaded = false;
 let lastKey = 0, lastOpen = -Infinity;
 
 /** a browser is silent until the first click or key, and so is a tab nobody looks at */
@@ -42,13 +42,16 @@ export const useMuted = () => useSyncExternalStore(subscribe, isMuted, () => fal
 export function openSounds(body: () => THREE.Object3D | null): () => void {
   const s = createSound(PICKED_FIRST);
   sound = s;
+  loaded = false;
+  s.fade("people", people, 0);
   let stopWaiting = () => {};
   load = () => {
     load = null;
     // the office first gets its frames
     stopWaiting = whenIdle(() => {
       stopWaiting = () => {};
-      for (const [name, c] of Object.entries(PICKED) as [SoundName, (typeof PICKED)[SoundName]][]) if (c && (name !== "music" || music)) void s.choose(name, c);
+      loaded = true;
+      for (const [name, c] of Object.entries(PICKED) as [SoundName, (typeof PICKED)[SoundName]][]) if (c && (name !== "music" || music) && (name !== "people" || people)) void s.choose(name, c);
     }, 1500);
   };
   const feet = createBodyWatch(body, { step: () => s.play("step"), sit: () => s.play("chair"), rise: () => s.standUp() });
@@ -85,6 +88,20 @@ export function setMusic(on: boolean) {
   if (sound && !load) void sound.choose("music", (on && PICKED.music) || null);
 }
 
+/** The film: how many are still at work, 0-1. You hear them type, talk and phone, until the last one is gone. */
+export function setPeople(share: number, seconds = 0.6) {
+  const s = sound, came = !people && share > 0;
+  people = share;
+  if (!s) return;
+  s.fade("people", share, seconds);
+  if (!loaded) return;                               // it will be, if there is anyone by then
+  if (came) void s.choose("people", PICKED.people ?? null);
+  else if (!share) setTimeout(() => { if (sound === s && !people) void s.choose("people", null); }, seconds * 2000);     // nobody comes back: 20 MB
+}
+
+/** ADAM's text breaks up */
+export const glitchSound = () => sound?.play("glitch");
+
 /** a key goes down on a keypad, under your finger or AlgoBot's; fast-forwarded, not every one is heard */
 export function keySound() {
   const now = performance.now();
@@ -96,6 +113,9 @@ export function keySound() {
 const opens = () => { lastOpen = performance.now(); sound?.play("open"); };
 /** A door of the rooms opens. Whoever opened it has heard the lock already; this is for a teammate's. */
 export function doorSound() { if (performance.now() - lastOpen > 3000) opens(); }
+
+/** A teammate set off the alarm; your own is one of your lock's answers. */
+export const alarmSound = () => sound?.play("alarm");
 
 /**
  * A lock's answers, one after the other: give it every view of one lock. At a pace you can follow, each guess is

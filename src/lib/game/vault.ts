@@ -7,7 +7,7 @@ import { EXIT, SHELL, VAULT, VAULT_DOOR } from "./map";
 import type { Vault } from "./types";
 
 /*
- * ADAM's round vault door and the empty vault behind it, in room 4's frame. A round hole cannot be walked through, so
+ * ADAM's round vault door and the vault behind it (who is in there: adam.ts), in room 4's frame. A round hole cannot be walked through, so
  * the bottom of the frame between the two sides of the walkway is a sill of its own: it sinks while the door unlocks.
  */
 
@@ -131,7 +131,7 @@ export function createVault(S: Surfaces): Vault {
     light:  glow(3.2),
   };
 
-  const group = new THREE.Group();
+  const group = new THREE.Group(), inside = new THREE.Group();
   const still = new Builder();
 
   /* ---------- the frame, the hinge post and the walkway ---------- */
@@ -150,7 +150,7 @@ export function createVault(S: Surfaces): Vault {
     still.put(box(0.16, 0.09, HINGE.z), M.steel, hx + 0.02, CY + s * 0.59, WALL_Z + HINGE.z / 2);
   }
 
-  /* ---------- the vault: empty, steel panels, a dark floor, one strip of light ---------- */
+  /* ---------- the vault: steel panels, a dark floor, one strip of light ---------- */
   still.put(new THREE.PlaneGeometry(W, D), M.floor, MX, 0, MZ, 0, -Math.PI / 2);
   still.put(panel(W, D), M.wall, MX, H, MZ, 0, Math.PI / 2);
   still.put(panel(W, H), M.wall, MX, H / 2, VAULT.z0);
@@ -230,13 +230,14 @@ export function createVault(S: Surfaces): Vault {
   door.bake(leaf);
   turning.bake(wheel);
   sliding.bake(bolts);
-  group.add(sill, hinge);
+  group.add(sill, hinge, inside);
   group.traverse(o => { o.castShadow = o.receiveShadow = false; });
 
   const ease = (v: number) => THREE.MathUtils.smoothstep(v, 0, 1);
 
   return {
     group,
+    inside,
     materials: Object.values(M),
     textures: [brushed.map, brushed.normalMap, tiles.map, tiles.normalMap, aoTex, lightTex],
     setOpen(open) {

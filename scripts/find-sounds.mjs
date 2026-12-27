@@ -3,6 +3,8 @@
  *
  *   node --env-file=.env.local scripts/find-sounds.mjs        (FREESOUND_KEY=... in .env.local)
  *
+ * ONLY=people,glitch searches just those and leaves the other lists as they are.
+ *
  * Only sounds that are free to use (Creative Commons 0), that people really downloaded and rated, and whose
  * title says they are the thing. Best first: stars weighed by how many voted, times the size of the audience.
  * Writes src/components/dev/sound-candidates.json. The page plays Freesound's previews; nothing is downloaded.
@@ -23,6 +25,9 @@ const WANTED = {
   office: { q: ["office", "office ambience", "room tone", "quiet office", "air conditioner"], len: [8, 700], best: /office/i,
     must: /office.*(amb|tone|room|quiet|empty|loop|hall|less)|(amb|tone|quiet|empty|busy).*office|^office[ _-]?ambi|room ?tone|air.?con|ventilat|\bac\b|a\/c|computer room/i,
     not: /chair|printer|door|horror|scar|creep|voice|cough|toilet|bath|kitchen|cocina|train|car\b|bus\b|plane|ship|hospital|drill|vacuum|broken|rattl|loud|drip|alien|sci.?fi|space|rain|coin|stapl|elevator|cricket|bar\b|neighbo|wind\b|outside|exterior|cave|mosque|basement|fridge|buzz|ballast|warehouse|siren|trailer|noisy|rumble|static|traffic_|tv studio|doctor|post office|box office|police|church|night|dental|compressor|workshop|recorder|classroom|high school|bedroom|hotel|brazil|industrial/i },
+  people: { q: ["office ambience", "busy office", "office typing", "open office", "office people", "call center"], len: [15, 240], best: /ambien|busy|typing/i,
+    must: /office|call.?cent/i,
+    not: /officer|empty|room ?tone|door|bell|bath|hallway|air.?con|no people|machine|chair|drill|construct|horror|scream|fan\b|post office|box office|church|police|night|toilet|kitchen|coffee|elevator|printer|music|storm|rain|quiet|\bfax/i },
   music: { q: ["lofi", "lofi loop", "chill", "relaxing music loop", "calm loop", "chillout"], len: [8, 300], best: /lo.?fi|chill/i,
     must: /lo.?fi|chill|relax|calm|mellow|lounge/i,
     not: /drum|kick|snare|hat\b|crackle|horror|dark|scar|vocal|voice|bass ?line|perc|break|rain|water|sea\b|beach|noise|fx\b|riser|one.?shot|trap|heartbeat|action|forest|jungle|birds?\b|fire|wind|waves|static|rustl|scream|cricket|opera|light fixture|stream|nature|techno|steampunk|vocoder|texture|rock|chime|dance|field record/i },
@@ -53,6 +58,9 @@ const WANTED = {
   camera: { q: ["tv static", "radio static", "glitch", "static noise", "vhs", "tv channel"], len: [0.05, 8], best: /\btv\b|static|channel|vhs/i,
     must: /static|glitch|channel|vhs|\btv\b|\bcrt\b|interference/i,
     not: /voice|music|horror|scar|creep|drum|bass|beat|kick|snare|loop|vinyl|electricity|shock|weapon|laser|monster|scream|remote control|commerc|car\b|phone|gsm|casette|cassette|insert|eject|furby|explosion|impact|microwave|backroom|microphone|startup|alien|walkie|swoop|hum\b|weird|odd|traffic|random|aux|scratch|beep|tape cover|satellite|screwed|squeaky|crush/i },
+  glitch: { q: ["glitch", "digital glitch", "glitch error", "data glitch", "computer glitch", "glitch transition"], len: [0.2, 3], best: /digital|computer|corrupt|data|sfx|vhs/i,
+    must: /glitch|corrupt|databend/i,
+    not: /drum|snare|kick|hat\b|beat|bass|music|loop|furby|scream|horror|voice|vocal|explosion|impact|synth|chord|melod|dub|\bpad\b|bell|laugh|animal|bird|water/i },
 };
 
 if (!KEY) {
@@ -74,15 +82,19 @@ async function search(query, [min, max]) {
 /** few votes pull towards an ordinary 3.6; ten times the downloads counts as one step up */
 const score = (s, best) => ((s.avg_rating * s.num_ratings + 3.6 * 8) / (s.num_ratings + 8)) * Math.log10(s.num_downloads) * (best.test(s.name) ? 1.25 : 1);
 
-// one search per query, 4 at a time (the API allows 60 a minute; this is 58)
+const ONLY = process.env.ONLY?.split(",");
+if (ONLY) for (const n of Object.keys(WANTED)) if (!ONLY.includes(n)) delete WANTED[n];
+// one search per query, 4 at a time; the API allows 60 a minute, so with more than that they start 1.1 s apart
 const jobs = Object.entries(WANTED).flatMap(([name, w]) => w.q.map(q => ({ name, q, len: w.len })));
 const found = Object.fromEntries(Object.keys(WANTED).map(n => [n, new Map()]));
-let failed = 0;
+const apart = jobs.length > 55 ? 1100 : 0;
+let failed = 0, slot = Date.now();
 // RAW=file: keep the answers there, and the next time read them from it (to work on the words without asking again)
 const RAW = process.env.RAW, kept = RAW && existsSync(RAW) ? JSON.parse(readFileSync(RAW, "utf8")) : null;
 if (kept) for (const n of Object.keys(found)) for (const s of kept[n] ?? []) found[n].set(s.id, s);
 else await Promise.all(Array.from({ length: 4 }, async () => {
   for (let j; (j = jobs.shift());) {
+    await new Promise(r => setTimeout(r, (slot = Math.max(slot + apart, Date.now())) - Date.now()));
     try { for (const s of await search(j.q, j.len)) found[j.name].set(s.id, s); }
     catch (e) { failed++; console.error(e.message); }
   }
@@ -90,7 +102,7 @@ else await Promise.all(Array.from({ length: 4 }, async () => {
 
 if (RAW && !kept && !failed) writeFileSync(RAW, JSON.stringify(Object.fromEntries(Object.entries(found).map(([n, m]) => [n, [...m.values()]]))));
 
-const sounds = {};
+const sounds = ONLY && existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : {};
 for (const [name, w] of Object.entries(WANTED)) {
   const people = new Map(), titles = new Set(), list = [];
   for (const s of [...found[name].values()]

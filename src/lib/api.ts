@@ -50,7 +50,7 @@ export interface Room {
   lock: Omit<LockSpec, "secret">;
   sticky: boolean;
   words: string[] | null;
-  /** my team has opened it */
+  /** my team has opened it, and no alarm has shut it since */
   opened: boolean;
   /** the player who did */
   openedBy: string | null;
@@ -68,6 +68,14 @@ export interface TeamRobot {
   byId: string | null;
 }
 
+/** The team's alarm: it shuts their locks, and puts AlgoBot back in the first room. */
+export interface TeamAlarm {
+  /** how often it went off */
+  count: number;
+  /** who set it off last */
+  by: string | null;
+}
+
 /** One line of the scoreboard. Before the start, the list of who is in. */
 export interface TeamScore {
   rank: number;
@@ -76,7 +84,7 @@ export interface TeamScore {
   name: string;
   players: { id: string; name: string }[];
   points: number;
-  /** the numbers of the rooms they opened */
+  /** the numbers of the rooms they opened, also those an alarm has shut again */
   opened: number[];
 }
 
@@ -90,6 +98,8 @@ export interface EventState {
   rooms: Room[];
   /** null: still in the office */
   robot: TeamRobot | null;
+  /** null for a host who isn't playing */
+  alarm: TeamAlarm | null;
   board: TeamScore[];
 }
 
@@ -104,6 +114,8 @@ export interface RunResult {
   tries: number;
   /** what this run earned the team; 0 if a teammate opened the room first */
   points: number;
+  /** the team's, now */
+  alarm: TeamAlarm;
 }
 
 export interface Program {
@@ -282,13 +294,13 @@ export function watchEvent(eventId: string, onState: (s: EventState) => void, on
 export const startRun = (eventId: string, room: number, program: string) =>
   call<Run>("start_run", { event_id: eventId, room, program });
 
-/** The program ended (however it ended): the server goes over its guesses and decides if the room is open. */
+/** The program ended (however it ended): the server goes over its guesses and decides if the room is open, or if the alarm goes off. */
 export const finishRun = (run: Run, events: readonly RunEvent[]) =>
-  call<RunResult>("finish_run", { run_id: run.id, guesses: events.flatMap(e => (e.k === "check" ? [e.guess] : [])) });
+  call<RunResult>("finish_run", { run_id: run.id, guesses: events.flatMap(e => (e.k === "check" ? [e.guess] : [])), alarm: events.some(e => e.k === "alarm") });
 
-/** What my program did with AlgoBot: the room he is in now (1-4), and whether he is connected to its lock. */
+/** What my program did with AlgoBot: the room he is in now (1-4), and whether he is connected to its lock. Not if the alarm shut the way there meanwhile. */
 export const robotDid = (eventId: string, room: number, connected: boolean) =>
-  call<TeamRobot>("robot_did", { event_id: eventId, room, connected });
+  call<TeamRobot | null>("robot_did", { event_id: eventId, room, connected });
 
 /** Stand in line for AlgoBot (again every few seconds, or the place is lost), or leave it. Nobody `ahead`: it is my turn. */
 export const robotTurn = (eventId: string, want: boolean) =>
@@ -306,7 +318,7 @@ export interface TeamChannel {
   close(): void;
 }
 
-/** Listen to the team: `on` gets what teammates send, and the server's own "robot" and "turn" (8___robots_table.sql, 9___turns_table.sql). */
+/** Listen to the team: `on` gets what teammates send, and the server's own "robot", "turn" and "alarm" (8___robots_table.sql, 9___turns_table.sql, 3___teams_table.sql). */
 export function teamChannel(teamId: string, on: (event: string, payload: Record<string, unknown>) => void, onUp?: (up: boolean) => void): TeamChannel {
   let up = false, closed = false, send: TeamChannel["send"] = () => {}, leave = () => {};
   void (async () => {

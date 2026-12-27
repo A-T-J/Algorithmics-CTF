@@ -94,5 +94,5 @@ export async function warmUpGame(prefetch: (href: string) => void) {
   ]);
   await warm(ROSTER.map(p => previewUrl(p.id)));             // everyone on /crew (~6 MB), once what everybody needs is in
   await preloadPython();
-  await warm(PICKED_URLS);                                   // the sounds (~4 MB): the game works without them
+  await warm(PICKED_URLS);                                   // the sounds (~5 MB): the game works without them
 }

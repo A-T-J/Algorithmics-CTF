@@ -393,6 +393,7 @@ export function* buildWing(S: Surfaces, K: Kit): Generator<unknown, Wing> {
     group: wing,
     rooms,
     elevator,
+    vault: vault.inside,
     materials: [...new Set([...materials, ...keypads.flatMap(k => k.materials), ...elevator.materials, ...vault.materials])],
     textures: [...new Set([...textures, ...keypads.flatMap(k => k.textures), ...elevator.textures, ...vault.textures])],
     opened,
@@ -423,6 +424,7 @@ export function* buildWing(S: Surfaces, K: Kit): Generator<unknown, Wing> {
         door.at = door.to > door.at ? Math.min(door.to, door.at + step) : Math.max(door.to, door.at - step);
         door.move(smooth(door.at));
       }
+      vault.inside.visible = doors[3].at > 0;
       M.halo.opacity = 0.3 + 0.06 * Math.sin(t * 9);
       M.rackA.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 5.3));
       M.rackB.emissiveIntensity = 1.2 + 0.5 * Math.max(0, Math.sin(t * 4.1 + 2));

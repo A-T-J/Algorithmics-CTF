@@ -156,6 +156,13 @@ function pedestal(b: Builder, M: Materials, hero: boolean, sx: number) {
   b.put(box(0.0015, 0.007, 0.001), M.black, px + 0.15, 0.665, FZ + 0.0027);
 }
 
+/** The desk on its own, with no walls round it: worktop, drawers, tower. The cubicle's frame. */
+export function loneDesk(b: Builder, M: Materials) {
+  worktop(b, M, false, -1);
+  pedestal(b, M, true, -1);
+  tower(b, M, false, 0.5);
+}
+
 /* ---------- beige tower ---------- */
 
 function tower(b: Builder, M: Materials, hero: boolean, tx: number) {

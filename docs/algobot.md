@@ -21,8 +21,9 @@ lock.check(["A", "A", "A", "A", "A", "A"])
 1. **He has to be in the room.** `lock.check()` only works when he is in the room of that program. (Every room has its own program, like `task2.py`.)
 2. **He has to be connected.** `lock.check()` only works after `algobot.connect_to_lock()`.
 3. **Connected, he can't leave.** `goto()` to another room, `walk()` and turning give an error until somebody runs `algobot.disconnect_from_lock()`. Dancing, waving, talking and so on still work.
-4. **He stays connected** when the program ends, when the lock opens, after an alarm, and after a page reload.
+4. **He stays connected** when the program ends, when the lock opens, and after a page reload. Only the alarm lets go of him (rule 6).
 5. **He never goes to the next room by himself.** When a lock opens, somebody disconnects him and sends him on.
+6. **The alarm sends everybody back to room 1.** It goes off when somebody, by program or by hand, tries a lock more often than it allows. Every lock of the team shuts, AlgoBot is at the lock of room 1 at once, not connected, and so is every player who was behind a lock. The team keeps its points, and gets none for opening the same lock again.
 
 Breaking rule 1, 2 or 3 stops the program with a message that says which line to add. It never costs a try.
 
@@ -56,7 +57,7 @@ None of them returns anything. In the game, `help(algobot)` prints this list and
 - `"room2"` is the second room the team plays. If the host left a room out, that is not always the second room on the map.
 - What the screen shows is a separate module: `camera.show("room1")` or `camera.show("all")`.
 
-He types every `lock.check()` himself, and reacts by himself too: a nod for a new best try, a thumbs up when the lock opens. At the alarm he shakes his head and sits down, and he looks sad when the program has an error.
+He types every `lock.check()` himself, and reacts by himself too: a nod for a new best try, a thumbs up when the lock opens. At the alarm he shakes his head and sits down, and then he is back in room 1. He looks sad when the program has an error.
 
 ## What happens when
 
@@ -70,6 +71,9 @@ He types every `lock.check()` himself, and reacts by himself too: a nod for a ne
 | **A teammate disconnects him at another moment** | Your program goes on. The output only says who did it. |
 | **A player comes to the keypad** | He steps aside, and comes back when they leave. He stays connected. |
 | **A player opens the lock by hand** | It counts. The door is open for everybody, and for him. |
+| **The alarm goes off** | See rule 6. The programs of teammates break: `Your program stopped: sara set off the alarm.` Players in the office or in room 1 stay where they are. |
+| **The alarm goes off while he is connected in room 1** | He stays there, connected, and programs that try that lock go on. Any open lock shuts. If none was open, nothing happens to the team. |
+| **Run is pressed again before the playback gets to the alarm** | It goes off all the same. |
 | **The page is reloaded** | He is at the lock of the same room, connected or not as before. |
 | **A new game starts on /crew** | Everything about him is forgotten. |
 
@@ -109,6 +113,7 @@ Limits for one program: 200 moves, 200 orders (`goto`, connect, disconnect), 20,
 
 ```js
 __heist.connect(false, "sara")
+__heist.alarm("sara")               // in open practice
 ```
 
 ## In a team event
@@ -119,6 +124,7 @@ The server decides (Supabase): the rooms, the codes, which doors are open, where
 - **Connected, nobody waits.** A program without `goto` or `disconnect_from_lock` runs at once, each with its own code.
 - **He does the same on every screen.** If he left while somebody was still in the office or watching the film, their PC goes over to the rooms too.
 - **A door opens for the whole team**, by program or by hand. Only the first one gets the points.
+- **The alarm is the whole team's too.** The browser tells the server that a run set it off (`finish_run`), and the server shuts the doors and tells everyone (`set_off_alarm` in 3___teams_table.sql).
 - **Teammates see each other walk**, with their names. At their PC they sit at a desk near yours.
 - **Messages are limited.** A browser sends the way it walked every 0.4 to 5 seconds, depending on how many play, so that a whole class stays under the 100 messages a second of Supabase's free plan (`WALKING` in session.ts).
 - **If the school blocks live messages**, doors and AlgoBot still arrive every 20 seconds, but teammates are not seen walking.

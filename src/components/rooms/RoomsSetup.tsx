@@ -19,7 +19,7 @@ import { heistCompletions } from "@/lib/heist/completions";
 import { modules as modulesIn } from "@/lib/heist/modules";
 import * as runner from "@/lib/heist/runner";
 import { buildRooms, ROOM_NAMES, saveSettings, useSavedSetups, useSettings, type RoomSettings, type Settings } from "@/lib/heist/settings";
-import { problem, solution, untypeable } from "@/lib/heist/solution";
+import { problem, solutions, untypeable } from "@/lib/heist/solution";
 import RoomOptions from "./RoomOptions";
 import RoomSteps from "./RoomSteps";
 import Setups from "./Setups";
@@ -27,10 +27,13 @@ import Setups from "./Setups";
 /** what Python calls the rooms; a try here may go to any of them and look through any camera */
 const PYTHON_ROOMS = ROOM_NAMES.map((_, i) => `room${i + 1}`);
 
+/** a button in a pane's border */
+const ON_BORDER = "cursor-pointer px-[1ch] hover:text-ph-hi focus-visible:outline-2 focus-visible:outline-ph";
+
 /**
- * The host's second step: the game as the students will see it, with each room's options and its solution where
- * their code goes. The lock, the brief and the solution follow every change, and F5 lets AlgoBot try what is in
- * the editor. What the host types over a solution lasts until that room's options change, and goes nowhere.
+ * The host's second step: the game as the students will see it, with each room's options and its solutions where
+ * their code goes, one at a time. The lock, the brief and the solutions follow every change, and F5 lets AlgoBot
+ * try what is in the editor. What the host types over a solution lasts until that room's options change, and goes nowhere.
  */
 export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; onCreate: (rooms: RoomSettings[]) => void }) {
   const settings = useSettings();
@@ -40,11 +43,13 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
   const [setups, setSetups] = useState(false);          // the saved setups are open
   const [modules, setModules] = useState(false);        // the modules' folders are open, in place of the cameras
   const [solo, setSolo] = useState<number | null>(null);   // the camera picked with camera.show(); null: all four
-  const [edits, setEdits] = useState<Record<number, string | undefined>>({});   // by room, over its solution
+  const [picked, setPicked] = useState(0);              // which of the room's solutions is in the editor
+  const [edits, setEdits] = useState<Record<string, string | undefined>>({});   // over a solution, by "room:solution"
   const [fresh, setFresh] = useState(0);                // a new number remounts the editor with the room's text
   const s = settings.rooms[at], room = rooms[at];
-  const code = useMemo(() => solution(s), [s]);
-  const text = edits[at] ?? code;
+  const codes = useMemo(() => solutions(s), [s]);
+  const nth = Math.min(picked, codes.length - 1);       // other options can leave fewer solutions
+  const code = codes[nth], edit = `${at}:${nth}`, text = edits[edit] ?? code;
   const rows = room.spec.lock!.rows > 1, words = !!room.spec.words;
   const extensions = useMemo(() => [heistCompletions(modulesIn({ rows, words, rooms: true })), EditorView.lineWrapping], [rows, words]);
   const wrong = s.on ? problem(s) : null;
@@ -61,8 +66,9 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
 
   function change(next: Settings) {
     program.reset();                                   // the last try was for another lock
-    // and so was what was typed over its solution
-    setEdits(e => Object.fromEntries(Object.entries(e).filter(([i]) => next.rooms[Number(i)] === settings.rooms[Number(i)])));
+    // and so was what was typed over its solutions
+    const same = (room: number) => next.rooms[room] === settings.rooms[room];
+    setEdits(e => Object.fromEntries(Object.entries(e).filter(([key]) => same(parseInt(key)))));
     setFresh(n => n + 1);
     setSolo(null);
     saveSettings(next);
@@ -70,10 +76,17 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
   function go(next: number) {
     program.reset();
     setSolo(null);
+    setPicked(0);
     setAt(next);
   }
+  /** The next solution, or the one before; after the last comes the first. */
+  function browse(by: number) {
+    program.reset();                                   // the last try was of another program
+    setSolo(null);
+    setPicked((nth + by + codes.length) % codes.length);
+  }
   function resetCode() {
-    setEdits(e => ({ ...e, [at]: undefined }));
+    setEdits(e => ({ ...e, [edit]: undefined }));
     setFresh(n => n + 1);
   }
   function tryIt() {
@@ -99,19 +112,29 @@ export default function RoomsSetup({ onBack, onCreate }: { onBack: () => void; o
             </div>
             {wrong && <p role="status" className="mt-1 text-ph-hi">! {wrong}</p>}
           </Panel>
-          <Panel name={`solution · ${room.spec.file}`} active className="pt-4">
+          <Panel
+            active className="pt-4"
+            name={s.on && codes.length > 1 ? (
+              <>
+                <button type="button" onClick={() => browse(-1)} aria-label="Previous solution" title="Previous solution" className={`-ml-[1ch] ${ON_BORDER}`}>&lt;</button>
+                solution {nth + 1}
+                <button type="button" onClick={() => browse(1)} aria-label="Next solution" title="Next solution" className={ON_BORDER}>&gt;</button>
+                · {room.spec.file}
+              </>
+            ) : `solution · ${room.spec.file}`}
+          >
             {s.on ? (
               <>
                 <button
                   type="button" onClick={resetCode} disabled={text === code} title="Put the solution back"
-                  className="absolute -top-[0.65em] right-[1.5ch] z-10 cursor-pointer bg-crt px-[1ch] hover:text-ph-hi focus-visible:outline-2 focus-visible:outline-ph disabled:cursor-default disabled:text-ph-faint"
+                  className={`absolute -top-[0.65em] right-[1.5ch] z-10 bg-crt disabled:cursor-default disabled:text-ph-faint ${ON_BORDER}`}
                 >
                   [reset]
                 </button>
                 <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
                   <CodeEditor
-                    key={`${at}:${fresh}`} file={room.spec.file} starter={code} onRun={tryIt} extensions={extensions}
-                    keep={{ load: () => edits[at] ?? null, save: typed => setEdits(e => ({ ...e, [at]: typed })) }}
+                    key={`${edit}:${fresh}`} file={room.spec.file} starter={code} onRun={tryIt} extensions={extensions}
+                    keep={{ load: () => edits[edit] ?? null, save: typed => setEdits(e => ({ ...e, [edit]: typed })) }}
                   />
                 </div>
               </>

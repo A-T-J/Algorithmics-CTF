@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createCameras } from "@/lib/game/cameras";
 import { FLOORS, PASSAGES, WING } from "@/lib/game/map";
 import type { MonitorHandle } from "@/lib/game/monitor";
+import { adamsDesk } from "@/lib/game/adam";
 import { buildWing } from "@/lib/game/rooms";
 import type { Robot, Wing } from "@/lib/game/types";
 import { createVisit, type Near, type Visit } from "@/lib/game/visit";
@@ -89,6 +90,8 @@ export interface OfficeStage {
   lighting: Lighting;
   /** the player, in the rooms behind the office */
   visit: Visit;
+  /** what is in the vault; hidden while its door is shut */
+  vault: THREE.Group;
   /** a model's shaders compile and its textures upload before it joins the scene */
   prepare: (model: THREE.Object3D) => Promise<unknown>;
   /** and once it has: its first draw, off screen (visible, or there is nothing to draw) */
@@ -132,6 +135,8 @@ export interface OfficeRooms {
   setOpened(opened: readonly boolean[], now?: boolean): void;
   /** red light in a room, or none */
   alarm(room: number | null): void;
+  /** the alarm shut this room's lock (0-3): if you are behind it, you are back in the room. True if you were */
+  bringBack(room: number): boolean;
   /** step back from the keypad */
   leave(): void;
   /** the four cameras on your PC, once the office's canvas is in the page (adopt) */
@@ -255,7 +260,13 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
     const screenMat = new THREE.MeshBasicMaterial({ map: screens.monitor, color: new THREE.Color().setScalar(2.2) });   // brighter than white, so it glows
     const office = yield* buildOffice(hall, M, kits, screenMat, opts.story?.staff);
     const wing = opts.story ? yield* buildWing(surfaces, M) : null;   // the login page's office has nothing behind the door
-    if (wing) scene.add(wing.group);
+    if (wing) {
+      yield;
+      const his = adamsDesk(wing.vault, M, kits, opts.fonts);
+      kits.materials.push(...his.materials);          // thrown away with the rest
+      kits.textures.push(...his.textures);
+      scene.add(wing.group);
+    }
     const statics: THREE.Mesh[] = [];                 // all of it, before anyone is in it
     scene.traverse(o => { if ((o as THREE.Mesh).isMesh) statics.push(o as THREE.Mesh); });
     hall.add(kits.exterior.group);                   // after it: nobody walks out there
@@ -300,7 +311,7 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       view: (room, red) => { if (room !== null) visit?.aim(room, red); },
     });
     const story = opts.story && explore && visit && office.staffed ? opts.story.play({
-      scene, hall, visit, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
+      scene, hall, visit, vault: wing!.vault, camera, materials: M, fonts: opts.fonts, explore, staffed: office.staffed, seat: office.seat, prepare: prepareBody, snap,
       warm: model => warmDraws(renderer, scene, camera, hdr, cancelled, 4, model),
       get parked() { return parked; },
       lighting,
@@ -657,6 +668,11 @@ export function createOffice(host: HTMLElement, options: OfficeOptions): OfficeH
       wing,
       setOpened: (v, now) => visit.setOpened(v, now),
       alarm: room => visit.alarm(room),
+      bringBack(room) {
+        const back = visit.bringBack(room);
+        if (back) readyAt = performance.now() / 1000;      // no jump: the picture fades up again
+        return back;
+      },
       leave: () => visit.leave(),
       monitor: {
         show: room => cameras.show(room),

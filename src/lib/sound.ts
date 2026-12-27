@@ -40,6 +40,7 @@ interface Kind {
 }
 export const SOUNDS = {
   office: { label: "office", level: 0.008, bed: true, melt: 3, max: 0 },
+  people: { label: "people at work", level: 0.05, bed: true, melt: 3, max: 0 },
   music:  { label: "music", level: 0.018, bed: true, max: 0 },
   step:   { label: "footsteps", level: 0.022, max: 5, each: 0.45 },
   chair:  { label: "chair", level: 0.045, max: 4 },
@@ -50,6 +51,7 @@ export const SOUNDS = {
   open:   { label: "last lock", level: 0.06, max: 8 },
   alarm:  { label: "alarm", level: 0.05, max: 6 },
   camera: { label: "camera switch", level: 0.03, max: 2 },
+  glitch: { label: "ADAM's glitch", level: 0.05, max: 0.7 },
 } as const satisfies Record<string, Kind>;
 export type SoundName = keyof typeof SOUNDS;
 export const NAMES = Object.keys(SOUNDS) as SoundName[];
@@ -57,6 +59,7 @@ export const NAMES = Object.keys(SOUNDS) as SoundName[];
 /** The first set, as it was on 24 December. */
 export const FIRST: Record<SoundName, Candidate[]> = {
   office: [{ id: "first-air", name: "soft air" }, { id: "first-city", name: "air + street far away" }, { id: "first-radio", name: "air + small radio" }],
+  people: [],
   music: [],
   step: [{ id: "first-step", name: "carpet" }],
   chair: [{ id: "first-chair-a", name: "short" }, { id: "first-chair-b", name: "creaky" }],
@@ -67,12 +70,14 @@ export const FIRST: Record<SoundName, Candidate[]> = {
   open: [{ id: "first-open", name: "vault bolt + chord" }],
   alarm: [{ id: "first-alarm", name: "two notes, three times" }],
   camera: [{ id: "first-camera", name: "burst of static" }],
+  glitch: [],
 };
 
 const picked = (id: string, name: string, by: string, seconds: number): Candidate => ({ id, name, by, seconds, url: asset(`/assets/sounds/picked/${id}.mp3`) });
-/** The teacher's choice, 27 December. The camera switch stays silent. */
+/** The teacher's choice, 27 December (not yet heard by them: people, glitch). The camera switch stays silent. */
 export const PICKED: Partial<Record<SoundName, Candidate>> = {
   office: picked("837886", "JM_AMB_Room Tone 01_MONO", "Julien_Matthey", 93),
+  people: picked("108695", "Office Ambience.wav", "DiArchangeli", 55.9),
   music: picked("431304", "Lofi Beat w. bass", "Teacoma", 24.6),
   step: picked("148466", "FOLEY_Footsteps_Carpet_001.wav", "conleec", 35.5),
   chair: FIRST.chair[0],                             // short
@@ -82,6 +87,7 @@ export const PICKED: Partial<Record<SoundName, Candidate>> = {
   lock: FIRST.lock[0],                               // deadbolt
   open: picked("445099", "Vault 2", "lezaarth", 2.7),
   alarm: picked("237423", "Alert 1", "plasterbrain", 4),
+  glitch: picked("673772", "Glitch SFX - 0.68 sek.wav", "h0p1r4e7o", 0.7),
 };
 
 /** the files of the first set that are among them */
@@ -142,11 +148,14 @@ export function createSound(files: readonly FirstFile[] = FILES) {
   /* ---------- what each sound is now ---------- */
   const chosen: Partial<Record<SoundName, Candidate>> = {}, ready: Partial<Record<SoundName, Clip>> = {}, turn: Partial<Record<SoundName, number>> = {};
   const beds: Partial<Record<SoundName, { stop(): void; wake(): void }>> = {};
+  const faders: Partial<Record<SoundName, GainNode>> = {};
+  /** what a bed plays through, besides its own level: fade() */
+  const fader = (name: SoundName) => (faders[name] ??= gain(1, master));
   let heard: { stop(): void } | null = null, asked = 0, ahead = 0, lastAnswer = 0;
 
   /** up to two minutes: decoded, because only that loops without a gap (an <audio> element stumbles on every turn of a beat) */
-  function loop(c: Candidate, { level, melt }: Kind) {
-    const out = gain(0, master), src = ctx.createBufferSource();
+  function loop(c: Candidate, { level, melt }: Kind, to: AudioNode) {
+    const out = gain(0, to), src = ctx.createBufferSource();
     let over = false;
     void fileOf(c.url!).then(async file => {
       const whole = await ctx.decodeAudioData(await file.arrayBuffer());
@@ -170,11 +179,11 @@ export function createSound(files: readonly FirstFile[] = FILES) {
   }
 
   /** a longer one: from the browser's copy, else streamed; looped, and brought to its level by listening to its first seconds */
-  function bed(c: Candidate, level: number) {
+  function bed(c: Candidate, level: number, to: AudioNode) {
     const el = new Audio();
     el.crossOrigin = "anonymous";
     el.loop = true;
-    const out = gain(0, master), ear = ctx.createAnalyser(), buf = new Float32Array(2048);
+    const out = gain(0, to), ear = ctx.createAnalyser(), buf = new Float32Array(2048);
     ctx.createMediaElementSource(el).connect(ear).connect(out);
     let loudest = 0, looks = 0;
     const timer = setInterval(() => {
@@ -212,7 +221,7 @@ export function createSound(files: readonly FirstFile[] = FILES) {
     if (kind.bed) {
       beds[name]?.stop();
       delete beds[name];
-      if (c) beds[name] = !c.url ? first.bed(c.id) : (c.seconds ?? Infinity) <= 120 ? loop(c, kind) : bed(c, kind.level);
+      if (c) beds[name] = !c.url ? first.bed(c.id) : (c.seconds ?? Infinity) <= 120 ? loop(c, kind, fader(name)) : bed(c, kind.level, fader(name));
       return true;
     }
     if (!c?.url) return true;
@@ -246,6 +255,8 @@ export function createSound(files: readonly FirstFile[] = FILES) {
     setVolume(v: number) { volume = v; setLevel(); },
     setMuted(v: boolean) { muted = v; setLevel(); },
     choose, play,
+    /** a bed (a recording) goes to this much of its level, 0-1, in about `s` seconds */
+    fade(name: SoundName, to: number, s: number) { fader(name).gain.setTargetAtTime(to, ctx.currentTime, Math.max(s / 3, 0.01)); },
     /** choose it and hear it: the whole recording, never fainter than it takes to judge it. The one before stops. */
     async audition(name: SoundName, c: Candidate): Promise<boolean> {
       const n = ++asked, kind: Kind = SOUNDS[name];

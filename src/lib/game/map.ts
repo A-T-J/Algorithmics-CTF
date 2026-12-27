@@ -109,6 +109,11 @@ export const PASSAGES: readonly (Rect & { h: number })[] = [
 export const GATES: readonly Rect[] = EXIT.map((d, i) => i === 1
   ? rect(1, { x0: LASERS.x0, x1: LASERS.x1, z0: SHELL.z0, z1: LASERS.z + 0.05 })
   : through(i, d, SHELL.z0 - 0.1, SHELL.z0 + 0.15));
+/** Behind this room's lock (0-3), or in its doorway: the rooms stand one behind the other. */
+export function isBehind(i: number, p: P): boolean {
+  const g = GATES[i], m = 0.25;                      // half as wide as somebody
+  return p.x > toWorld(i, 0, SHELL.z0).x || (p.x > g.x0 - m && p.x < g.x1 + m && p.z > g.z0 - m && p.z < g.z1 + m);
+}
 /** What the round vault door takes up once it stands open (vault.ts). */
 export const VAULT_LEAF: Rect = rect(3, { x0: -0.15, x1: 0.32, z0: -0.98, z1: 1.29 });
 

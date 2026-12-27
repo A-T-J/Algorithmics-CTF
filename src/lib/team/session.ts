@@ -1,6 +1,6 @@
 import {
   ApiError, finishRun, robotDid, robotTurn, startRun, teamChannel, watchEvent,
-  type EventState, type Me, type Run, type RunResult, type TeamRobot,
+  type EventState, type Me, type Run, type RunResult, type TeamAlarm, type TeamRobot,
 } from "@/lib/api";
 import type { RunEvent } from "@/lib/heist/protocol";
 
@@ -18,6 +18,8 @@ export interface Session {
   subscribe(cb: () => void): () => void;
   /** a teammate did something with AlgoBot */
   onRobot(cb: (r: TeamRobot) => void): () => void;
+  /** The alarm went off, by a teammate or by me (finish): every lock of ours is shut. */
+  onAlarm(cb: (by: string) => void): () => void;
   /** a message from a teammate's browser; "up": the channel is there (again) */
   onMessage(cb: (event: string, payload: Record<string, unknown>) => void): () => void;
   send(event: string, payload: object): void;
@@ -32,7 +34,7 @@ export interface Session {
   turn(o: { free: () => boolean; live: () => boolean; onWait: (ahead: string[]) => void }): Promise<void>;
   done(): void;
   start(room: number, program: string): Promise<Run>;
-  /** Tell how a run went. Tried again until the server has it. */
+  /** Tell how a run went. Tried again until the server has it. If it set off the alarm, that goes off here at once. */
   finish(run: Run, events: readonly RunEvent[]): Promise<RunResult>;
   close(): void;
 }
@@ -45,13 +47,17 @@ const WALKING = 75;
 /** how often a browser says it is still in line; the server drops it after 15 s */
 const WAIT_MS = 2500, HOLD_MS = 5000, RETRY_MS = 3000;
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+/** no door is open, whatever this older news says */
+const shut = (s: EventState): EventState => ({ ...s, rooms: s.rooms.map(r => ({ ...r, opened: false, openedBy: null })) });
 const refused = (e: unknown) => e instanceof ApiError && e.kind === "refused";
 
 /** Resolves with the first news from the server, however long the Wi-Fi takes. `onGone`: this browser is not in the event (any more). */
 export function openSession(eventId: string, onGone: (e: ApiError) => void): { ready: Promise<Session>; close(): void } {
   let state: EventState | null = null, me: Me | null = null, endsAt: number | null = null, closed = false;
   let seen = 0;                                    // the newest thing we know about AlgoBot
-  const changed = new Set<() => void>(), robots = new Set<(r: TeamRobot) => void>();
+  let alarms = 0, mine = 0;                        // the last alarm we heard, and how many of mine the server doesn't know yet
+  let finishing = 0;                               // runs it is being told about
+  const changed = new Set<() => void>(), robots = new Set<(r: TeamRobot) => void>(), alarmed = new Set<(by: string) => void>();
   const heard = new Set<(event: string, payload: Record<string, unknown>) => void>(), wakers = new Set<() => void>();
   let arrive!: (s: Session) => void;
   const ready = new Promise<Session>(resolve => { arrive = resolve; });
@@ -69,17 +75,36 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
     wake();
   }
 
+  function ring(by: string | null) {
+    state = shut(state!);
+    for (const cb of alarmed) cb(by ?? "Somebody");
+  }
+  /** my own has gone off here already: ringing again changes nothing then */
+  function hearAlarm(a: TeamAlarm) {
+    if (a.count <= alarms) return false;
+    alarms = a.count;
+    ring(a.by);
+    return true;
+  }
+
   const stop = watchEvent(eventId, s => {
     if (!s.me) return onGone(new ApiError("refused", "You are not in this event."));
-    const first = !state;
-    state = s;
+    const first = !state, count = s.alarm?.count ?? 0;
     me = s.me;
+    if (first) alarms = count;
+    else if (s.alarm && hearAlarm(s.alarm)) wake();
+    state = count < alarms || mine ? shut(s) : s;      // it was on its way when the alarm went off
     endsAt = s.event.secondsLeft === null ? null : performance.now() + s.event.secondsLeft * 1000;
     if (first) {
       seen = s.robot?.version ?? 0;                // the page starts from it, there is nothing to replay
       channel = teamChannel(s.me.teamId, (event, payload) => {
         if (event === "robot") hear(payload as unknown as TeamRobot);
         else if (event === "turn") wake();
+        else if (event === "alarm") {
+          const a = payload as unknown as TeamAlarm & { robot: TeamRobot | null };
+          if (hearAlarm(a)) for (const cb of changed) cb();
+          hear(a.robot);
+        }
         else for (const cb of heard) cb(event, payload);
       }, up => { if (up) for (const cb of heard) cb("up", {}); });
       arrive(session);
@@ -94,11 +119,13 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
     if (telling) return;
     telling = true;
     while (news && !closed) {
+      while (finishing && !closed) await sleep(50);      // the server lets him through a door once it knows that it is open
       const n = news;
+      if (!n) break;                                     // the alarm went off
       news = null;
       try {
         const r = await robotDid(eventId, n.room, n.connected);
-        seen = Math.max(seen, r.version);
+        if (r) seen = Math.max(seen, r.version);
       } catch (e) {
         if (refused(e)) break;
         news ??= n;
@@ -126,6 +153,7 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
     get endsAt() { return endsAt; },
     subscribe(cb) { changed.add(cb); return () => { changed.delete(cb); }; },
     onRobot(cb) { robots.add(cb); return () => { robots.delete(cb); }; },
+    onAlarm(cb) { alarmed.add(cb); return () => { alarmed.delete(cb); }; },
     onMessage(cb) { heard.add(cb); return () => { heard.delete(cb); }; },
     send(event, payload) { channel?.send(event, payload); },
     get every() { return Math.min(5, Math.max(0.4, state!.board.reduce((n, t) => n + t.players.length ** 2, 0) / WALKING)); },
@@ -151,11 +179,28 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
     done,
     start: (room, program) => startRun(eventId, room, program),
     async finish(run, events) {
-      for (;;) {
-        try { return await finishRun(run, events); } catch (e) {
-          if (refused(e) || closed) throw e;
-          await sleep(RETRY_MS);
+      const alarm = events.some(e => e.k === "alarm");
+      finishing++;
+      if (alarm) {
+        mine++;
+        news = null;                                 // where he was is over
+        ring(me!.name);
+        for (const cb of changed) cb();
+      }
+      try {
+        for (;;) {
+          try {
+            const r = await finishRun(run, events);
+            if (r.alarm.count > alarms && alarm) alarms = r.alarm.count;
+            return r;
+          } catch (e) {
+            if (refused(e) || closed) throw e;
+            await sleep(RETRY_MS);
+          }
         }
+      } finally {
+        finishing--;
+        if (alarm) mine--;
       }
     },
     close() {

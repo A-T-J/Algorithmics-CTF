@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import type { OfficeStage, OfficeStory } from "@/lib/office/engine";
+import { type Adam, createAdam } from "@/lib/game/adam";
 import { OFFICE_DOOR } from "@/lib/game/map";
 import { createRobot } from "@/lib/game/robot";
+import { glitchSound, setPeople } from "@/lib/game/sounds";
 import { createMates, type MateLink, type Mates } from "@/lib/team/mates";
 import type { Robot } from "@/lib/game/types";
 import type { RobotCall } from "@/lib/heist/protocol";
@@ -9,7 +11,7 @@ import { DOORS } from "@/lib/office/props/walls";
 import { V } from "@/lib/three/builder";
 import { type Arms, createArms } from "./arms";
 import { createBot, type Bot } from "./bot";
-import { casting, FIRST, MATES, type Seat } from "./cast";
+import { adamFor, casting, FIRST, MATES, type Seat } from "./cast";
 import { createPerson, keysAt, type Person } from "./person";
 import { createSet, footBlob, thingsBox, type Picture } from "./set";
 import { P } from "./walker";
@@ -162,6 +164,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       return !p ? "off" : how === "before" ? WORK[i % WORK.length] : "code";
     });
     set.lampsOn((x, z) => how !== "empty" || yours(x, z));
+    setPeople(how === "empty" ? 0 : 1);
     if (how === "empty") {                          // they are not coming back
       for (const p of people) if (!isMate(p)) { p.hide(); leaving.push(p); }
       people = people.filter(isMate);
@@ -227,8 +230,10 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     first.hands("none");
     yield 3.4;
     tw.glitch(["HELLO.", "I AM ADAM.", "", "I AM HERE TO", "HELP."], 0.65);
+    glitchSound();
     yield 2.1;
     // everyone gets up to see
+    setPeople(0.4, 1.5);
     for (const p of people) {
       const c = CROWD.find(c => c[0] === p.desk), d = desks[p.desk], x = c?.[1] ?? d.x, z = c?.[2] ?? d.z + 0.98;
       p.stand(x, z, facing(x, z, 0.3, -8.3));
@@ -343,6 +348,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       p.walker.go(path.slice(1), pace);
       set.lampOff(k.x, k.z);
       if (i > 2) set.lampOff(k.x, k.z);
+      setPeople((plan.length - 1 - i) / plan.length, 1.5);
     }
     yield 0.5;
     yield () => !plan.some(q => q.p.shown) || clock - t0 > 17;
@@ -477,8 +483,21 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
   });
   let seated = seat(me);
 
+  /** ADAM, at his desk in the vault: once everybody else is in, nobody gets there soon */
+  let tired: Adam | null = null, adams = 0;
+  async function seatAdam(as: string) {
+    const n = ++adams, who = adamFor(as);
+    await Promise.all([seated, robot]);
+    if (disposed || n !== adams || tired?.who === who) return;
+    const a = await insist(() => createAdam(stage, who));
+    if (disposed || n !== adams) { a?.dispose(); return; }
+    tired?.dispose();
+    tired = a;
+  }
+  void seatAdam(me);
+
   const story: OfficeStory = {
-    cast(as) { seated = seat(as); },
+    cast(as) { seated = seat(as); void seatAdam(as); },
     get ready() { return Promise.all([seated, robot]); },
     async start() {
       await Promise.all([seated, robot, isFilm(o.from) && explore.avatarReady]);      // in the film you are at your desk from the first picture
@@ -511,6 +530,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       });
       if (free && o.link) (mates ??= createMates(stage, { blob, box }, o.link)).update(dt, watching);
       algo?.update(dt);
+      if (stage.vault.visible) tired?.update(dt, explore.state.position);
       set.update(dt);
       if (part === "rooms") return;
       if (watching) {
@@ -525,6 +545,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       disposed = true;
       mates?.dispose();
       algo?.dispose();
+      tired?.dispose();
       bot?.dispose();
       for (const p of [...people, ...leaving]) p.dispose();
       set.dispose();
@@ -585,8 +606,10 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
         tell();
         return;
       }
-      if (algo.room !== at) await algo.play({ kind: "goto", room: `room${at}` });
-      else if (was && !connected) await algo.play({ kind: "disconnect" });
+      if (algo.room !== at) {
+        await algo.play({ kind: "goto", room: `room${at}` });
+        if (algo.room !== at) return;                  // the alarm took him away
+      } else if (was && !connected) await algo.play({ kind: "disconnect" });
       if (connected) await algo.play({ kind: "connect" });
     },
     /** he stands at this room's lock, whatever he was doing: a program of yours starts from there */

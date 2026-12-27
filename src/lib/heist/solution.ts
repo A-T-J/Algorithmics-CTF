@@ -1,12 +1,14 @@
 /*
- * The program that opens a room, written from its settings: the simplest one that always gets there before the
- * alarm. Same Python as the starters (rooms.ts): lists, while, for over lists, enumerate, if.
+ * The programs that open a room, written from its settings. The first is the simplest one that always gets there
+ * before the alarm, in the same Python as the starters (rooms.ts): lists, while, for over lists, enumerate, if.
+ * The others are for students who have not had enumerate: one with range, one with an if for every character.
+ * The Fibonacci sequence is worked out instead of searched for: as text, which is shorter, and as a list.
  */
-import { comment, GROUPS, KEY_GROUPS, keysOf, shape, writtenOut, type RoomSettings } from "./settings";
+import { comment, fibonacci, GROUPS, KEY_GROUPS, keysOf, shape, writtenOut, type RoomSettings } from "./settings";
 
 interface Plan {
-  /** one: one character of the lock after another. all: the same character everywhere at once */
-  way: "one" | "all";
+  /** one: one character of the lock after another. all: the same character everywhere at once. text, list: the Fibonacci sequence, added up */
+  way: "one" | "all" | "text" | "list";
   /** the characters it tries, when it has to try fewer than the whole keypad */
   letters: string | null;
   /** the most tries it can need */
@@ -19,6 +21,7 @@ interface Plan {
 const MOST_CHECKS = 20_000;
 
 function plan(s: RoomSettings): Plan {
+  if (s.fibonacci) return { way: s.rows > 1 ? "list" : "text", letters: null, tries: 1, fits: true };
   const keys = keysOf(s).length, { rows, length, code } = shape(s);
   const budget = Math.min(s.tries ?? Infinity, MOST_CHECKS);
   const last = s.sticky ? 0 : 1;                      // the whole code, checked at the end; with sticky the lock opens by itself
@@ -36,8 +39,8 @@ function plan(s: RoomSettings): Plan {
 }
 
 /** How the solution works and what it costs, in a sentence. */
-export function explain(s: RoomSettings): string {
-  const { way, letters, tries, fits } = plan(s);
+export function explain(s: RoomSettings, { way, letters, tries, fits }: Plan = plan(s)): string {
+  if (way === "text" || way === "list") return `It works out the whole sequence first, as ${way === "text" ? "text" : "a list"}, so it needs only 1 try.`;
   const how = way === "one" ? "One character at a time" : letters ? "Only the keys the code uses, everywhere at once" : "The same character everywhere at once";
   if (!fits) return `${how}: up to ${tries} tries, but the alarm goes off after ${s.tries}.`;
   return `${how}: at most ${tries}${s.tries == null ? "" : ` of the ${s.tries}`} tries.`;
@@ -80,32 +83,93 @@ function oneAtATime(keys: string, many: boolean): string[] {
   return many ? ["r = 0", "while r < lock.number_of_rows:", ...indent(row), "    r = r + 1"] : row;
 }
 
-/** `short`: the guess written out, for a small lock */
-function allAtOnce(keys: string, sticky: boolean, many: boolean, short: string | null): string[] {
-  const save = many
-    ? ["for r, row in enumerate(result):", "    for i, right in enumerate(row):", "        if right:", "            code[r][i] = letter"]
-    : ["for i, right in enumerate(result):", "    if right:", "        code[i] = letter"];
+const NEXT_NUMBER = ["c = a + b", "a = b", "b = c"];
+
+/** The Fibonacci sequence as text, for a lock with one row. The last number can be too long for it: then the end is cut off. */
+function addUpText(length: number): string[] {
   return [
-    `for letter in ${keys}:`,
-    ...(short ? [] : indent(filled("guess", "letter", many))),
-    ...indent(sticky ? [`lock.check(${short ?? "guess"})`] : [`result = lock.check(${short ?? "guess"})`, ...save]),
+    "code = ''",
+    "a = 1",
+    "b = 1",
+    "while len(code) < lock.length:",
+    "    code = code + str(a)",
+    ...indent(NEXT_NUMBER),
+    "",
+    `lock.check(${fibonacci(length).length > length ? "code[:lock.length]" : "code"})`,
   ];
 }
 
-/** The solution, as Python. */
-export function solution(s: RoomSettings): string {
-  const { way, letters } = plan(s), many = shape(s).rows > 1, blank = writtenOut(s, "'?'");
-  const keys = letters == null ? "lock.possible_characters" : "letters";
-  const search = way === "one" ? oneAtATime(keys, many) : allAtOnce(keys, s.sticky, many, writtenOut(s, "letter"));
+/** The same as a list, digit after digit until the lock is full. */
+function addUpList(many: boolean): string[] {
+  const size = many ? "number_of_rows" : "length";
+  const add = many ? ["row.append(digit)", "if len(row) == lock.length:", "    code.append(row)", "    row = []"] : ["code.append(digit)"];
   return [
-    comment(explain(s)),
+    "code = []",
+    ...(many ? ["row = []"] : []),
+    "a = 1",
+    "b = 1",
+    `while len(code) < lock.${size}:`,
+    "    for digit in str(a):",
+    `        if len(code) < lock.${size}:`,
+    ...indent(add, 3),
+    ...indent(NEXT_NUMBER),
+    "",
+    "lock.check(code)",
+    "print(code)",
+  ];
+}
+
+/** How the characters that were right get from `result` into `code`. ifs: an if for every character, for a small lock */
+type Save = "enumerate" | "range" | "ifs";
+
+function saveRight(s: RoomSettings, save: Save): string[] {
+  const { rows, length } = shape(s), many = rows > 1;
+  const one = (at: string | number) => [`if result[${at}] == True:`, `    code[${at}] = letter`];
+  if (save === "ifs") return Array.from({ length }, (_, i) => one(i)).flat();
+  if (save === "range") {
+    return many
+      ? ["for r in range(lock.number_of_rows):", "    for i in range(lock.length):", "        if result[r][i] == True:", "            code[r][i] = letter"]
+      : [`for i in range(${writtenOut(s, "") == null ? "lock.length" : length}):`, ...indent(one("i"))];
+  }
+  return many
+    ? ["for r, row in enumerate(result):", "    for i, right in enumerate(row):", "        if right:", "            code[r][i] = letter"]
+    : ["for i, right in enumerate(result):", "    if right:", "        code[i] = letter"];
+}
+
+function allAtOnce(s: RoomSettings, keys: string, save: Save): string[] {
+  const many = shape(s).rows > 1, short = writtenOut(s, "letter");   // the guess written out, for a small lock
+  return [
+    `for letter in ${keys}:`,
+    ...(short ? [] : indent(filled("guess", "letter", many))),
+    ...indent(s.sticky ? [`lock.check(${short ?? "guess"})`] : [`result = lock.check(${short ?? "guess"})`, ...saveRight(s, save)]),
+  ];
+}
+
+/** Every solution, as Python, the intended one first. Where right characters stay lit there is nothing to save, so there is only one. */
+export function solutions(s: RoomSettings): string[] {
+  const first = plan(s);
+  if (first.way === "text") return [write(s, first), write(s, { ...first, way: "list" })];
+  if (s.sticky || first.way === "list") return [write(s, first)];
+  // where there are tries enough for one character at a time, there are for this too
+  const all: Plan = first.way === "all" ? first : { ...first, way: "all", tries: keysOf(s).length + 1 };
+  const saves: Save[] = writtenOut(s, "") == null ? ["enumerate", "range"] : ["enumerate", "range", "ifs"];
+  return [...(first === all ? [] : [write(s, first)]), ...saves.map(save => write(s, all, save))];
+}
+
+function write(s: RoomSettings, p: Plan, save: Save = "enumerate"): string {
+  const { way, letters } = p, many = shape(s).rows > 1, blank = writtenOut(s, "'?'");
+  const keys = letters == null ? "lock.possible_characters" : "letters";
+  const sequence = way === "text" ? addUpText(shape(s).length) : way === "list" ? addUpList(many) : null;
+  const search = way === "one" ? oneAtATime(keys, many) : allAtOnce(s, keys, save);
+  return [
+    comment(explain(s, p)),
     "",
     "import algobot",
     "import lock",
     "",
     "algobot.connect_to_lock()",
     ...(letters == null ? [] : [`letters = '${letters.replace(/[\\']/g, "\\$&")}'`, ""]),
-    ...(s.sticky ? search : [...(blank ? [`code = ${blank}`] : filled("code", "'?'", many)), "", ...search, "", "lock.check(code)", "print(code)"]),
+    ...(sequence ?? (s.sticky ? search : [...(blank ? [`code = ${blank}`] : filled("code", "'?'", many)), "", ...search, "", "lock.check(code)", "print(code)"])),
     "",
   ].join("\n");
 }

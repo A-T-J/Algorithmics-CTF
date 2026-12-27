@@ -21,7 +21,7 @@ import ModulesPanel from "./ModulesPanel";
 import Output from "./Output";
 import Scoreboard from "./Scoreboard";
 import { useClock } from "./useClock";
-import { useRun } from "./useRun";
+import { shutAgain, useRun } from "./useRun";
 import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
 
@@ -93,10 +93,12 @@ export default function Game({ active, rooms, heist, session, monitor: cameras, 
   useEffect(() => { cameras.current?.pick(solo); }, [cameras, solo, active]);
   /** what AlgoBot needs before he can try this lock */
   const first = cracked[current] || (at === current && connected) ? ""
+    : !reachable(current) ? `The way to this room is shut. Open room ${cracked.indexOf(false) + 1} first, at the bottom right.\n`
     : at === current ? "AlgoBot isn't connected to this lock yet: algobot.connect_to_lock()\n"
     : `AlgoBot is in ${at < 0 ? "another room" : `room ${at + 1}`}. ${connected ? "Disconnect him, then send him here: algobot.disconnect_from_lock() and" : "Send him here first:"} algobot.goto("${nameOf(current)}")\n`;
   // every render, so that it is always this render's program
   useEffect(() => heist.onTaken(program.disconnected));
+  useEffect(() => heist.onAlarm(program.alarmed));
 
   // a teammate opened a door
   const told = useRef<Set<number> | null>(null);
@@ -149,7 +151,10 @@ export default function Game({ active, rooms, heist, session, monitor: cameras, 
         off();
         session?.done();
         // one that opened the lock is told by onOpen; one that was thrown away doesn't count
+        const before = heist.state;
         if (session && ours && done && done.status !== "opened") session.finish(ours, tried).catch(() => {});
+        if (!session && done?.status === "alarm") heist.alarm();
+        if (heist.state !== before) print(`${shutAgain(heist.state.connected)}${current ? "Fix this program, then open room 1 again: it is at the bottom right.\n" : ""}`);
       },
       onCamera: view => setSolo(view === "all" ? null : rooms[Number(view.slice(4)) - 1].cam),
     });

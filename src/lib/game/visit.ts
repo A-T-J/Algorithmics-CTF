@@ -3,7 +3,7 @@ import type { FloorGrid } from "@/lib/office/collision";
 import type { Explore } from "@/lib/office/explore";
 import type { Lighting } from "@/lib/office/lighting";
 import { V } from "@/lib/three/builder";
-import { CABIN_LOW, GATES, KEYPAD, OFFICE_DOOR, SHELL, STATIONS, toWorld, turned, VAULT_LEAF, zoneAt, type P, type Zone } from "./map";
+import { CABIN_LOW, ENTRY, GATES, isBehind, KEYPAD, OFFICE_DOOR, SHELL, STATIONS, toWorld, turned, VAULT_LEAF, zoneAt, type P, type Zone } from "./map";
 import { createRide } from "./ride";
 import type { Robot, Wing } from "./types";
 
@@ -152,6 +152,18 @@ export function createVisit(o: {
         gates[i].shut(!v);
         if (i === 3) leaf.shut(v);
       });
+    },
+    /** The alarm shut this room's lock (0-3): if you are behind it, you are back in the room, a little way in. True if you were. */
+    bringBack(room: number): boolean {
+      ride.stop();
+      if (!isBehind(room, explore.state.position)) return false;
+      if (lock && !lock.leaving) o.onLock?.(null);
+      lock = null;
+      explore.setBodyShown(true);
+      explore.setFrozen(false);
+      const at = toWorld(room, ENTRY[room].x - Math.random() * 1.2, 2 + Math.random());      // not all of a team on one spot
+      explore.place(at.x, at.z, turned(Math.PI));
+      return true;
     },
     /** red light in this room (0-3), or none */
     alarm(room: number | null) { alarmed = room ?? -1; },

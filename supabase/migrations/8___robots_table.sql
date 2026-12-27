@@ -27,7 +27,10 @@ language sql stable set search_path = '' as $$
   where r.team_id = robot_json.team_id
 $$;
 
-/* My program moved him, connected him or disconnected him. Everyone in the team hears it at once. */
+/*
+ * My program moved him, connected him or disconnected him. Everyone in the team hears it at once. If the way to that
+ * room is shut, the alarm was faster, and nothing happens. Returns where he is.
+ */
 create function public.robot_did(event_id uuid, room integer, connected boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -37,6 +40,9 @@ begin
   select * into v_player from public.players p where p.event_id = robot_did.event_id and p.user_id = auth.uid();
   if not found then
     raise exception 'You are not in this event.';
+  end if;
+  if not private.way_open(v_player.team_id, v_player.event_id, robot_did.room) then
+    return private.robot_json(v_player.team_id);
   end if;
   insert into public.robots as r (team_id, event_id, room, connected, version, by_id)
   values (v_player.team_id, v_player.event_id, robot_did.room, robot_did.connected, 1, v_player.id)

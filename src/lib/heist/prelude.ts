@@ -205,7 +205,7 @@ _STEPS_MSG = ("Stopped: your loop went round 5,000,000 times without finishing. 
               "Does something inside the loop change, so the loop can end?")
 _LIMIT_MSG = ("Stopped: your program checked the vault 20,000 times without finishing. "
               "Does something inside the loop change, so the loop can end?")
-_ALARM_MSG = "ALARM! The alarm went off after {} tries. Fix your code and press F5."
+_ALARM_MSG = "ALARM! The alarm went off after {} tries."
 _UNCONNECTED_MSG = "AlgoBot isn't connected to this lock. Connect him first: algobot.connect_to_lock()"
 _HELD_MSG = "AlgoBot is connected to the lock{}, so he can't {}. Disconnect him first: algobot.disconnect_from_lock()"
 _IMPORT_MSG = "AlgoBot only packed algobot, camera, lock, random, string, math and time."

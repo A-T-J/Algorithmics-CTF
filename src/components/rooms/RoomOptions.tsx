@@ -5,7 +5,11 @@ import { GROUPS, KEY_GROUPS, keysOf, LIMITS, sampleCode, type KeyGroup, type Roo
 
 const LABEL = "w-[6ch] shrink-0 text-ph-dim";
 export const TEXT_BOX = "border-2 border-ph-faint bg-transparent px-[0.5ch] text-ph caret-ph outline-none placeholder:text-ph-faint focus:border-ph";
-const CODES = [{ own: false, label: "random, new every Run" }, { own: true, label: "my own, same every Run" }];
+const CODES = [
+  { kind: "random", label: "random, new every Run" },
+  { kind: "own", label: "my own, same every Run" },
+  { kind: "fibonacci", label: "fibonacci sequence" },
+] as const;
 
 /** One thing to pick, drawn like the Options list: (*) or [x] picked. */
 function Pick({ type, name, on, disabled, onChange, children }: {
@@ -66,7 +70,7 @@ export default function RoomOptions({ room: s, last, onChange }: {
   onChange: (patch: Partial<RoomSettings>) => void;
 }) {
   const id = useId();
-  const own = s.code != null;
+  const kind = s.fibonacci ? "fibonacci" : s.code != null ? "own" : "random";
 
   function toggle(g: KeyGroup) {
     const keys = GROUPS.filter(k => (k === g) !== s.keys.includes(k));   // in the list's order, so equal setups compare equal
@@ -87,12 +91,17 @@ export default function RoomOptions({ room: s, last, onChange }: {
             <span aria-hidden="true" className={LABEL}>code</span>
             <span className="flex flex-wrap gap-x-[2ch]">
               {CODES.map(c => (
-                <Pick key={c.label} type="radio" name={id} on={own === c.own} onChange={() => onChange({ code: c.own ? sampleCode(s) : null })}>{c.label}</Pick>
+                <Pick
+                  key={c.kind} type="radio" name={id} on={kind === c.kind}
+                  onChange={() => onChange({ code: c.kind === "own" ? sampleCode(s) : null, fibonacci: c.kind === "fibonacci" })}
+                >
+                  {c.label}
+                </Pick>
               ))}
             </span>
           </fieldset>
 
-          {own ? (
+          {kind === "own" && (
             <div className="flex gap-[1ch]">
               <span aria-hidden="true" className={LABEL}>lock</span>
               <textarea
@@ -102,7 +111,9 @@ export default function RoomOptions({ room: s, last, onChange }: {
                 className={`${TEXT_BOX} block min-w-0 flex-1 resize-none`}
               />
             </div>
-          ) : (
+          )}
+
+          {kind === "random" && (
             <fieldset className="flex gap-[1ch]">
               <legend className="sr-only">keys the code can use</legend>
               <span aria-hidden="true" className={LABEL}>keys</span>
@@ -113,7 +124,7 @@ export default function RoomOptions({ room: s, last, onChange }: {
             </fieldset>
           )}
 
-          {!own && (
+          {kind !== "own" && (
             <div className="flex items-baseline gap-[1ch] text-ph-dim">
               <span aria-hidden="true" className={LABEL}>lock</span>
               <Num label="Rows" value={s.rows} range={LIMITS.rows} onChange={v => onChange({ rows: v ?? 1 })} />

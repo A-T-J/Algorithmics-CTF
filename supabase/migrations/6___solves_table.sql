@@ -1,21 +1,40 @@
-/* The solves table: a team opened a room. Only the first time counts; the scoreboard adds these up. */
+/*
+ * The solves table: a team opened a room. Only the first time counts; the scoreboard adds these up. The alarm shuts
+ * the door again, but takes no points.
+ */
 create table public.solves (
   team_id   uuid not null,
   room      smallint not null,
   event_id  uuid not null,
-  run_id    uuid unique references public.runs on delete set null,   -- the run that opened it, so also who and how
+  run_id    uuid unique references public.runs on delete set null,   -- the run that earned the points
   points    integer not null,
   solved_at timestamptz not null default now(),
+  open      boolean not null default true,        -- the door is open now
+  by_id     uuid references public.players on delete set null,        -- who opened it, the last time
   primary key (team_id, room),
   foreign key (team_id, event_id) references public.teams (id, event_id) on delete cascade,
   foreign key (event_id, room) references public.rooms (event_id, number) on delete cascade
 );
 create index on public.solves (event_id, room);
+create index on public.solves (by_id);
 
 alter table public.solves enable row level security;
 revoke all on public.solves from anon, authenticated;
 
 create trigger solves_announce after insert on public.solves for each row execute function private.announce();
+create trigger solves_announce_again after update of open on public.solves for each row
+  when (new.open and not old.open) execute function private.announce();
+
+/* A team can go to this room: it is the first one, or the lock before it is open. */
+create function private.way_open(team_id uuid, event_id uuid, room integer) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce((
+    select exists (select 1 from public.solves s where s.team_id = way_open.team_id and s.room = r.number and s.open)
+    from public.rooms r
+    where r.event_id = way_open.event_id and r.number < way_open.room
+    order by r.number desc limit 1
+  ), true)
+$$;
 
 /*
  * The scoreboard, best first: most points, then who got there earlier. Before the start it is the list of who

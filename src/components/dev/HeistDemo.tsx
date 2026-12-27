@@ -13,7 +13,7 @@ import { heistCompletions } from "@/lib/heist/completions";
 import type { SpeedMode } from "@/lib/heist/director";
 import { modules } from "@/lib/heist/modules";
 import { buildRooms, saveSettings, settingsLabel, useSavedSetups, useSettings } from "@/lib/heist/settings";
-import { explain, solution } from "@/lib/heist/solution";
+import { explain, solutions } from "@/lib/heist/solution";
 import * as runner from "@/lib/heist/runner";
 import { clearCode, loadCode, saveCode } from "@/lib/storage";
 import DemoCamera from "./DemoCamera";
@@ -99,7 +99,7 @@ export default function HeistDemo() {
           <fieldset>
             <legend className="text-ph-dim">load an example program</legend>
             <div className="mt-1 flex flex-wrap gap-x-[2ch]">
-              {[{ label: "Intended", code: solution(settings.rooms[current]) }, ...room.solutions].map(s => (
+              {[{ label: "Intended", code: solutions(settings.rooms[current])[0] }, ...room.solutions].map(s => (
                 <button key={s.label} type="button" onClick={() => load(s.code)} className="cursor-pointer whitespace-pre hover:text-ph-hi focus-visible:outline-2 focus-visible:outline-ph">
                   [{s.label}]
                 </button>

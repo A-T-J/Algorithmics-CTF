@@ -102,7 +102,7 @@ language sql stable security definer set search_path = '' as $$
   where e.code = private.normalize_code(find_event.code) and (e.ends_at is null or e.ends_at > now())
 $$;
 
-/* Everything a screen shows about an event, in one go: the event, me, the rooms, my team's AlgoBot and the scoreboard. */
+/* Everything a screen shows about an event, in one go: the event, me, the rooms, my team's AlgoBot and alarm, and the scoreboard. */
 create function public.event_state(event_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -128,6 +128,7 @@ begin
     'me', v_me,
     'rooms', private.rooms_json(v_event.id, v_team),
     'robot', private.robot_json(v_team),
+    'alarm', private.alarm_json(v_team),
     'board', private.board_json(v_event.id)
   );
 end $$;

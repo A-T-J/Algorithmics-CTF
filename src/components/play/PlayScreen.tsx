@@ -6,7 +6,7 @@ import { errorText } from "@/lib/api";
 import { crewMember } from "@/lib/crew/roster";
 import { createHeist, type Heist } from "@/lib/game/heist";
 import type { MonitorHandle } from "@/lib/game/monitor";
-import { doorSound, keySound, lockSounds, openSounds, setMusic, useMuted } from "@/lib/game/sounds";
+import { alarmSound, doorSound, keySound, lockSounds, openSounds, setMusic, useMuted } from "@/lib/game/sounds";
 import { roomsFor } from "@/lib/game/tasks";
 import type { LockView } from "@/lib/heist/director";
 import { createHandLock, type HandLock } from "@/lib/heist/handLock";
@@ -16,7 +16,7 @@ import type { SeatState } from "@/lib/office/engine";
 import { paintPage } from "@/lib/office/pagePicture";
 import type { Place } from "@/lib/office/standby";
 import type { Part } from "@/lib/prologue/story";
-import HandLockHud from "./HandLockHud";
+import HandLockHud, { ALARM_MS } from "./HandLockHud";
 import { whenIdle } from "@/lib/slice";
 import { clearCode, loadPlayer, savePlayer, START_FILE } from "@/lib/storage";
 import type { MateLink, MateMessage } from "@/lib/team/mates";
@@ -30,6 +30,8 @@ const StartDesk = lazy(() => import("./StartDesk"));
 const DEV = process.env.NODE_ENV !== "production";
 /** on the display of the lock AlgoBot is connected to */
 const BOT = "ALGOBOT";
+/** how long the light is red after an alarm, and how long the line at the bottom says something else, in ms */
+const RED_MS = 2500, NOTICE_MS = 5000;
 
 /** One game: what the team has done so far, the rooms they play, and those rooms' locks for whoever tries one by hand. */
 interface Play { heist: Heist; rooms: readonly DemoRoom[]; locks: (HandLock | null)[]; session: Session | null }
@@ -100,7 +102,7 @@ export default function PlayScreen() {
       const isOpen = (cam: number) => (session ? !!session.state.rooms.find(r => r.number === cam + 1)?.opened : started && !!player?.opened?.includes(cam));
       // a room the host left out has no lock to open; development: #rooms-open opens them all
       const opened = ROOM_NAMES.map((_, cam) => hash[1] === "open" || !rooms.some(r => r.cam === cam) || isOpen(cam));
-      const heist = createHeist({ opened, ...(session ? { robot: bot?.room ?? (from === "rooms" ? 1 : 0), connected: bot?.connected } : { robot: from === "rooms" ? player?.robot || 1 : 0, connected: player?.connected }) }, s => {
+      const heist = createHeist({ opened, ...(session ? { robot: bot?.room ?? (from === "rooms" ? 1 : 0), connected: bot?.connected } : { robot: from === "rooms" ? player?.robot || 1 : 0, connected: player?.connected }) }, rooms.map(r => r.cam), s => {
         const p = loadPlayer();
         if (p) savePlayer({ ...p, opened: s.opened.flatMap((o, i) => (o ? [i] : [])), robot: s.robot, connected: s.connected });
       }, s => session?.robot(s.robot, s.connected));
@@ -137,6 +139,33 @@ export default function PlayScreen() {
           void follow(was);
         }),
       );
+      let red: ReturnType<typeof setTimeout> | undefined, reading: ReturnType<typeof setTimeout> | undefined;
+      function redLight(cam: number) {
+        place.current?.office.rooms?.alarm(cam);
+        clearTimeout(red);
+        red = setTimeout(() => place.current?.office.rooms?.monitor.alarm(false), RED_MS);
+      }
+      function say(text: string) {
+        setNotice(text);
+        clearTimeout(reading);
+        reading = setTimeout(() => setNotice(null), NOTICE_MS);
+      }
+      // The alarm: the locks are shut by now (the subscription above). AlgoBot and whoever is behind one of them, you too,
+      // are back in the first room, and the locks you tried by hand start again.
+      const first = heist.first - 1;
+      offs.push(heist.onAlarm((by, stays) => {
+        if (now !== "office" && now !== "rooms") return;                       // you are watching the film
+        following++;
+        try { if (!stays) place.current?.story()?.settle(heist.state.robot); } finally { following--; }
+        const back = place.current?.office.rooms?.bringBack(first);
+        locks.forEach((l, cam) => { if (l && (cam !== first || (l.view?.opened && typing !== first))) locks[cam] = session ? null : lockOf(cam); });
+        setGame(g => g && { ...g, locks: [...locks] });
+        if (by) alarmSound();                                                  // your own you have heard at the lock
+        redLight(first);
+        say(`${by ? `${by} set off the alarm.` : "The alarm!"} Every lock is shut${back ? ", and you are back in room 1" : ""}.`);
+      }));
+      if (session) offs.push(session.onAlarm(by => heist.alarm(by === session.me.name ? undefined : by)));
+
       const lockOf = (cam: number, codes?: () => LockSpec, tried?: (v: LockView) => void): HandLock | null => {
         const room = rooms.find(r => r.cam === cam);
         if (!room?.spec.lock) return null;
@@ -147,7 +176,8 @@ export default function PlayScreen() {
           check(guess: string) {
             const v = l.check(guess);
             hear(v);
-            if (v.alarm) place.current?.office.rooms?.alarm(cam);
+            if (v.alarm) redLight(cam);
+            if (v.alarm && !session) setTimeout(() => { if (!cancelled) heist.alarm(); }, ALARM_MS);
             tried?.(v);
             return v;
           },
@@ -160,18 +190,19 @@ export default function PlayScreen() {
         try {
           let run = await ask(), tries: RunEvent[] = [];
           locks[cam] = lockOf(cam, () => run.spec.lock!, v => {
-            if (!v.alarm) tries.push({ k: "check", guess: v.guess, right: v.right, tries: v.tries, opened: v.opened });
+            tries.push(v.alarm ? { k: "alarm", tries: v.tries } : { k: "check", guess: v.guess, right: v.right, tries: v.tries, opened: v.opened });
             if (!v.alarm && !v.opened) return;
-            void on.finish(run, tries).catch(() => {});
+            const done = run, did = tries, tell = () => void on.finish(done, did).catch(() => {});
             tries = [];
-            if (v.alarm) void ask().then(r => { run = r; }, () => {});       // there before the alarm is over
+            if (!v.alarm) return tell();
+            setTimeout(tell, ALARM_MS);                                      // that is when the locks shut
+            if (cam === first) void ask().then(r => { run = r; }, () => {});  // there before the alarm is over
           });
           if (!cancelled) setGame(g => g && { ...g, locks: [...locks] });
         } catch (e) {
           if (cancelled) return;
           place.current?.office.rooms?.leave();
-          setNotice(errorText(e));
-          setTimeout(() => setNotice(null), 4000);
+          say(errorText(e));
         }
       }
 
@@ -354,7 +385,6 @@ export default function PlayScreen() {
           key={`${visit}:${lock}`} name={typed.name} brief={typed.byHand} spec={typed.spec} lock={hand}
           onPress={ch => { pad()?.press(ch); keySound(); }} onText={(text, right) => pad()?.show(text, right)}
           onOpen={() => { game?.heist.open(typed.cam); place.current?.office.rooms?.leave(); }}
-          onAlarm={() => place.current?.office.rooms?.alarm(null)}
           onLeave={() => place.current?.office.rooms?.leave()}
         />
       )}

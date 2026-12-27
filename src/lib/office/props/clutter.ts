@@ -855,6 +855,15 @@ export function livedInDesk(b: Builder, M: Materials, kit: Kit, o: { seed: numbe
   if (r() < 0.5) penCup(b, M, K, 0.72, -0.2);
 }
 
+/** The desk of somebody who never goes home (game/adam.ts): cold coffees, their rings, piles of printouts. Cubicle frame; clear of a CRT left of the middle, the keyboard and the mouse. */
+export function overworkedDesk(b: Builder, M: Materials, kit: Kit) {
+  const K = kit.materials;
+  for (const [x, z, a] of [[0.34, -0.36, 0.4], [0.45, -0.42, 2.2], [0.055, -0.475, 0], [0.68, -0.18, 5.2], [-0.52, -0.2, 1.1]]) plainMug(b, M, x, TOP, z, a);
+  for (const [x, z, a] of [[0.56, -0.3, 0], [0.6, -0.08, 2]]) coffeeRing(b, K, x, z, a);
+  for (let i = 0; i < 9; i++) b.at(0, i * 0.0052, 0, 0, () => printouts(b, M, K, -0.6 + (i % 3) * 0.008, -0.52 + (i % 2) * 0.01, 0.08 * ((i * 5) % 4) - 0.1));
+  for (let i = 0; i < 4; i++) b.at(0, i * 0.0052, 0, 0, () => printouts(b, M, K, 0.63, -0.55 + (i % 2) * 0.012, 0.1 * (i % 3) - 0.15));
+}
+
 /* =====================================================================
    Name plate
    ===================================================================== */

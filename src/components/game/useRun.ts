@@ -17,6 +17,8 @@ export type Phase = "idle" | "waiting" | "running" | "replaying";
 const MAX_LINES = 1500;
 /** errors that come from the runner and not from Python, so no traceback has told the student yet */
 const OURS = new Set(["LoadError", "WorkerError", "Timeout"]);
+/** what an alarm did to the team; `stays`: AlgoBot was at the first lock, connected */
+export const shutAgain = (stays: boolean) => `The alarm shut every lock${stays ? "" : ", and AlgoBot is back in room1"}.\n`;
 
 /**
  * One press of Run, start to finish. Python runs the program at full speed (heist/runner.ts), then the
@@ -37,6 +39,8 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
   const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** the program opened the lock, but the playback may not have got there yet */
   const won = useRef<(() => void) | null>(null);
+  /** or it set off the alarm */
+  const lost = useRef<RunDone | null>(null);
   /** tells whoever started the run that it is over; once */
   const over = useRef<((done: RunDone | null) => void) | null>(null);
 
@@ -60,7 +64,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     cb?.(done);
   }
 
-  /** Throw away the current run (another room, other settings, or a new run). A lock it opened stays opened. */
+  /** Throw away the current run (another room, other settings, or a new run). A lock it opened stays opened, and an alarm it set off goes off. */
   function abandon() {
     runId.current++;
     director.current?.dispose();
@@ -68,7 +72,9 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     if (phase === "running") runner.stop();
     won.current?.();
     won.current = null;
-    ended(null);
+    const alarm = lost.current;
+    lost.current = null;
+    ended(alarm);
     monitor.current?.robot.clear();
     monitor.current?.robot.setRate(1);               // it may have been fast-forwarding
     monitor.current?.alarm(false);
@@ -83,7 +89,8 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     const tries = `${done.checks} ${done.checks === 1 ? "try" : "tries"}`;
     if (done.error && OURS.has(done.error.type)) print(`${done.error.message}\n`);
     else if (done.status === "opened") print(`DOOR OPEN in ${tries}.\n${next ? `${next}\n` : ""}`);
-    else if (done.status === "alarm") print(`${spec.lock?.secret.kind === "random" ? "The code changes on every Run, so press" : "Press"} F5 to try again.\n`);
+    // past the first room, the alarm sends the whole team back there: the page says so
+    else if (done.status === "alarm" && (spec.room ?? "room1") === "room1") print(`${spec.lock?.secret.kind === "random" ? "The code changes on every Run, so press" : "Press"} F5 to try again.\n`);
     else if (done.status === "shut") print(done.checks ? `The program ended after ${tries}, and the lock is still shut.\n` : "The program ended. AlgoBot didn't try the lock.\n");
     else if (done.status === "stopped") print("Stopped.\n");
     const hint = done.error && hintFor(done.error);
@@ -99,7 +106,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     /** Runs a program, or stops it if Python is still going. `given`: a function is asked once the last run is out of the
      *  way (AlgoBot may have been on his way somewhere), and may take a while: `live` says if anyone still waits for it.
      *  `onOpen`: it opened the last lock (once a run at most), with what it had done by then. `onEnd`: always once, null
-     *  if it was thrown away. `onCamera`: it picked what the screen shows (RunSpec.cameras). */
+     *  if it was thrown away (but not if it set off the alarm: that counts, seen or not). `onCamera`: it picked what the screen shows (RunSpec.cameras). */
     run(program: string, given: RunSpec | ((live: () => boolean) => RunSpec | Promise<RunSpec>), { file, mode, next, onOpen, onEnd, onCamera }: {
       file?: string; mode?: SpeedMode; next?: string; onOpen?: (events: RunEvent[]) => void;
       onEnd?: (done: RunDone | null, events: RunEvent[]) => void; onCamera?: (view: string) => void;
@@ -149,7 +156,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
           alarm: () => { if (live()) monitor.current?.alarm(true); },
           end: done => {
             if (!live()) return;
-            won.current = null;
+            won.current = lost.current = null;
             setPhase("idle");
             setOsd("");
             monitor.current?.robot.setRate(1);
@@ -164,6 +171,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
           done: done => {
             if (!live()) return;
             if (done.status === "opened") won.current = opened;
+            if (done.status === "alarm") lost.current = done;
             setPhase(p => (p === "running" ? "replaying" : p));
             d.finish(done);
           },
@@ -176,11 +184,25 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     disconnected(by: string) {
       const who = `${by} disconnected AlgoBot from the lock`;
       if (phase === "idle" || !director.current?.checking) { print(`${who}.\n`); return; }
-      won.current = null;
+      won.current = lost.current = null;
       abandon();
       setView(view);                                 // the tries it did have
       print(`Your program stopped: ${who}.\n`, "err");
       print("hint: To go on, connect him again: algobot.connect_to_lock()\n");
+    },
+
+    /** The alarm shut the locks: a teammate set it off, or this player by hand (no `by`). A program of theirs breaks there,
+     *  unless AlgoBot `stays` at the lock it is trying. If it was their program's own alarm, onEnd is where they hear it. */
+    alarmed(by: string | undefined, stays: boolean) {
+      const going = !!over.current && !!director.current, who = by ?? "you";
+      if (!by && !going) return;
+      if (going && !stays) {
+        won.current = lost.current = null;
+        abandon();
+        setView(view);                               // the tries it did have
+        print(`Your program stopped: ${who} set off the alarm.\n`, "err");
+      } else print(`${by ?? "You"} set off the alarm.\n`);
+      print(shutAgain(stays));
     },
 
     /** Jump to the end of the playback. */

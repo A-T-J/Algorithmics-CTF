@@ -11,6 +11,9 @@ const SEATS = [
 const SPARE = { woman: "Female_Adult_17", man: "Male_Adult_04" } as const;
 const byId = (id: string) => ROSTER.find(r => r.id === id)!;
 
+/** The body ADAM turns out to have, in the vault (game/adam.ts): somebody who is not in the film, and not you. */
+export const adamFor = (me: string) => byId(me === "Business_Male_02" ? "Business_Male_06" : "Business_Male_02");
+
 export interface Seat { who: Recruit; desk: number }
 
 /** The first to go: next to the door. */

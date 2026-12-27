@@ -47,6 +47,8 @@ export interface Elevator extends Part {
 /** The round door and the vault behind it (vault.ts), in room 4's frame. */
 export interface Vault extends Part {
   group: THREE.Group;
+  /** what stands in the vault goes in here */
+  inside: THREE.Group;
   /** 0 shut, 1 wide open: the wheel turns first, then it swings */
   setOpen(open: number): void;
   dispose(): void;
@@ -65,6 +67,8 @@ export interface Wing extends Part {
   group: THREE.Group;
   rooms: readonly WingRoom[];
   elevator: Elevator;
+  /** what stands in the vault, in room 4's frame (adam.ts): not drawn while its door is shut */
+  vault: THREE.Group;
   /** a room's lock is open: its door opens (at once with `now`), and its keypad turns green */
   setOpen(room: number, open: boolean, now?: boolean): void;
   /** how far that door is open right now, 0 to 1 */

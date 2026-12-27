@@ -60,7 +60,7 @@ begin
   end if;
 end $$;
 
-/* The rooms as a team sees them: the rules, whether (and who of them) opened it, and never the sentences. */
+/* The rooms as a team sees them: the rules, whether it is open now (and who of them opened it), and never the sentences. */
 create function private.rooms_json(event_id uuid, team_id uuid) returns jsonb
 language plpgsql stable set search_path = '' as $$
 begin
@@ -75,9 +75,8 @@ begin
       'openedBy', p.name
     ) order by r.number)
     from public.rooms r
-    left join public.solves s on s.team_id = rooms_json.team_id and s.room = r.number
-    left join public.runs u on u.id = s.run_id
-    left join public.players p on p.id = u.player_id
+    left join public.solves s on s.team_id = rooms_json.team_id and s.room = r.number and s.open
+    left join public.players p on p.id = s.by_id
     where r.event_id = rooms_json.event_id
   );
 end $$;

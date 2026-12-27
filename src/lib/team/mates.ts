@@ -32,6 +32,8 @@ export interface MateMessage {
   /** x, z, x, z ...: the way they went since the last message; the last point is where they are */
   path: number[];
   face: number;
+  /** they didn't walk there (the elevator, the alarm) */
+  jump?: boolean;
 }
 
 const POINT = 0.35;                                // metres between two points of a way
@@ -121,7 +123,7 @@ export function createMates(stage: OfficeStage, props: Props, link: MateLink) {
     if (!person) return;
     const at = person.root.position, way = [];
     for (let i = 0; i < m.path.length; i += 2) way.push(P(m.path[i], m.path[i + 1]));
-    if (m.sit || was.sit || Math.hypot(way[0].x - at.x, way[0].z - at.z) > FAR) return put(known);
+    if (m.sit || was.sit || m.jump || Math.hypot(way[0].x - at.x, way[0].z - at.z) > FAR) return put(known);
     // there when the next message comes, however far it is
     let far = at.distanceTo(way[0]);
     for (let i = 1; i < way.length; i++) far += way[i].distanceTo(way[i - 1]);
@@ -130,14 +132,15 @@ export function createMates(stage: OfficeStage, props: Props, link: MateLink) {
   }
 
   /* ---------- me ---------- */
-  let way: number[] = [], sitting = false, clock = 0, sent = -99, moved = false, still = true, face = 0;
+  let way: number[] = [], jump = false, sitting = false, clock = 0, sent = -99, moved = false, still = true, face = 0;
   const from = new THREE.Vector3(NaN, 0, NaN), here = new THREE.Vector3();
   const round = (n: number) => Math.round(n * 100) / 100;
   function tell() {
     const p = explore.state.position;
     way.push(round(p.x), round(p.z));
-    link.send({ id: link.me.id, name: link.me.name, who: link.me.character, sit: sitting, path: way.slice(-80), face: round(face) });
+    link.send({ id: link.me.id, name: link.me.name, who: link.me.character, sit: sitting, path: way.slice(-80), face: round(face), ...(jump && { jump }) });
     way = [];
+    jump = false;
     sent = clock;
   }
 
@@ -158,6 +161,7 @@ export function createMates(stage: OfficeStage, props: Props, link: MateLink) {
       const p = explore.state.position;
       if (Number.isNaN(from.x)) { from.copy(p); here.copy(p); }
       if (!moved && (seated || p.distanceTo(from) > 0.3)) moved = true;        // until then we all stand on the same spot
+      if (p.distanceTo(here) > 2) { way = []; jump = true; }                  // in one frame
       if (p.distanceTo(here) > POINT) {
         face = Math.atan2(p.x - here.x, p.z - here.z);
         here.copy(p);

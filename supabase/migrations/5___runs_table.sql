@@ -30,7 +30,6 @@ declare
   v_player public.players;
   v_event public.events;
   v_spec jsonb;
-  v_before smallint;
   v_code text;
   v_run uuid;
 begin
@@ -53,10 +52,7 @@ begin
   if not found then
     raise exception 'No such room.';
   end if;
-  select max(r.number) into v_before from public.rooms r where r.event_id = v_event.id and r.number < start_run.room;
-  if v_before is not null and not exists (
-    select 1 from public.solves s where s.team_id = v_player.team_id and s.room = v_before
-  ) then
+  if not private.way_open(v_player.team_id, v_event.id, start_run.room) then
     raise exception 'Open the room before it first.';
   end if;
 
@@ -93,9 +89,9 @@ $$;
 /*
  * `guesses`: every guess in the order it was made, each one row after row. Returns { opened, tries, points }, where
  * points is what this run earned the team (0 if a teammate was first). Asking again gives the same answer, so
- * the browser can resend after a lost connection.
+ * the browser can resend after a lost connection. `alarm`: it wanted one try too many, so the team's alarm goes off.
  */
-create function public.finish_run(run_id uuid, guesses jsonb) returns jsonb
+create function public.finish_run(run_id uuid, guesses jsonb, alarm boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_run public.runs;
@@ -128,14 +124,19 @@ begin
     update public.runs r set finished_at = now(), opened = v_opened, tries = v_tries where r.id = v_run.id
     returning * into v_run;
     if v_opened then
-      insert into public.solves (team_id, room, event_id, run_id, points)
-      values (v_player.team_id, v_run.room, v_player.event_id, v_run.id, v_room.points)
-      on conflict (team_id, room) do nothing;
+      insert into public.solves as s (team_id, room, event_id, run_id, points, by_id, open)
+      values (v_player.team_id, v_run.room, v_player.event_id, v_run.id, v_room.points, v_player.id,
+              private.way_open(v_player.team_id, v_player.event_id, v_run.room))      -- not if the alarm went off meanwhile
+      on conflict (team_id, room) do update set open = true, by_id = excluded.by_id   -- the alarm had shut it
+      where excluded.open and not s.open;
+    elsif finish_run.alarm then
+      perform private.set_off_alarm(v_player.team_id, v_player.id);
     end if;
   end if;
 
   return jsonb_build_object('opened', v_run.opened, 'tries', v_run.tries,
-    'points', coalesce((select s.points from public.solves s where s.run_id = v_run.id), 0));
+    'points', coalesce((select s.points from public.solves s where s.run_id = v_run.id), 0),
+    'alarm', (select private.alarm_json(p.team_id) from public.players p where p.id = v_run.player_id));
 end $$;
 
 /* A player's last program in each room: for the host to look at, and for the student after changing laptops. */
@@ -163,8 +164,8 @@ end $$;
 
 revoke execute on all functions in schema private from public;
 revoke execute on function
-  public.start_run(uuid, integer, text), public.finish_run(uuid, jsonb), public.player_programs(uuid)
+  public.start_run(uuid, integer, text), public.finish_run(uuid, jsonb, boolean), public.player_programs(uuid)
   from public, anon;
 grant execute on function
-  public.start_run(uuid, integer, text), public.finish_run(uuid, jsonb), public.player_programs(uuid)
+  public.start_run(uuid, integer, text), public.finish_run(uuid, jsonb, boolean), public.player_programs(uuid)
   to authenticated;
