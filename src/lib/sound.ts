@@ -1,11 +1,12 @@
 import { asset } from "@/lib/assets";
+import { kept, recording } from "@/lib/recordings";
 
 /*
  * The game's sound, on the Web Audio API. No three.js, no React.
  *
  * Nothing is chosen yet: every sound has a list of candidates to judge on /dev/ambiance. They are the first set
  * (FIRST: files in public/assets/sounds and a few beeps made here) and what scripts/find-sounds.mjs found on
- * Freesound (played from its previews). The ones picked get downloaded, and the rest goes.
+ * Freesound (its previews, kept in the browser: lib/recordings.ts). The ones picked get downloaded, and the rest goes.
  *
  * Browsers keep a page silent until the player clicks or presses a key: resume() from that event.
  * Nothing in the game may depend on hearing any of this.
@@ -83,17 +84,8 @@ export function createSound() {
   function load(c: Candidate, kind: Kind) {
     let clip = clips.get(c.id);
     if (!clip) {
-      // Freesound's file server sometimes takes a request and never answers (it normally does within a second):
-      // give up on it soon and ask again. Once it answers, a long file may take its time.
-      const get = async () => {
-        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3000);
-        const r = await fetch(c.url!, { signal: stop.signal });
-        clearTimeout(timer);
-        if (!r.ok) throw new Error(String(r.status));
-        return r.arrayBuffer();
-      };
-      clip = get().catch(get).catch(get).then(async bytes => {
-        const buffer = await ctx.decodeAudioData(bytes);
+      clip = recording(c.url!).then(async file => {
+        const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
         return { buffer, ...listen(buffer, kind.each) };
       }).catch(e => {
         if (!closed) console.warn(`sound: ${c.name} did not load`, e);
@@ -126,12 +118,11 @@ export function createSound() {
   const beds: Partial<Record<SoundName, { stop(): void; wake(): void }>> = {};
   let heard: { stop(): void } | null = null, asked = 0, ahead = 0, lastAnswer = 0;
 
-  /** a long one: streamed, looped, and brought to its level by listening to its first seconds */
+  /** a long one: from the browser's copy, else streamed; looped, and brought to its level by listening to its first seconds */
   function bed(c: Candidate, level: number) {
     const el = new Audio();
     el.crossOrigin = "anonymous";
     el.loop = true;
-    el.src = c.url!;
     const out = gain(0, master), ear = ctx.createAnalyser(), buf = new Float32Array(2048);
     ctx.createMediaElementSource(el).connect(ear).connect(out);
     let loudest = 0, looks = 0;
@@ -142,15 +133,22 @@ export function createSound() {
       if (loudest > 1e-5) out.gain.setTargetAtTime(Math.min(level / loudest, 30), ctx.currentTime, 0.3);
       if (++looks > 60) clearInterval(timer);
     }, 100);
-    const wake = () => { if (ctx.state === "running" && el.paused) void el.play().catch(() => {}); };
-    wake();
+    let copy = "", over = false;
+    const wake = () => { if (el.src && ctx.state === "running" && el.paused) void el.play().catch(() => {}); };
+    void kept(c.url!).then(file => {
+      if (over) return;
+      if (file) copy = URL.createObjectURL(file);
+      el.src = copy || c.url!;
+      wake();
+    });
     return {
       wake,
       stop() {
+        over = true;
         clearInterval(timer);
         out.gain.cancelScheduledValues(ctx.currentTime);
         out.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-        setTimeout(() => { el.pause(); el.removeAttribute("src"); el.load(); out.disconnect(); }, 700);
+        setTimeout(() => { el.pause(); el.removeAttribute("src"); el.load(); URL.revokeObjectURL(copy); out.disconnect(); }, 700);
       },
     };
   }
