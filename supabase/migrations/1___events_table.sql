@@ -3,7 +3,7 @@ create table public.events (
   id         uuid primary key default gen_random_uuid(),
   code       text not null unique check (code ~ '^[A-HJKMNP-Z2-9]{4}$'),           -- what the teacher projects
   host_id    uuid not null references auth.users on delete cascade,
-  team_size  smallint not null check (team_size between 1 and 4),                    -- 1 = solo
+  team_size  smallint not null check (team_size in (1, 6)),                          -- 1 = solo, 6 = teams of up to 6
   minutes    smallint not null check (minutes between 5 and 600),
   created_at timestamptz not null default now(),
   started_at timestamptz,                         -- null while students are joining
@@ -39,8 +39,8 @@ begin
   if auth.uid() is null or coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
     raise exception 'Sign in with a teacher account to host.';
   end if;
-  if create_event.team_size is null or create_event.team_size not between 1 and 4 then
-    raise exception 'Players must be solo or teams of 2 to 4.';
+  if create_event.team_size is null or create_event.team_size not in (1, 6) then
+    raise exception 'Players must be solo or teams of up to 6.';
   end if;
   if create_event.minutes is null or create_event.minutes not between 5 and 600 then
     raise exception 'Enter a number of minutes, 5 to 600.';

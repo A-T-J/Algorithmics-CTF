@@ -1,13 +1,16 @@
 /*
- * Team events: teams of up to 6 players, any number of teams per event, any size up to the limit.
- * The host's choices are solo (1) or team (6); students pick a team from the event's list when they join.
+ * For a database that was set up before 27 December 2026: run this once (Supabase dashboard > SQL editor).
+ * A new database doesn't need it, supabase/migrations/ already says the same.
+ *
+ * Teams become "up to 6 players" instead of 2 to 4, and the join screen gets the list of an event's teams.
+ * Running it twice does no harm.
  */
 
 alter table public.events drop constraint if exists events_team_size_check;
-update public.events set team_size = 6 where team_size > 1;   -- events made as "teams of 2 to 4" become teams of up to 6
+update public.events set team_size = 6 where team_size > 1;
 alter table public.events add constraint events_team_size_check check (team_size in (1, 6));
 
-/* create_event: the host picks solo (1) or team (6). */
+/* from 1___events_table.sql */
 create or replace function public.create_event(team_size integer, minutes integer, rooms jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -37,26 +40,18 @@ begin
   return private.event_json(v_event);
 end $$;
 
-/*
- * The teams a student can join in an event: those with room for one more, and who is already in each.
- * There is no cap on how many teams an event has.
- */
-create function public.event_teams(code text) returns jsonb
+/* from 4___players_table.sql */
+create or replace function public.event_teams(code text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', t.name,
-    'players', (
-      select coalesce(jsonb_agg(p.name order by p.joined_at, p.id), '[]')
-      from public.players p where p.team_id = t.id
-    )
+    'players', (select coalesce(jsonb_agg(p.name order by p.joined_at, p.id), '[]') from public.players p where p.team_id = t.id)
   ) order by t.created_at, t.id), '[]')
   from public.events e
   join public.teams t on t.event_id = e.id
   where e.code = private.normalize_code(event_teams.code)
     and (e.ends_at is null or e.ends_at > now())
-    and e.team_size > 1
-    and t.name is not null
-    and (select count(*) from public.players p where p.team_id = t.id) < e.team_size
+    and t.name is not null                        -- a solo player's team has no name
 $$;
 
 revoke execute on function public.event_teams(text) from public, anon;

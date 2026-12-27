@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 const PAGES = [
   { tag: "Sound", text: "/dev/ambiance  the office with sound, and the candidates for every sound", href: "/dev/ambiance" },
   { tag: "Heist", text: "/dev/heist     the rooms, playable, with their solutions", href: "/dev/heist" },
+  { tag: "Teams", text: "/dev/teams     the team list students join, with made-up teams", href: "/dev/teams" },
 ] as const;
 
 /** The demos. Online too, but nothing in the game links here. */

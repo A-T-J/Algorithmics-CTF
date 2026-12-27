@@ -17,7 +17,7 @@ export interface HeistEvent {
   id: string;
   /** what students type, like 7KQ4 */
   code: string;
-  /** 1 = solo, 6 = team events (up to 6 players per team, any number of teams) */
+  /** 1 = solo, 6 = teams of up to 6 */
   teamSize: number;
   minutes: number;
   createdAt: string;
@@ -174,7 +174,7 @@ export interface EventTeam {
   players: string[];
 }
 
-/** The teams a student can join in the event: every team with room for one more. */
+/** Every team of a team event, full ones too, in the order they were started. Empty for an unknown or ended event. */
 export const eventTeams = (code: string) => call<EventTeam[]>("event_teams", { code });
 
 /** `team` is only for team events. Joining again from the same browser gives back the same player. */

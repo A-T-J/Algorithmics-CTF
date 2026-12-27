@@ -55,47 +55,52 @@ export interface TeamInfo {
   players: string[];
 }
 
-/** Teams that already exist, so the join screen has a list to show until there is a backend. */
-const EXAMPLE_TEAMS: TeamInfo[] = [
-  { name: "loop legends", players: ["omar", "lina"] },
-  { name: "debug squad", players: ["maya", "sam", "nora"] },
-];
+/* The rules of a team, the same as the server's (supabase/migrations: 3___teams_table.sql, join_event). */
 
-const TEAMS = "algoheist.teams.";
+/** how long a team's name can be */
+export const TEAM_NAME = { min: 2, max: 18 } as const;
+/** A typed team name as it is kept. */
+export const teamName = (typed: string) => typed.trim().replace(/\s+/g, " ");
+/** Names ignore case, for teams and for players. */
+export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** Every team of the event: the example ones, with the ones joined in this browser over them. */
-function allTeams(code: string): TeamInfo[] {
-  const teams = EXAMPLE_TEAMS.map(t => ({ name: t.name, players: [...t.players] }));
-  if (typeof localStorage === "undefined") return teams;
+/* Until there is a server, an event's teams are the ones joined in this browser. */
+
+export const teamsKey = (code: string) => `algoheist.teams.${code.trim().toUpperCase()}`;
+
+export function parseTeams(raw: string | null): TeamInfo[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(TEAMS + code.trim().toUpperCase()) ?? "[]") as TeamInfo[];
-    for (const t of Array.isArray(saved) ? saved : []) {
-      const same = teams.find(x => x.name.toLowerCase() === t.name.toLowerCase());
-      if (same) same.players = [...t.players];
-      else teams.push({ name: t.name, players: [...t.players] });
-    }
-  } catch { /* start from the examples */ }
-  return teams;
-}
-
-/** The teams a student can join in this event: every team with room for one more. */
-export function eventTeams(code: string): TeamInfo[] {
-  return allTeams(code).filter(t => t.players.length < TEAM_MAX);
-}
-
-/** Puts the student in their team here (a new team if the name is new), for this browser's copy of the event. */
-export function joinTeam(code: string, team: string, player: string): void {
-  if (typeof localStorage === "undefined") return;
-  const c = code.trim().toUpperCase(), name = team.trim();
-  const teams = allTeams(c);
-  let found = teams.find(t => t.name.toLowerCase() === name.toLowerCase());
-  if (!found) {
-    found = { name, players: [] };
-    teams.push(found);
+    const teams: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(teams) ? (teams as TeamInfo[]) : [];
+  } catch {
+    return [];
   }
-  if (!found.players.some(p => p.toLowerCase() === player.toLowerCase())) found.players.push(player);
-  localStorage.setItem(TEAMS + c, JSON.stringify(teams));
 }
+
+/** Every team of the event, in the order they were started. */
+export const eventTeams = (code: string) => (typeof localStorage === "undefined" ? [] : parseTeams(localStorage.getItem(teamsKey(code))));
+
+/**
+ * Puts the player in a team, starting it if the name is new. They leave the team they were in before, and a team
+ * left empty goes. Returns the team's name as it is kept, or why they can't join it.
+ */
+export function joinTeam(code: string, team: string, player: string): { team: string } | { problem: string } {
+  const teams = eventTeams(code);
+  let target = teams.find(t => sameName(t.name, teamName(team)));
+  if (!target) teams.push(target = { name: teamName(team), players: [] });
+  const isMe = (p: string) => sameName(p, player);
+  if (!target.players.some(isMe)) {
+    if (target.players.length >= TEAM_MAX) return { problem: `${target.name} is full.` };
+    for (const t of teams) t.players = t.players.filter(p => !isMe(p));
+    target.players.push(player);
+    localStorage.setItem(teamsKey(code), JSON.stringify(teams.filter(t => t.players.length)));
+  }
+  return { team: target.name };
+}
+
+/** Who is already in this team, or null if it is new. For the parked sign-in card (components/login). */
+export const teamMembers = (team: string, code = loadHosted()?.code ?? "") =>
+  eventTeams(code).find(t => sameName(t.name, teamName(team)))?.players ?? null;
 
 export function describeEvent(e: EventInfo): string {
   return [e.mode, e.until].filter(Boolean).join(" · ");

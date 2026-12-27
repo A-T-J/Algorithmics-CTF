@@ -45,6 +45,20 @@ language sql stable security definer set search_path = '' as $$
     and lower(t.name) = lower(btrim(team_members.team))
 $$;
 
+/* The join screen's list: every team of the event and who is in each, full ones too. There can be any number. */
+create function public.event_teams(code text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'name', t.name,
+    'players', (select coalesce(jsonb_agg(p.name order by p.joined_at, p.id), '[]') from public.players p where p.team_id = t.id)
+  ) order by t.created_at, t.id), '[]')
+  from public.events e
+  join public.teams t on t.event_id = e.id
+  where e.code = private.normalize_code(event_teams.code)
+    and (e.ends_at is null or e.ends_at > now())
+    and t.name is not null                        -- a solo player's team has no name
+$$;
+
 create function public.join_event(code text, name text, team text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -131,10 +145,10 @@ end $$;
 
 revoke execute on all functions in schema private from public;
 revoke execute on function
-  public.team_members(text, text), public.join_event(text, text, text), public.set_character(uuid, text),
-  public.remove_player(uuid), public.release_player(uuid)
+  public.team_members(text, text), public.event_teams(text), public.join_event(text, text, text),
+  public.set_character(uuid, text), public.remove_player(uuid), public.release_player(uuid)
   from public, anon;
 grant execute on function
-  public.team_members(text, text), public.join_event(text, text, text), public.set_character(uuid, text),
-  public.remove_player(uuid), public.release_player(uuid)
+  public.team_members(text, text), public.event_teams(text), public.join_event(text, text, text),
+  public.set_character(uuid, text), public.remove_player(uuid), public.release_player(uuid)
   to authenticated;
