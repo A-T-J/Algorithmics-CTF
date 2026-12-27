@@ -155,7 +155,7 @@ function MyEvents({ username, setupsProblem }: { username: string; setupsProblem
                 <span className="w-[17ch] text-ph-dim">{dayAndTime(e.createdAt)}</span>
                 <span className="w-[4ch] text-ph-dim">{e.teamSize > 1 ? "team" : "solo"}</span>
                 <span className="flex-1">{e.players} {e.players === 1 ? "player" : "players"}</span>
-                {e.secondsLeft === 0 ? <span className="text-ph-dim">ended</span> : <Button onClick={() => saveHosted(fromServer(e))}>Open</Button>}
+                <Button onClick={() => saveHosted(fromServer(e))}>{e.secondsLeft === 0 ? "Scores" : "Open"}</Button>
               </li>
             ))}
           </ul>
@@ -178,8 +178,9 @@ function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
   const [armed, setArmed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(false);       // pressed here; the next poll says so too
+  const [ended, setEnded] = useState(false);
   const state = usePoll(event.id, eventState, 4000);
-  const now = state.data?.event, over = now?.secondsLeft === 0, waiting = !!now && !now.startedAt;
+  const now = state.data?.event, over = ended || now?.secondsLeft === 0, waiting = !!now && !now.startedAt;
   // the server's seconds, counted down here until it answers again
   const [endsAt, setEndsAt] = useState<number | null>(null);
   useEffect(() => {
@@ -188,7 +189,7 @@ function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
   }, [now]);
   const clock = useClock(endsAt);
 
-  // ending throws the event away, so it asks once more
+  // ending stops everyone at once, so it asks once more
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 3000);
@@ -199,7 +200,7 @@ function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
     setArmed(false);
     try {
       await endEvent(event.id);
-      clearHosted();
+      setEnded(true);                              // it stays, for everyone to see the scores
     } catch (e) {
       if (e instanceof ApiError && e.kind === "refused") return clearHosted();   // not ours to end: just forget it
       setProblem(errorText(e));
@@ -234,7 +235,8 @@ function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
       {problem && <p role="alert" className="mt-2 text-ph-hi">{problem}</p>}
       <div className="mt-6 flex justify-end gap-[2ch]">
         {waiting && !started && <Button onClick={() => void start()}>Start the clock</Button>}
-        <Button onClick={() => (armed ? void end() : setArmed(true))}>{armed ? "Press again to end" : "End event"}</Button>
+        {over ? <Button onClick={clearHosted}>Close</Button>
+          : <Button onClick={() => (armed ? void end() : setArmed(true))}>{armed ? "Press again to end" : "End event"}</Button>}
       </div>
     </Dialog>
   );
