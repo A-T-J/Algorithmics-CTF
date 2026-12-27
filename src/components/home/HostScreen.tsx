@@ -9,18 +9,22 @@ import Options from "@/components/crt/Options";
 import Dialog from "@/components/crt/Dialog";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
+import TeacherSignIn from "@/components/home/TeacherSignIn";
 import RoomList from "@/components/rooms/RoomList";
+import { useAccountSetups } from "@/components/home/useAccountSetups";
+import { usePoll } from "@/components/usePoll";
 import { useWarmUp } from "@/components/useWarmUp";
-import { TEAM_SIZES, createEvent, describeEvent, modeLabel, type EventInfo } from "@/lib/events";
-import { isDefault, validRooms } from "@/lib/heist/settings";
+import { ApiError, createEvent, endEvent, errorText, eventState, hostedEvents, signOut, startEvent, teacher, type EventState } from "@/lib/api";
+import { TEAM_SIZES, dayAndTime, describeEvent, fromServer, modeLabel, type EventInfo } from "@/lib/events";
+import { buildRooms, isDefault, validRooms, type RoomSettings } from "@/lib/heist/settings";
 import { clearHosted, saveHosted, useHosted } from "@/lib/storage";
 
 // it brings the cameras and the code editor, which the first step can do without
 const RoomsSetup = lazy(() => import("@/components/rooms/RoomsSetup"));
 
 const SIZE_OPTIONS = TEAM_SIZES.map(n => ({ value: n, label: modeLabel(n) }));
-/** shown while the rooms differ from the default: without a server the change stays on this laptop */
-const LOCAL_ONLY = "No server yet: only games in this browser get these rooms.";
+/** shown while the rooms differ from the default: students' games don't ask the server for them yet */
+const LOCAL_ONLY = "Only games in this browser get these rooms, for now.";
 
 interface Basics { teamSize: number; minutes: string }
 
@@ -28,33 +32,79 @@ interface Basics { teamSize: number; minutes: string }
 export default function HostScreen() {
   const router = useRouter();
   useWarmUp();
-  const hosted = useHosted();
+  const stored = useHosted();
+  const hosted = stored?.id ? { ...stored, id: stored.id } : null;      // without an id, nobody could join it
+  const [username, setUsername] = useState<string | null | undefined>();   // undefined = still looking, null = logged out
+  const setupsProblem = useAccountSetups(username ?? null);
   const [basics, setBasics] = useState<Basics>({ teamSize: 1, minutes: "60" });
-  const [rooms, setRooms] = useState(false);              // on to the second step
+  const [rooms, setRooms] = useState(false);                           // on to the second step
+  const [making, setMaking] = useState<{ error: string | null } | null>(null);
   const home = () => router.push("/");
 
-  if (rooms && !hosted) {
+  useEffect(() => {
+    let gone = false;
+    teacher().then(name => { if (!gone) setUsername(name); }, () => { if (!gone) setUsername(null); });
+    return () => { gone = true; };
+  }, []);
+
+  async function create(setup: RoomSettings[]) {
+    setRooms(false);
+    setMaking({ error: null });
+    try {
+      const made = await createEvent({
+        teamSize: basics.teamSize,
+        minutes: Number(basics.minutes),
+        rooms: buildRooms(setup).filter((_, i) => setup[i].on),
+      });
+      // the clock starts now: students join and play until it runs out
+      const event = await startEvent(made.id).catch(() => made);
+      saveHosted(fromServer(event, setup));
+      setMaking(null);
+    } catch (e) {
+      setMaking({ error: errorText(e) });
+    }
+  }
+
+  async function logOut() {
+    await signOut().catch(() => {});
+    clearHosted();                                 // it stays in their list of events
+    setRooms(false);
+    setUsername(null);
+  }
+
+  if (username === null) return <TeacherSignIn onSignedIn={setUsername} onBack={home} />;
+
+  if (username && rooms && !hosted) {
     return (
       <Suspense fallback={<Screen><TitleBar>host an event</TitleBar><main /></Screen>}>
-        <RoomsSetup
-          onBack={() => setRooms(false)}
-          onCreate={setup => {
-            saveHosted(createEvent({ teamSize: basics.teamSize, minutes: Number(basics.minutes), rooms: setup }));
-            setRooms(false);
-          }}
-        />
+        <RoomsSetup onBack={() => setRooms(false)} onCreate={create} />
       </Suspense>
     );
   }
+  const retry = () => { setMaking(null); setRooms(true); };
+  const account = username && !making ? [{ key: "F2", label: `Log out ${username}`, onPress: () => void logOut() }] : [];
   return (
     <Screen>
       <TitleBar>host an event</TitleBar>
       <main className="grid min-h-0 place-items-center">
-        {hosted ? <HostedEvent event={hosted} /> : <HostForm value={basics} onChange={setBasics} onNext={() => setRooms(true)} />}
+        {username === undefined ? <p className="text-ph-dim">One moment...</p>
+          : making ? (
+            <Dialog name="new event">
+              <p role="status">{making.error ?? "Making the event..."}</p>
+              {making.error && <div className="mt-6 flex justify-end"><Button onClick={retry}>Back to the rooms</Button></div>}
+            </Dialog>
+          )
+          : hosted ? <HostedEvent event={hosted} />
+          : (
+            <div className="space-y-7">
+              <HostForm value={basics} onChange={setBasics} onNext={() => setRooms(true)} />
+              <MyEvents username={username} setupsProblem={setupsProblem} />
+            </div>
+          )}
       </main>
-      <KeyBar keys={hosted
-        ? [{ key: "Escape", label: "Home", onPress: home }]
-        : [{ key: "Enter", label: "Next" }, { key: "Escape", label: "Back", onPress: home }]} />
+      <KeyBar keys={hosted || making
+        ? [{ key: "Escape", label: "Home", onPress: home }, ...account]
+        : [{ key: "Enter", label: "Next" }, { key: "Escape", label: "Back", onPress: home }, ...account]} />
     </Screen>
   );
 }
@@ -91,8 +141,45 @@ function HostForm({ value, onChange, onNext }: { value: Basics; onChange: (v: Ba
   );
 }
 
-function HostedEvent({ event }: { event: EventInfo }) {
+/** Every event this teacher hosted, newest first. One that is still on can be opened again, on any laptop. */
+function MyEvents({ username, setupsProblem }: { username: string; setupsProblem: string | null }) {
+  const { data: events, error } = usePoll(username, hostedEvents, 15_000);
+  return (
+    <Dialog name={`${username}'s events`}>
+      {!events ? <p className="text-ph-dim">{error ?? "..."}</p>
+        : !events.length ? <p className="text-ph-dim">None yet. They stay here after they end.</p>
+        : (
+          <ul className="max-h-[6lh] overflow-y-auto">
+            {events.map(e => (
+              <li key={e.id} className="flex gap-[2ch] whitespace-pre">
+                <span>{e.code}</span>
+                <span className="w-[17ch] text-ph-dim">{dayAndTime(e.createdAt)}</span>
+                <span className="w-[4ch] text-ph-dim">{e.teamSize > 1 ? "team" : "solo"}</span>
+                <span className="flex-1">{e.players} {e.players === 1 ? "player" : "players"}</span>
+                {e.secondsLeft === 0 ? <span className="text-ph-dim">ended</span> : <Button onClick={() => saveHosted(fromServer(e))}>Open</Button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      {setupsProblem && <p role="alert" className="mt-2 text-ph-hi">Your saved setups are only in this browser. {setupsProblem}</p>}
+    </Dialog>
+  );
+}
+
+/** "3 players in 2 teams: byte me (2), the pythons (1)", or the players' names in a solo event. */
+function whoIsIn({ board }: EventState, teams: boolean) {
+  const players = board.reduce((n, t) => n + t.players.length, 0);
+  if (!players) return "Nobody has joined yet.";
+  const count = `${players} ${players === 1 ? "player" : "players"}`;
+  if (!teams) return `${count}: ${board.map(t => t.name).join(", ")}`;
+  return `${count} in ${board.length} ${board.length === 1 ? "team" : "teams"}: ${board.map(t => `${t.name} (${t.players.length})`).join(", ")}`;
+}
+
+function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
   const [armed, setArmed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const state = usePoll(event.id, eventState, 4000);
+  const over = state.data?.event.secondsLeft === 0;
 
   // ending throws the event away, so it asks once more
   useEffect(() => {
@@ -101,13 +188,25 @@ function HostedEvent({ event }: { event: EventInfo }) {
     return () => clearTimeout(t);
   }, [armed]);
 
-  // TODO: the player list and the scoreboard come with the backend
+  async function end() {
+    setArmed(false);
+    try {
+      await endEvent(event.id);
+      clearHosted();
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === "refused") return clearHosted();   // not ours to end: just forget it
+      setProblem(errorText(e));
+    }
+  }
+
+  // TODO: the scoreboard comes when the game reports its solves
   return (
     <Dialog name="event">
       <p className="text-ph-dim">Event code</p>
       <p className="mt-2 text-display tracking-[0.1em]">{event.code}</p>
-      <p className="mt-3 text-ph-dim">{describeEvent(event)}</p>
+      <p className="mt-3 text-ph-dim">{over ? "This event is over." : describeEvent(event)}</p>
       <p className="mt-4">Students pick Join on the home screen and type this code.</p>
+      <p role="status" className="mt-2 line-clamp-3">{state.data ? whoIsIn(state.data, event.teams) : state.error ?? "..."}</p>
       {validRooms(event.rooms) && (
         <div className="mt-4">
           <p className="text-ph-dim">Rooms</p>
@@ -115,8 +214,9 @@ function HostedEvent({ event }: { event: EventInfo }) {
           {!isDefault(event.rooms) && <p className="mt-1 text-ph-dim">{LOCAL_ONLY}</p>}
         </div>
       )}
+      {problem && <p role="alert" className="mt-2 text-ph-hi">{problem}</p>}
       <div className="mt-6 flex justify-end">
-        <Button onClick={() => (armed ? clearHosted() : setArmed(true))}>{armed ? "Press again to end" : "End event"}</Button>
+        <Button onClick={() => (armed ? void end() : setArmed(true))}>{armed ? "Press again to end" : "End event"}</Button>
       </div>
     </Dialog>
   );

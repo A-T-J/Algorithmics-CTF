@@ -29,13 +29,17 @@ const hat = (name: string) => HATS[Array.from(name.toLowerCase()).reduce((h, c) 
  * who is in it, and names a new one. Arrows pick a card, and you already sit in its next free seat; Enter joins.
  * The mouse works as on the crew screen: a click picks, a second click joins.
  */
-export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
+export default function TeamPicker({ teams: known, loading = false, trouble = null, me, onJoin, onDone, onBack }: {
   /** every team of the event, in the order they were started */
   teams: readonly TeamInfo[];
+  /** the list hasn't arrived yet */
+  loading?: boolean;
+  /** why the list can't be refreshed */
+  trouble?: string | null;
   /** the student's name */
   me: string;
   /** puts them in the team, a new one if the name is new */
-  onJoin: (team: string) => { team: string } | { problem: string };
+  onJoin: (team: string) => Promise<{ team: string } | { problem: string }>;
   /** after they are seen sitting down */
   onDone: () => void;
   onBack: () => void;
@@ -43,15 +47,22 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);      // the card being joined, until the answer comes
   const [joined, setJoined] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const alive = useRef(true);
   const id = useId();
 
   const typed = teamName(query);
   const needle = typed.toLowerCase();
   const isMe = (p: string) => sameName(p, me);
+  // right after joining, the list may not know yet: show it as it now is
+  const teams = joined === null ? known : known.some(t => sameName(t.name, joined))
+    ? known.map(t => (sameName(t.name, joined) && !t.players.some(isMe) ? { ...t, players: [...t.players, me] } : t))
+    : [...known, { name: joined, players: [me] }];
+  const busy = asked !== null || joined !== null;
   const mine = teams.find(t => t.players.some(isMe));
   const found = teams.filter(t => !needle || [t.name, ...t.players].some(x => x.toLowerCase().includes(needle)));
   const isFull = (t: TeamInfo) => t.players.length >= TEAM_MAX && t !== mine;
@@ -63,22 +74,29 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
   // what Enter takes before any arrow is pressed. With nothing typed it is never somebody else's team,
   // so an Enter too many can't put you in one
   const first = needle ? open[0]?.name ?? (canStart ? NEW : undefined) : mine?.name ?? NEW;
-  const selected = joined ?? (picked !== null && keys.includes(picked) ? picked : first);
+  const selected = joined ?? asked ?? (picked !== null && keys.includes(picked) ? picked : first);
   const nameTaken = full.find(t => sameName(t.name, typed));
-  const note = problem ?? (nameTaken ? `${nameTaken.name} is full. Pick another team, or another name.` : null);
+  const note = problem ?? trouble ?? (nameTaken ? `${nameTaken.name} is full. Pick another team, or another name.` : null);
   const action = selected === NEW
     ? (typed.length >= TEAM_NAME.min ? `Start ${typed}` : "Start a team")
     : selected ? `Join ${selected}` : "Join";
 
   useEffect(() => { input.current?.focus(); }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; clearTimeout(timer.current); };
+  }, []);
   useEffect(() => { grid.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [selected]);
 
-  function join(key = selected) {
-    if (joined !== null || key === undefined) return;
+  async function join(key = selected) {
+    if (busy || key === undefined) return;
     const name = key === NEW ? typed : key;
     if (name.length < TEAM_NAME.min) return setProblem(`Type a name for your new team first, ${TEAM_NAME.min} letters or more.`);
-    const result = onJoin(name);
+    setAsked(key);
+    setProblem(null);
+    const result = await onJoin(name);
+    if (!alive.current) return;                     // sent back a step meanwhile
+    setAsked(null);
     if ("problem" in result) return setProblem(result.problem);
     setJoined(result.team);
     timer.current = setTimeout(onDone, SEATED_MS);
@@ -96,7 +114,7 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing || joined !== null) return;
+    if (e.nativeEvent.isComposing || busy) return;
     if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) join(); return; }
     if (e.key === "Escape" && query) { e.preventDefault(); search(""); return; }      // the key bar goes back otherwise
     const cards = Array.from(grid.current?.children ?? []) as HTMLElement[];
@@ -111,10 +129,14 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
   /** what a card needs from here; `order` is its place on the screen */
   function cardProps(key: string, order: number) {
     const on = selected !== undefined && sameName(key, selected);
-    return { id: `${id}-${order}`, order, on, me, seated: on && joined !== null };
+    return { id: `${id}-${order}`, order, on, me, seated: on && joined !== null, waiting: on && asked !== null };
   }
   /** a click picks, a click on the picked card joins */
-  const click = (key: string) => () => (selected !== undefined && sameName(key, selected) ? join(key) : pick(key));
+  const click = (key: string) => () => {
+    if (busy) return;
+    if (selected !== undefined && sameName(key, selected)) void join(key);
+    else pick(key);
+  };
 
   const start = canStart ? 1 : 0;
   return (
@@ -129,7 +151,7 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
             value={query}
             onChange={e => search(e.target.value)}
             onKeyDown={onKeyDown}
-            readOnly={joined !== null}
+            readOnly={busy}
             maxLength={TEAM_NAME.max}
             placeholder="type here"
             autoComplete="off"
@@ -140,10 +162,10 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
             aria-activedescendant={selected === undefined ? undefined : `${id}-${keys.findIndex(k => sameName(k, selected))}`}
             aria-describedby={`${id}-note`}
           />
-          <span className={s.count}>{teams.length === 1 ? "1 team" : `${teams.length} teams`}</span>
+          <span className={s.count}>{loading ? "" : teams.length === 1 ? "1 team" : `${teams.length} teams`}</span>
         </div>
         <p id={`${id}-note`} aria-live="polite" className={note ? s.problem : s.hint}>
-          {note ?? (teams.length
+          {note ?? (loading ? "Looking for the teams..." : teams.length
             ? "Find your team by its name or a friend's, or type a name for a new one."
             : "No teams yet. Type a name and press Enter to start the first one.")}
         </p>
@@ -161,7 +183,7 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
           ))}
         </div>
       </main>
-      <KeyBar keys={joined !== null ? [] : [
+      <KeyBar keys={busy ? [] : [
         { key: "↑↓←→", label: "Pick" },
         { key: "Enter", label: action, onPress: () => join() },
         { key: "Escape", label: query ? "Clear" : "Back", onPress: query ? () => search("") : onBack },
@@ -170,7 +192,7 @@ export default function TeamPicker({ teams, me, onJoin, onDone, onBack }: {
   );
 }
 
-function Card({ id, order, title, size, players, me, on, seated, full = false, dashed = false, hint, onClick }: {
+function Card({ id, order, title, size, players, me, on, seated, waiting, full = false, dashed = false, hint, onClick }: {
   id: string;
   order: number;
   title: string;
@@ -181,6 +203,8 @@ function Card({ id, order, title, size, players, me, on, seated, full = false, d
   on: boolean;
   /** you just joined it */
   seated: boolean;
+  /** you asked to join it */
+  waiting: boolean;
   full?: boolean;
   dashed?: boolean;
   /** shown instead of the names */
@@ -218,6 +242,7 @@ function Card({ id, order, title, size, players, me, on, seated, full = false, d
       </div>
       <div className={s.names}>
         {seated ? <b>you&apos;re in!</b>
+          : waiting ? <b>joining...</b>
           : hint ?? (seats.length
             ? seats.map((p, n) => <span key={p}>{n > 0 && ", "}{isMe(p) ? <b>{p}</b> : p}</span>)
             : "start this team")}

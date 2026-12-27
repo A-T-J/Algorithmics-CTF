@@ -259,17 +259,31 @@ export function saveSettings(s: Settings) {
 /** The setups the user saved, by name. */
 export function useSavedSetups(): SavedSetup[] {
   const raw = useStored(SAVED_KEY);
-  return useMemo(() => parse<SavedSetup[]>(raw, v => Array.isArray(v) && v.every(p => typeof p.name === "string" && validSettings(p as Settings)), []), [raw]);
+  return useMemo(() => parseSetups(raw), [raw]);
 }
+
+const parseSetups = (raw: string | null) =>
+  parse<SavedSetup[]>(raw, v => Array.isArray(v) && v.every(p => typeof p.name === "string" && validSettings(p as Settings)), []);
+
+/** The same, outside React. */
+export const loadSetups = () => parseSetups(localStorage.getItem(SAVED_KEY));
+
+export function replaceSetups(setups: SavedSetup[]) {
+  localStorage.setItem(SAVED_KEY, JSON.stringify([...setups].sort((a, b) => a.name.localeCompare(b.name))));
+  notify();
+}
+
+/** Where else a setup goes when it is saved or deleted: the teacher's account, while they are on /host. */
+let account: { save(s: SavedSetup): void; remove(name: string): void } | null = null;
+export const keepSetupsIn = (a: typeof account) => { account = a; };
 
 /** Save the current rooms under a name (replacing a setup with the same name). */
 export function saveSetup(saved: SavedSetup[], name: string, rooms: RoomSettings[]) {
-  const next = [...saved.filter(p => p.name !== name), { name, rooms }].sort((a, b) => a.name.localeCompare(b.name));
-  localStorage.setItem(SAVED_KEY, JSON.stringify(next));
-  notify();
+  replaceSetups([...saved.filter(p => p.name !== name), { name, rooms }]);
+  account?.save({ name, rooms });
 }
 
 export function deleteSetup(saved: SavedSetup[], name: string) {
-  localStorage.setItem(SAVED_KEY, JSON.stringify(saved.filter(p => p.name !== name)));
-  notify();
+  replaceSetups(saved.filter(p => p.name !== name));
+  account?.remove(name);
 }

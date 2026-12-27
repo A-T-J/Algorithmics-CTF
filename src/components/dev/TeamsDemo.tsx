@@ -47,7 +47,7 @@ export default function TeamsDemo() {
           key={round}
           teams={teams}
           me="yasmine"
-          onJoin={name => {
+          onJoin={async name => {
             const found = teams.find(t => sameName(t.name, name));
             if (!found) setTeams([...teams, { name, players: ["yasmine"] }]);
             else setTeams(teams.map(t => (t === found ? { ...t, players: [...t.players, "yasmine"] } : t)));

@@ -110,12 +110,25 @@ export class ApiError extends Error {
   }
 }
 
+/** What to tell the person when a call fails. */
+export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : BROKEN);
+
 /* ---------- the teacher's account ---------- */
 
-/** Accounts are made in the Supabase dashboard (Authentication > Users). */
-export async function signInTeacher(email: string, password: string): Promise<void> {
-  const { error } = await (await client()).auth.signInWithPassword({ email, password });
-  if (error) throw authError(error);
+/** An account is a username and a password. Supabase wants an email address, so it gets a made-up one; nothing is ever sent to it. */
+const TEACHERS = "@algoctf.vercel.app";
+export const USERNAME = /^[a-z0-9_-]{3,24}$/i;
+
+/** Logs in, or makes the account if the username is new. Needs "Confirm email" turned off in Supabase. */
+export async function enterTeacher(username: string, password: string): Promise<void> {
+  const db = await client(), who = { email: username.toLowerCase() + TEACHERS, password };
+  const { error } = await db.auth.signInWithPassword(who);
+  if (!error) return;
+  // a new username and a wrong password get the same answer: trying to make the account tells them apart
+  if (error.code !== "invalid_credentials" && error.code !== "email_not_confirmed") throw authError(error);
+  const made = await db.auth.signUp(who);
+  if (made.error) throw authError(made.error);
+  if (!made.data.session) throw new ApiError("broken", CONFIRM_EMAIL);
 }
 
 /** Forgets this browser's account. A student who does this can only get back in with releasePlayer. */
@@ -123,12 +136,26 @@ export async function signOut(): Promise<void> {
   await (await client()).auth.signOut({ scope: "local" });
 }
 
-/** The signed-in teacher's email, or null (also for students). */
+/** The logged-in teacher's username, or null (also for students). */
 export async function teacher(): Promise<string | null> {
   const { data } = await (await client()).auth.getSession();
   const user = data.session?.user;
-  return user && !user.is_anonymous ? user.email ?? null : null;
+  return user && !user.is_anonymous ? user.email?.split("@")[0] ?? null : null;
 }
+
+export interface Setup {
+  name: string;
+  /** RoomSettings[] (lib/heist/settings.ts), as they were saved */
+  rooms: unknown;
+}
+
+/** The room settings the teacher saved, by name. */
+export const mySetups = () => call<Setup[]>("my_setups");
+
+/** Replaces the one with the same name. */
+export const saveSetup = (name: string, rooms: unknown) => call<void>("save_setup", { name, rooms });
+
+export const deleteSetup = (name: string) => call<void>("delete_setup", { name });
 
 /* ---------- hosting ---------- */
 
@@ -248,6 +275,7 @@ export const playerPrograms = (playerId: string) => call<Program[]>("player_prog
 
 const OFFLINE = "No connection. Check the wifi and try again.";
 const BROKEN = "Something went wrong. Try again.";
+const CONFIRM_EMAIL = "Turn off \"Confirm email\" in Supabase (Authentication > Sign In / Providers > Email).";
 const TIMEOUT_MS = 10_000;
 /** waits before the second and third attempts */
 const RETRY_MS = [500, 1500];
@@ -287,6 +315,7 @@ async function call<T>(name: string, args: object = {}, { retry = true } = {}): 
     const { data, error, status } = await db.rpc(name, args).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
     if (!error) return data as T;
     if (error.code === "P0001") throw new ApiError("refused", error.message);   // a `raise exception` in the SQL
+    if (error.code === "PGRST202") throw new ApiError("broken", "Supabase is missing " + name + ": run the newest file of supabase/migrations there.", { cause: error });
     const offline = status === 0 || status >= 502;
     if (!offline) throw new ApiError("broken", BROKEN, { cause: error });
     if (!retry || attempt >= RETRY_MS.length) throw new ApiError("offline", OFFLINE, { cause: error });
@@ -299,7 +328,11 @@ const isOffline = (e: { name: string }) => e.name === "AuthRetryableFetchError";
 function authError(e: { name: string; code?: string }): ApiError {
   if (isOffline(e)) return new ApiError("offline", OFFLINE, { cause: e });
   switch (e.code) {
-    case "invalid_credentials": return new ApiError("refused", "Wrong email or password.");
+    case "user_already_exists": return new ApiError("refused", "Wrong password for that username. If it isn't yours, pick another one.");
+    case "weak_password": return new ApiError("refused", "Use a longer password.");
+    case "email_not_confirmed":
+    case "email_address_not_authorized":
+    case "over_email_send_rate_limit": return new ApiError("broken", CONFIRM_EMAIL, { cause: e });
     case "over_request_rate_limit": return new ApiError("refused", "Too many people joined from this network. Wait a bit, or ask your teacher.");
     case "anonymous_provider_disabled": return new ApiError("broken", "Anonymous sign-ins are turned off in Supabase.", { cause: e });
     default: return new ApiError("broken", BROKEN, { cause: e });
