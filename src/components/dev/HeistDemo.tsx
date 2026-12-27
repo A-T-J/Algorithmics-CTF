@@ -9,8 +9,9 @@ import Panel from "@/components/crt/Panel";
 import Screen from "@/components/crt/Screen";
 import TitleBar from "@/components/crt/TitleBar";
 import type { MonitorHandle } from "@/lib/game/monitor";
-import { completionTheme, heistCompletions } from "@/lib/heist/completions";
+import { heistCompletions } from "@/lib/heist/completions";
 import type { SpeedMode } from "@/lib/heist/director";
+import { modules } from "@/lib/heist/modules";
 import { buildRooms, saveSettings, settingsLabel, useSavedSetups, useSettings } from "@/lib/heist/settings";
 import { explain, solution } from "@/lib/heist/solution";
 import * as runner from "@/lib/heist/runner";
@@ -46,7 +47,7 @@ export default function HeistDemo() {
 
   const store = `dev-heist/${room.spec.file}`;
   const extensions = useMemo(
-    () => [heistCompletions({ rows: room.spec.lock!.rows > 1, words: !!room.spec.words }), completionTheme],
+    () => [heistCompletions(modules({ rows: room.spec.lock!.rows > 1, words: !!room.spec.words }))],
     [room],
   );
 

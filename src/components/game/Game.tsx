@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MonitorHandle } from "@/lib/game/monitor";
 import { roomsFor } from "@/lib/game/tasks";
+import { heistCompletions } from "@/lib/heist/completions";
+import { modules as modulesIn } from "@/lib/heist/modules";
 import * as runner from "@/lib/heist/runner";
 import { ROOM_NAMES } from "@/lib/heist/settings";
 import { clearCode, loadCode, loadPlayer } from "@/lib/storage";
@@ -35,6 +37,7 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
   const monitor = useRef<MonitorHandle | null>(null);
   const program = useRun(monitor);
   const { phase, open } = program;
+  const extensions = useMemo(() => [heistCompletions(modulesIn({ rows: spec.lock!.rows > 1, words: !!spec.words }))], [spec]);
 
   const canOpen = (i: number) => ALL_OPEN || i === 0 || cracked[i - 1];
 
@@ -84,7 +87,7 @@ export default function Game({ active = true, onLeave, onReady }: { active?: boo
         <div className="grid min-h-0 grid-rows-[1fr_minmax(110px,28%)] gap-[18px]">
           <Panel name={spec.file} active>
             <div className="absolute inset-x-[1ch] top-4 bottom-2.5">
-              <CodeEditor key={`${spec.file}:${resets}`} file={spec.file} starter={room.starter} onRun={run} />
+              <CodeEditor key={`${spec.file}:${resets}`} file={spec.file} starter={room.starter} onRun={run} extensions={extensions} />
             </div>
           </Panel>
           <Panel name={program.python === "loading" ? "output · starting python" : "output"}>

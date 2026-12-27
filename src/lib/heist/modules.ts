@@ -10,6 +10,8 @@ export interface Member {
   /** what completion puts in the brackets, as a CodeMirror snippet */
   snippet?: string;
   info: string;
+  /** completion lists it above the others, which are in alphabetical order */
+  first?: boolean;
 }
 
 export interface Module {
@@ -43,6 +45,17 @@ const FUN: Member[] = [
   { name: "face", args: '("sad")', snippet: '"${}"', info: '"normal", "angry", "sad" or "surprised".' },
 ];
 
+const algobot = (useful: Member[]): Module => ({ name: "algobot", about: "the robot", parts: [
+  { of: "algobot", title: "useful", members: useful },
+  { of: "algobot", title: "just for fun", members: FUN },
+] });
+
+/** The PC in the office, before the first room: AlgoBot can be sent there, and there is no lock yet. */
+export const OFFICE_MODULES: Module[] = [algobot([
+  { name: "goto", args: '("room1")', snippet: '"${room1}"', info: "Sends AlgoBot to a room.", first: true },
+  ...USEFUL,
+])];
+
 const lockMembers = (rows: boolean): Member[] => [
   { name: "check", args: "(guess)", snippet: "${guess}", info: `AlgoBot types the guess on the keypad. You get back a list${rows ? " of lists, one for every row," : ""} with True where you were right.` },
   ...(rows ? [{ name: "ROWS", info: "How many rows the lock has. Every row is a list." }] : []),
@@ -57,10 +70,7 @@ const WORDS: Member = { name: "WORDS", info: "Every word ADAM uses, most used fi
 export function modules({ rows, words = false }: { rows: boolean; words?: boolean }): Module[] {
   const lock = [...lockMembers(rows), ...(words ? [WORDS] : [])];
   return [
-    { name: "algobot", about: "the robot", parts: [
-      { of: "algobot", title: "useful", members: USEFUL },
-      { of: "algobot", title: "just for fun", members: FUN },
-    ] },
+    algobot(USEFUL),
     { name: "lock", about: "the keypad on the door", parts: [{ of: "lock", members: lock }] },
   ];
 }
