@@ -18,9 +18,11 @@ export interface Session {
   subscribe(cb: () => void): () => void;
   /** a teammate did something with AlgoBot */
   onRobot(cb: (r: TeamRobot) => void): () => void;
-  /** a message from a teammate's browser */
+  /** a message from a teammate's browser; "up": the channel is there (again) */
   onMessage(cb: (event: string, payload: Record<string, unknown>) => void): () => void;
   send(event: string, payload: object): void;
+  /** Seconds one player leaves between two messages about where they walk, so that the whole event stays within the server's limit. */
+  readonly every: number;
   /** My program moved AlgoBot (1-4), connected or disconnected him. Sent until it arrives. */
   robot(room: number, connected: boolean): void;
   /**
@@ -35,6 +37,11 @@ export interface Session {
   close(): void;
 }
 
+/**
+ * Supabase's free plan carries 100 messages a second for everybody together, and a message counts again for each
+ * teammate who gets it. This many are for walking, even if every player of the event walks at once.
+ */
+const WALKING = 75;
 /** how often a browser says it is still in line; the server drops it after 15 s */
 const WAIT_MS = 2500, HOLD_MS = 5000, RETRY_MS = 3000;
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -74,7 +81,7 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
         if (event === "robot") hear(payload as unknown as TeamRobot);
         else if (event === "turn") wake();
         else for (const cb of heard) cb(event, payload);
-      });
+      }, up => { if (up) for (const cb of heard) cb("up", {}); });
       arrive(session);
     } else hear(s.robot);
     for (const cb of changed) cb();
@@ -121,6 +128,7 @@ export function openSession(eventId: string, onGone: (e: ApiError) => void): { r
     onRobot(cb) { robots.add(cb); return () => { robots.delete(cb); }; },
     onMessage(cb) { heard.add(cb); return () => { heard.delete(cb); }; },
     send(event, payload) { channel?.send(event, payload); },
+    get every() { return Math.min(5, Math.max(0.4, state!.board.reduce((n, t) => n + t.players.length ** 2, 0) / WALKING)); },
     robot(room, connected) { news = { room, connected }; void tell(); wake(); },
     async turn({ free, live, onWait }) {
       const alone = () => (state!.board.find(t => t.teamId === me!.teamId)?.players.length ?? 1) < 2;

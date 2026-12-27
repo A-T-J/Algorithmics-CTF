@@ -94,7 +94,7 @@ Limits for one program: 200 moves, 200 orders (`goto`, connect, disconnect), 20,
 | [protocol.ts](../src/lib/heist/protocol.ts) | The types everybody shares: what a program knows when it starts, and his commands |
 | [director.ts](../src/lib/heist/director.ts) | The playback: speeds, skipping, what is left out |
 | [robot.ts](../src/lib/game/robot.ts) | His body: walking, typing, gestures, stepping aside |
-| [heist.ts](../src/lib/game/heist.ts) | What the team shares: open locks, his room, connected or not |
+| [heist.ts](../src/lib/game/heist.ts) | What the team shares, as this browser knows it: open locks, his room, connected or not |
 | [map.ts](../src/lib/game/map.ts) | Where the rooms and keypads are, and the ways he walks |
 | [useRun.ts](../src/components/game/useRun.ts) | One press of Run, and what a teammate's disconnect prints |
 | [hints.ts](../src/lib/heist/hints.ts), [modules.ts](../src/lib/heist/modules.ts) | The hints under an error; the F2 list and the completion in the editor |
@@ -111,8 +111,28 @@ Limits for one program: 200 moves, 200 orders (`goto`, connect, disconnect), 20,
 __heist.connect(false, "sara")
 ```
 
+## In a team event
+
+The server decides (Supabase): the rooms, the codes, which doors are open, where AlgoBot is, the clock and the points.
+
+- **Everything he does with his body waits in line:** `goto`, connecting, disconnecting, walking, dancing. The output says `AlgoBot is busy. You are after omar.` A turn ends when the program is over, or as soon as he is connected if the program doesn't send him away again.
+- **Connected, nobody waits.** A program without `goto` or `disconnect_from_lock` runs at once, each with its own code.
+- **He does the same on every screen.** If he left while somebody was still in the office or watching the film, their PC goes over to the rooms too.
+- **A door opens for the whole team**, by program or by hand. Only the first one gets the points.
+- **Teammates see each other walk**, with their names. At their PC they sit at a desk near yours.
+- **Messages are limited.** A browser sends the way it walked every 0.4 to 5 seconds, depending on how many play, so that a whole class stays under the 100 messages a second of Supabase's free plan (`WALKING` in session.ts).
+- **If the school blocks live messages**, doors and AlgoBot still arrive every 20 seconds, but teammates are not seen walking.
+
+| File | What it does |
+|---|---|
+| [session.ts](../src/lib/team/session.ts) | One player's side of an event: news from the server, the line, runs and results |
+| [mates.ts](../src/lib/team/mates.ts) | Teammates walking around |
+| [api.ts](../src/lib/api.ts) | Every call to the server |
+| [8___robots_table.sql](../supabase/migrations/8___robots_table.sql), [9___turns_table.sql](../supabase/migrations/9___turns_table.sql) | Where he is, and the line |
+
+Without an event code (open practice) there is no server and no team: everything stays in the browser.
+
 ## Not built yet
 
-- **Other players.** Today every player has their own game, saved in their browser. The plan is in [multiplayer-plan.md](multiplayer-plan.md). A teammate's laptop will have to call `heist.connect(false, name)`.
-- **The waiting line.** Connected, everybody will try codes at the same time, with no waiting. Not connected, his moves are shared, so a second player will wait in line.
-- **A speed key on /play.** When moves are left out, the output says "Press F4 for 1x", but only /dev/heist has that key.
+- **A speed key on /play.** Only /dev/heist has one (F4). In an event, F4 shows the scores.
+- **Teammates' own programs on screen**, quick messages and the other ideas in [multiplayer-plan.md](multiplayer-plan.md).

@@ -274,7 +274,7 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
     if (noteShown || skippedMoves === 0) return;
     noteShown = true;
     const n = skippedMoves;
-    out.print(`(AlgoBot skipped ${n} ${n === 1 ? "move" : "moves"} to keep up. Press F4 for 1x to watch them all.)`, "sys");
+    out.print(`(AlgoBot skipped ${n} ${n === 1 ? "move" : "moves"} to keep up.)`, "sys");
   }
 
   function finishUp() {

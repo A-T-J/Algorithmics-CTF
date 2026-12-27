@@ -1,6 +1,10 @@
 # Multiplayer: the plan
 
-Written on 24 December 2026. Nothing in it is built yet.
+Written on 24 December 2026.
+
+> **Built on 27 December 2026, differently:** the shared doors, one AlgoBot, the waiting line, the clock, the scores and teammates
+> walking around. How it works is in [algobot.md](algobot.md). There is no Cloudflare relay: Supabase carries the messages,
+> with a limit. Teams have up to 6 players. What is still only a plan: sections "Your cubicle" and "Reasons to get up".
 
 > **Changed on 27 December 2026.** The rooms are now real places behind the office, on one map: you can walk into them and
 > try the locks by hand (`src/lib/game/map.ts`). So some of this plan is out of date:

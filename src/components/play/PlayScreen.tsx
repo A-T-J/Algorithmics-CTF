@@ -18,6 +18,7 @@ import type { Part } from "@/lib/prologue/story";
 import HandLockHud from "./HandLockHud";
 import { whenIdle } from "@/lib/slice";
 import { clearCode, loadPlayer, savePlayer, START_FILE } from "@/lib/storage";
+import type { MateLink, MateMessage } from "@/lib/team/mates";
 import { openSession, type Session } from "@/lib/team/session";
 
 // the CTF and its code editor (~130 KB): downloaded ahead on the pages before this one (lib/preload.ts), and
@@ -220,7 +221,7 @@ export default function PlayScreen() {
         onRise: giveBack,
         onReady: () => setReady(true),
       }, {
-        from, team, onState, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => { if (!following) heist.move(room); }, onLink: on => { if (!following) heist.connect(on); },
+        from, team, onState, link: session ? linkOf(session, me.id) : undefined, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => { if (!following) heist.move(room); }, onLink: on => { if (!following) heist.connect(on); },
         onFeed: () => { for (const f of [feed, gameFeed]) fade(f.current, "1"); },
       });
       if (cancelled) { o.dispose(); return; }
@@ -373,6 +374,17 @@ export default function PlayScreen() {
       </div>
     </div>
   );
+}
+
+/** Where teammates walk, over the team's channel. */
+function linkOf(session: Session, character: string): MateLink {
+  return {
+    me: { id: session.me.id, name: session.me.name, character },
+    get every() { return session.every; },
+    send: m => session.send("walk", m),
+    listen: cb => session.onMessage((event, m) => { if (event === "walk") cb(m as unknown as MateMessage); else if (event === "up") cb("up"); }),
+    members: () => session.state.board.find(t => t.teamId === session.me.teamId)?.players.map(p => p.id) ?? [],
+  };
 }
 
 const fade = (el: HTMLElement | null, opacity: string) => { if (el) el.style.opacity = opacity; };

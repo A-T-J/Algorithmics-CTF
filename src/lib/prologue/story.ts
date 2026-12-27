@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { OfficeStage, OfficeStory } from "@/lib/office/engine";
 import { OFFICE_DOOR } from "@/lib/game/map";
 import { createRobot } from "@/lib/game/robot";
+import { createMates, type MateLink, type Mates } from "@/lib/team/mates";
 import type { Robot } from "@/lib/game/types";
 import type { RobotCall } from "@/lib/heist/protocol";
 import { DOORS } from "@/lib/office/props/walls";
@@ -49,6 +50,8 @@ export interface StoryPage {
   onLink?(connected: boolean): void;
   /** the camera on your screen has a new picture */
   onFeed?(): void;
+  /** an event: the players of your team walk here too, in place of the film's */
+  link?: MateLink;
 }
 
 const FOV = 62;                                    // the walking camera's (explore.ts)
@@ -84,7 +87,8 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
 
   const tell = () => o.onState?.({ part, film: !!shot });
   const at = (desk: number) => people.find(p => p.desk === desk);
-  const isMate = (p: { desk: number }) => o.team && MATES.includes(p.desk);
+  const isMate = (p: { desk: number }) => o.team && !o.link && MATES.includes(p.desk);
+  let mates: Mates | null = null;
 
   /* ---------- the camera ---------- */
   function film(s: Shot) {
@@ -505,6 +509,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
         if (p.root.position.distanceToSquared(camera.position) < 36) p.update(dt);
         else if ((i % 2 === 0) === odd) p.update(dt * 2);
       });
+      if (free && o.link) (mates ??= createMates(stage, { blob, box }, o.link)).update(dt, watching);
       algo?.update(dt);
       set.update(dt);
       if (part === "rooms") return;
@@ -518,6 +523,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     },
     dispose() {
       disposed = true;
+      mates?.dispose();
       algo?.dispose();
       bot?.dispose();
       for (const p of [...people, ...leaving]) p.dispose();
