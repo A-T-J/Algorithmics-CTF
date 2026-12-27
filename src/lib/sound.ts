@@ -4,9 +4,9 @@ import { kept, recording } from "@/lib/recordings";
 /*
  * The game's sound, on the Web Audio API. No three.js, no React.
  *
- * Nothing is chosen yet: every sound has a list of candidates to judge on /dev/ambiance. They are the first set
+ * PICKED is what was chosen by ear on /dev/ambiance, from a list of candidates for every sound: the first set
  * (FIRST: files in public/assets/sounds and a few beeps made here) and what scripts/find-sounds.mjs found on
- * Freesound (its previews, kept in the browser: lib/recordings.ts). The ones picked get downloaded, and the rest goes.
+ * Freesound (its previews, kept in the browser: lib/recordings.ts). The picked ones are files of ours.
  *
  * Browsers keep a page silent until the player clicks or presses a key: resume() from that event.
  * Nothing in the game may depend on hearing any of this.
@@ -29,15 +29,17 @@ interface Kind {
   label: string;
   /** how loud its loudest moment is in the game, 0-1, whatever level the file was recorded at */
   level: number;
-  /** plays on and on: streamed, not decoded into memory */
+  /** plays on and on */
   bed?: true;
+  /** a bed that wasn't made to loop: its last seconds melt into its first */
+  melt?: number;
   /** the longest it may play (s) */
   max: number;
   /** a recording of many: the game plays one at a time, each at most this long (s) */
   each?: number;
 }
 export const SOUNDS = {
-  office: { label: "office", level: 0.008, bed: true, max: 0 },
+  office: { label: "office", level: 0.008, bed: true, melt: 3, max: 0 },
   music:  { label: "music", level: 0.018, bed: true, max: 0 },
   step:   { label: "footsteps", level: 0.022, max: 5, each: 0.45 },
   chair:  { label: "chair", level: 0.045, max: 4 },
@@ -65,6 +67,21 @@ export const FIRST: Record<SoundName, Candidate[]> = {
   open: [{ id: "first-open", name: "vault bolt + chord" }],
   alarm: [{ id: "first-alarm", name: "two notes, three times" }],
   camera: [{ id: "first-camera", name: "burst of static" }],
+};
+
+const picked = (id: string, name: string, by: string, seconds: number): Candidate => ({ id, name, by, seconds, url: asset(`/assets/sounds/picked/${id}.mp3`) });
+/** The teacher's choice, 27 December. The camera switch stays silent. */
+export const PICKED: Partial<Record<SoundName, Candidate>> = {
+  office: picked("837886", "JM_AMB_Room Tone 01_MONO", "Julien_Matthey", 93),
+  music: picked("431304", "Lofi Beat w. bass", "Teacoma", 24.6),
+  step: picked("148466", "FOLEY_Footsteps_Carpet_001.wav", "conleec", 35.5),
+  chair: FIRST.chair[0],                             // short
+  key: FIRST.key[0],                                 // soft beep
+  right: picked("330046", "Beep 03 Positive", "PaulMorek", 1),
+  wrong: picked("249300", "Access Denied", "suntemple", 0.2),
+  lock: FIRST.lock[0],                               // deadbolt
+  open: picked("445099", "Vault 2", "lezaarth", 2.7),
+  alarm: picked("237423", "Alert 1", "plasterbrain", 4),
 };
 
 type Hit = { at: number; dur: number; loudest: number };
@@ -118,7 +135,32 @@ export function createSound() {
   const beds: Partial<Record<SoundName, { stop(): void; wake(): void }>> = {};
   let heard: { stop(): void } | null = null, asked = 0, ahead = 0, lastAnswer = 0;
 
-  /** a long one: from the browser's copy, else streamed; looped, and brought to its level by listening to its first seconds */
+  /** up to two minutes: decoded, because only that loops without a gap (an <audio> element stumbles on every turn of a beat) */
+  function loop(c: Candidate, { level, melt }: Kind) {
+    const out = gain(0, master), src = ctx.createBufferSource();
+    let over = false;
+    void recording(c.url!).then(async file => {
+      const whole = await ctx.decodeAudioData(await file.arrayBuffer());
+      if (over || closed) return;
+      const b = melt && whole.duration > melt * 3 ? melted(ctx, whole, melt) : whole;
+      src.buffer = b;
+      src.loop = true;
+      src.connect(out);
+      src.start();
+      out.gain.setTargetAtTime(Math.min(level / loudest(b), 30), ctx.currentTime, 0.4);
+    }).catch(e => { if (!closed && !over) console.warn(`sound: ${c.name} did not load`, e); });
+    return {
+      wake() {},
+      stop() {
+        over = true;
+        out.gain.cancelScheduledValues(ctx.currentTime);
+        out.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+        setTimeout(() => { if (src.buffer) src.stop(); out.disconnect(); }, 700);
+      },
+    };
+  }
+
+  /** a longer one: from the browser's copy, else streamed; looped, and brought to its level by listening to its first seconds */
   function bed(c: Candidate, level: number) {
     const el = new Audio();
     el.crossOrigin = "anonymous";
@@ -161,7 +203,7 @@ export function createSound() {
     if (kind.bed) {
       beds[name]?.stop();
       delete beds[name];
-      if (c) beds[name] = c.url ? bed(c, kind.level) : first.bed(c.id);
+      if (c) beds[name] = !c.url ? first.bed(c.id) : (c.seconds ?? Infinity) <= 120 ? loop(c, kind) : bed(c, kind.level);
       return true;
     }
     if (!c?.url) return true;
@@ -231,6 +273,29 @@ export function createSound() {
   };
 }
 export type Sound = ReturnType<typeof createSound>;
+
+/** The loudest 2048 samples (RMS). */
+function loudest(b: AudioBuffer) {
+  const x = b.getChannelData(0);
+  let best = 1e-5;
+  for (let i = 0; i + 2048 <= x.length; i += 2048) {
+    let e = 0;
+    for (let j = i; j < i + 2048; j++) e += x[j] * x[j];
+    best = Math.max(best, Math.sqrt(e / 2048));
+  }
+  return best;
+}
+
+/** The same recording, `s` seconds shorter: it starts with its own end fading out under its beginning, so it loops unheard. */
+function melted(ctx: BaseAudioContext, b: AudioBuffer, s: number) {
+  const n = Math.round(s * b.sampleRate), length = b.length - n, out = ctx.createBuffer(b.numberOfChannels, length, b.sampleRate);
+  for (let c = 0; c < b.numberOfChannels; c++) {
+    const from = b.getChannelData(c), to = out.getChannelData(c);
+    to.set(from.subarray(0, length));
+    for (let i = 0; i < n; i++) to[i] = from[i] * Math.sin((i / n) * Math.PI / 2) + from[length + i] * Math.cos((i / n) * Math.PI / 2);
+  }
+  return out;
+}
 
 /** Where a recording's sound is: all of it without the silence around it, and each separate hit (at most `each` long). */
 function listen(b: AudioBuffer, each?: number): { whole: Hit; hits: Hit[] } {

@@ -6,12 +6,13 @@ import { crewMember } from "@/lib/crew/roster";
 import type { OfficeHandle, SeatState } from "@/lib/office/engine";
 import type { createLife } from "@/lib/office/life";
 import { keepAll } from "@/lib/recordings";
-import { createSound, FIRST, NAMES, SOUNDS, type Candidate, type Sound, type SoundName } from "@/lib/sound";
+import { createSound, FIRST, NAMES, PICKED, SOUNDS, type Candidate, type Sound, type SoundName } from "@/lib/sound";
 import { loadPlayer } from "@/lib/storage";
 import found from "./sound-candidates.json";
 
-/** the first set, then what scripts/find-sounds.mjs found, best first */
-const LISTS = Object.fromEntries(NAMES.map(n => [n, [...FIRST[n], ...((found as Partial<Record<SoundName, Candidate[]>>)[n] ?? [])]])) as Record<SoundName, Candidate[]>;
+/** the first set, then what scripts/find-sounds.mjs found, best first (a picked one from our own copy) */
+const LISTS = Object.fromEntries(NAMES.map(n => [n, [...FIRST[n], ...((found as Partial<Record<SoundName, Candidate[]>>)[n] ?? [])]
+  .map(c => (PICKED[n]?.id === c.id ? { ...c, ...PICKED[n] } : c))])) as Record<SoundName, Candidate[]>;
 const FOUND = Object.keys(found).length > 0;
 const TABS = NAMES.filter(n => LISTS[n].length > 0);
 const FILES = Object.fromEntries(NAMES.map(n => [n, LISTS[n].flatMap(c => c.url ?? [])])) as Record<SoundName, string[]>;
@@ -22,6 +23,8 @@ const TOTAL = new Set(NAMES.flatMap(n => FILES[n])).size;
 /** the ones kept, so a refresh doesn't lose an hour of listening */
 const KEPT = "algoheist.sounds.kept";
 type Ids = Partial<Record<SoundName, string[]>>;
+/** what the page starts with */
+const CHOSEN = Object.fromEntries(NAMES.flatMap(n => (PICKED[n] ? [[n, PICKED[n].id]] : []))) as Partial<Record<SoundName, string>>;
 const thousands = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(1)}k`);
 
 const CODE = "K7#QA2!M";
@@ -44,9 +47,9 @@ export default function AmbianceDemo() {
   const list = useRef<HTMLUListElement>(null);
   /** the tab opened last: its files are downloaded before the others */
   const wanted = useRef<SoundName | null>(null);
-  const [tab, setTab] = useState<SoundName>("office");
-  /** what each sound is in the game right now; none to begin with */
-  const [picks, setPicks] = useState<Partial<Record<SoundName, string>>>({});
+  /** null: "my picks", what every sound is right now */
+  const [tab, setTab] = useState<SoundName | null>(null);
+  const [picks, setPicks] = useState(CHOSEN);
   const [kept, setKept] = useState<Ids>({});
   const [broken, setBroken] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState<string | null>(null);
@@ -85,16 +88,26 @@ export default function AmbianceDemo() {
     setKept(next);
     localStorage.setItem(KEPT, JSON.stringify(next));
   }
+  /** everything as it was picked */
+  function reset() {
+    setPicks(CHOSEN);
+    for (const n of NAMES) if (picks[n] !== CHOSEN[n]) void sound.current?.choose(n, PICKED[n] ?? null);
+  }
+  /** what the list shows: every sound's own pick, or one sound's candidates */
+  const rows: { name: SoundName; c: Candidate }[] = tab
+    ? LISTS[tab].map(c => ({ name: tab, c }))
+    : NAMES.flatMap(name => LISTS[name].filter(c => c.id === picks[name]).map(c => ({ name, c })));
   /** down and up go through the list, playing each; Space keeps one */
   function onListKey(e: KeyboardEvent<HTMLUListElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey || !["ArrowDown", "ArrowUp", " "].includes(e.key)) return;
     e.preventDefault();
     e.stopPropagation();                             // the arrows also walk
-    const all = LISTS[tab], at = all.findIndex(c => c.id === (document.activeElement as HTMLElement | null)?.dataset.id);
-    if (e.key === " ") { if (at >= 0 && !e.repeat) keep(tab, all[at].id); return; }
-    const to = all[Math.min(all.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
-    list.current?.querySelector<HTMLElement>(`[data-id="${to.id}"]`)?.focus();
-    pick(tab, to);
+    const at = rows.findIndex(r => r.c.id === (document.activeElement as HTMLElement | null)?.dataset.id);
+    if (e.key === " ") { if (at >= 0 && !e.repeat) keep(rows[at].name, rows[at].c.id); return; }
+    const to = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (!to) return;
+    list.current?.querySelector<HTMLElement>(`[data-id="${to.c.id}"]`)?.focus();
+    pick(to.name, to.c);
   }
   async function copy() {
     const text = NAMES.flatMap(n => (kept[n] ?? []).flatMap(id => { const c = LISTS[n].find(c => c.id === id); return c ? [`${SOUNDS[n].label}: ${c.name} (${c.id})`] : []; })).join("\n");
@@ -109,6 +122,7 @@ export default function AmbianceDemo() {
     let cancelled = false, stopKeeping = () => {};
     const s = createSound();
     sound.current = s;
+    for (const n of NAMES) void s.choose(n, PICKED[n] ?? null);
     if (process.env.NODE_ENV !== "production") Object.assign(window, { __sound: s });
     const wake = () => { void s.resume().then(() => { if (!cancelled) setAwake(true); }); };
     addEventListener("pointerdown", wake);
@@ -187,7 +201,7 @@ export default function AmbianceDemo() {
     later(12, () => setCells(null));
   }
 
-  const all = LISTS[tab], keptHere = kept[tab] ?? [], total = NAMES.reduce((n, k) => n + (kept[k]?.length ?? 0), 0);
+  const changed = NAMES.some(n => picks[n] !== CHOSEN[n]), total = NAMES.reduce((n, k) => n + (kept[k]?.length ?? 0), 0);
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
@@ -196,6 +210,7 @@ export default function AmbianceDemo() {
         <p>{awake ? "Click the office to walk. Esc: mouse back." : "Click anywhere to turn the sound on."}</p>
 
         <nav aria-label="Sounds" style={ROW}>
+          <button type="button" aria-current={!tab || undefined} className={tab ? "hover:text-ph-hi" : "inverse"} style={TAB} onClick={() => setTab(null)}>my picks</button>
           {TABS.map(n => (
             <button key={n} type="button" aria-current={n === tab || undefined} className={n === tab ? "inverse" : "text-ph-dim hover:text-ph-hi"} style={TAB} onClick={() => { setTab(n); wanted.current = n; void sound.current?.prefetch(n, LISTS[n].slice(0, 4)); }}>
               {SOUNDS[n].label}
@@ -204,20 +219,20 @@ export default function AmbianceDemo() {
         </nav>
 
         <div style={{ ...ROW, justifyContent: "space-between" }}>
-          <span className="text-ph-dim">{all.length} to hear, {keptHere.length} kept</span>
-          <Button onClick={() => silence(tab)} disabled={!picks[tab]}>silent</Button>
+          <span className="text-ph-dim">{tab ? `${rows.length} to hear, ${kept[tab]?.length ?? 0} kept` : "what plays now: click one to hear it"}</span>
+          {tab ? <Button onClick={() => silence(tab)} disabled={!picks[tab]}>silent</Button> : changed && <Button onClick={reset}>back to my picks</Button>}
         </div>
 
         <ul ref={list} onKeyDown={onListKey} style={LIST}>
-          {all.map(c => {
-            const on = picks[tab] === c.id;
+          {rows.map(({ name, c }) => {
+            const on = !!tab && picks[name] === c.id, keptOne = !!kept[name]?.includes(c.id);
             return (
-              <li key={c.id} style={{ display: "flex" }}>
-                <button type="button" aria-label={`keep ${c.name}`} aria-pressed={keptHere.includes(c.id)} className={keptHere.includes(c.id) ? "text-ph-hi" : "text-ph-faint hover:text-ph-hi"} style={STAR} onClick={() => keep(tab, c.id)}>*</button>
-                <button type="button" data-id={c.id} aria-pressed={on} title={c.by ? `${c.name}, by ${c.by}` : c.name} className={on ? "inverse" : "hover:text-ph-hi"} style={ITEM} onClick={() => pick(tab, c)}>
+              <li key={name + c.id} style={{ display: "flex" }}>
+                <button type="button" aria-label={`keep ${c.name}`} aria-pressed={keptOne} className={keptOne ? "text-ph-hi" : "text-ph-faint hover:text-ph-hi"} style={STAR} onClick={() => keep(name, c.id)}>*</button>
+                <button type="button" data-id={c.id} aria-pressed={on} title={c.by ? `${c.name}, by ${c.by}` : c.name} className={on ? "inverse" : "hover:text-ph-hi"} style={ITEM} onClick={() => pick(name, c)}>
                   <span style={NAME}>{c.name}</span>
                   <span className={on ? "" : "text-ph-dim"}>
-                    {loading === c.id ? "loading" : broken.includes(c.id) ? "won't load" : c.url ? `${thousands(c.downloads ?? 0)} dl  ${c.stars?.toFixed(1)}/5` : "first set"}
+                    {loading === c.id ? "loading" : broken.includes(c.id) ? "won't load" : !tab ? SOUNDS[name].label : c.url ? `${thousands(c.downloads ?? 0)} dl  ${c.stars?.toFixed(1)}/5` : "first set"}
                   </span>
                 </button>
               </li>
