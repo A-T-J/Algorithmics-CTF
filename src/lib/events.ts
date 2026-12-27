@@ -8,7 +8,7 @@ export interface EventInfo {
   code: string;
   /** true when students play in teams */
   teams: boolean;
-  /** shown to the student, e.g. "solo" or "teams of 3" */
+  /** shown to the student, e.g. "solo" or "team (max 6)" */
   mode?: string;
   /** shown to the student, e.g. "open until Sat 20 Dec, 18:00" */
   until?: string;
@@ -16,12 +16,16 @@ export interface EventInfo {
   rooms?: RoomSettings[];
 }
 
-export const TEAM_SIZES: readonly number[] = [1, 2, 3, 4]; // 1 = solo
+/** Most players in one team. Team events have any number of teams, each with up to this many players. */
+export const TEAM_MAX = 6;
+
+/** The host's two choices: 1 = solo, TEAM_MAX = teams of up to 6. */
+export const TEAM_SIZES: readonly number[] = [1, TEAM_MAX];
 
 export interface EventSettings { teamSize: number; minutes: number; rooms?: RoomSettings[] }
 
 export function modeLabel(teamSize: number): string {
-  return teamSize === 1 ? "solo" : `teams of ${teamSize}`;
+  return teamSize === 1 ? "solo" : `team (max ${TEAM_MAX})`;
 }
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no look-alikes 0/O/1/I/L
@@ -45,11 +49,52 @@ export function lookupEvent(code: string): EventInfo {
   return { code: c, teams: false };
 }
 
-const EXAMPLE_TEAMS: Record<string, string[]> = { "loop legends": ["omar", "lina"] };
+export interface TeamInfo {
+  name: string;
+  /** who is already in the team, in joining order */
+  players: string[];
+}
 
-/** Who is already in this team, or null if the team is new. */
-export function teamMembers(team: string): string[] | null {
-  return EXAMPLE_TEAMS[team.trim().toLowerCase()] ?? null;
+/** Teams that already exist, so the join screen has a list to show until there is a backend. */
+const EXAMPLE_TEAMS: TeamInfo[] = [
+  { name: "loop legends", players: ["omar", "lina"] },
+  { name: "debug squad", players: ["maya", "sam", "nora"] },
+];
+
+const TEAMS = "algoheist.teams.";
+
+/** Every team of the event: the example ones, with the ones joined in this browser over them. */
+function allTeams(code: string): TeamInfo[] {
+  const teams = EXAMPLE_TEAMS.map(t => ({ name: t.name, players: [...t.players] }));
+  if (typeof localStorage === "undefined") return teams;
+  try {
+    const saved = JSON.parse(localStorage.getItem(TEAMS + code.trim().toUpperCase()) ?? "[]") as TeamInfo[];
+    for (const t of Array.isArray(saved) ? saved : []) {
+      const same = teams.find(x => x.name.toLowerCase() === t.name.toLowerCase());
+      if (same) same.players = [...t.players];
+      else teams.push({ name: t.name, players: [...t.players] });
+    }
+  } catch { /* start from the examples */ }
+  return teams;
+}
+
+/** The teams a student can join in this event: every team with room for one more. */
+export function eventTeams(code: string): TeamInfo[] {
+  return allTeams(code).filter(t => t.players.length < TEAM_MAX);
+}
+
+/** Puts the student in their team here (a new team if the name is new), for this browser's copy of the event. */
+export function joinTeam(code: string, team: string, player: string): void {
+  if (typeof localStorage === "undefined") return;
+  const c = code.trim().toUpperCase(), name = team.trim();
+  const teams = allTeams(c);
+  let found = teams.find(t => t.name.toLowerCase() === name.toLowerCase());
+  if (!found) {
+    found = { name, players: [] };
+    teams.push(found);
+  }
+  if (!found.players.some(p => p.toLowerCase() === player.toLowerCase())) found.players.push(player);
+  localStorage.setItem(TEAMS + c, JSON.stringify(teams));
 }
 
 export function describeEvent(e: EventInfo): string {

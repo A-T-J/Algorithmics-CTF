@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import ArtificialslopLogo from "@/components/ArtificialslopLogo";
-import { describeEvent, lookupEvent, teamMembers, type EventInfo } from "@/lib/events";
+import { TEAM_MAX, describeEvent, eventTeams, lookupEvent, type EventInfo, type TeamInfo } from "@/lib/events";
 
 export interface SignInDetails {
   event: EventInfo;
@@ -10,33 +10,44 @@ export interface SignInDetails {
   name: string;
 }
 
-type Step = "code" | "team" | "name";
+type Step = "code" | "name" | "team";
+
+/** the team list's value meaning "type a new team name" (team names are at least 2 characters) */
+const NEW_TEAM = "";
 
 const HELP: Record<Step, string> = {
   code: "",
-  team: "Use the same team name as your teammates.",
   name: "This is how you show up on the scoreboard.",
+  team: "Pick your team, or start a new team.",
 };
+
+const joinNames = (players: string[]) =>
+  players.length < 2 ? players.join("") : `${players.slice(0, -1).join(", ")} and ${players.at(-1)}`;
 
 const focusRing = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-corp/45";
 
-/** Artificialslop's employee sign-in card: event code, then team (team events only), then name. */
+/** Artificialslop's employee sign-in card: event code, then name, then a team from the list (team events only). */
 export default function SignInCard({ hidden, onSignIn }: { hidden: boolean; onSignIn: (d: SignInDetails) => void }) {
   const [step, setStep] = useState<Step>("code");
-  const [values, setValues] = useState<Record<Step, string>>({ code: "", team: "", name: "" });
+  const [values, setValues] = useState<Record<Step, string>>({ code: "", name: "", team: "" });
   const [help, setHelp] = useState<Record<Step, string>>(HELP);
   const [bad, setBad] = useState<Step | null>(null);
   const [event, setEvent] = useState<EventInfo | null>(null);
+  const [teams, setTeams] = useState<TeamInfo[]>([]);
+  const [pick, setPick] = useState<string>(NEW_TEAM);
   const form = useRef<HTMLFormElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const teamRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const teamListRef = useRef<HTMLSelectElement>(null);
   const refs: Record<Step, RefObject<HTMLInputElement | null>> = { code: codeRef, team: teamRef, name: nameRef };
 
   // keep the cursor in the current field
   useEffect(() => {
     if (hidden) return;
-    const input = { code: codeRef, team: teamRef, name: nameRef }[step].current;
+    const input = step === "team"
+      ? (pick === NEW_TEAM ? teamRef.current : teamListRef.current)
+      : { code: codeRef, team: teamRef, name: nameRef }[step].current;
     input?.focus();
     const keep = (e: PointerEvent) => {
       if ((e.target as Element).closest("form, [data-keep-focus]")) return;
@@ -45,7 +56,7 @@ export default function SignInCard({ hidden, onSignIn }: { hidden: boolean; onSi
     };
     addEventListener("pointerdown", keep);
     return () => removeEventListener("pointerdown", keep);
-  }, [step, hidden]);
+  }, [step, hidden, pick]);
 
   function fail(field: Step, message: string) {
     setBad(field);
@@ -59,27 +70,41 @@ export default function SignInCard({ hidden, onSignIn }: { hidden: boolean; onSi
       const ev = lookupEvent(values.code);         // every code is accepted until there is a backend
       setEvent(ev);
       setHelp(h => ({ ...h, code: describeEvent(ev) }));
-      setStep(ev.teams ? "team" : "name");
-    } else if (step === "team") {
-      const team = values.team.trim();
-      if (team.length < 2) return fail("team", "Enter a team name.");
-      const mates = teamMembers(team);
-      setHelp(h => ({ ...h, team: mates ? `You're joining ${mates.join(" and ")}.` : "This starts a new team." }));
       setStep("name");
-    } else {
+    } else if (step === "name") {
       const name = values.name.trim();
       if (name.length < 2) return fail("name", "Enter your name.");
       setHelp(h => ({ ...h, name: HELP.name }));
-      onSignIn({ event: event ?? lookupEvent(values.code), team: event?.teams ? values.team.trim() : null, name });
+      if (event?.teams) {
+        const open = eventTeams(event.code);
+        const first = open[0];
+        setTeams(open);
+        setPick(first?.name ?? NEW_TEAM);
+        setHelp(h => ({ ...h, team: first ? `You're joining ${joinNames(first.players)}.` : "This starts a new team." }));
+        setStep("team");
+      } else {
+        onSignIn({ event: event ?? lookupEvent(values.code), team: null, name });
+      }
+    } else {
+      const team = pick === NEW_TEAM ? values.team.trim() : pick;
+      if (team.length < 2) return fail("team", "Enter a team name.");
+      onSignIn({ event: event!, team, name: values.name.trim() });
     }
+  }
+
+  function chooseTeam(value: string) {
+    setPick(value);
+    setBad(null);
+    const chosen = teams.find(t => t.name === value);
+    setHelp(h => ({ ...h, team: chosen ? `You're joining ${joinNames(chosen.players)}.` : "This starts a new team." }));
   }
 
   function back() {
     setBad(null);
-    if (step === "name" && event?.teams) {
-      setStep("team");
+    if (step === "team") {
+      setStep("name");
       setHelp(h => ({ ...h, team: HELP.team }));
-    } else if (step !== "code") {
+    } else if (step === "name") {
       setStep("code");
       setEvent(null);
       setHelp(HELP);
@@ -157,8 +182,26 @@ export default function SignInCard({ hidden, onSignIn }: { hidden: boolean; onSi
       <p className="mt-3.5 mb-6 text-muted short:mt-2.5 short:mb-3.5">Program the robot to crack four locks and open the safe.</p>
 
       {field("code", "Event code", 12, true)}
-      {field("team", "Team name", 18, !!event?.teams && step !== "code")}
-      {field("name", "Your name", 16, step === "name")}
+      {field("name", "Your name", 16, step !== "code")}
+      {!!event?.teams && step === "team" && (
+        <div className="mb-4 short:mb-2.5">
+          <label htmlFor="team-list" className="mb-1.5 block text-[13px] font-semibold text-[#2b3546]">Team</label>
+          <select
+            id="team-list"
+            ref={teamListRef}
+            value={pick}
+            onChange={e => chooseTeam(e.target.value)}
+            className="h-11 w-full rounded-md border border-line bg-white px-3 text-base text-ink focus:border-corp focus:shadow-[0_0_0_3px_rgba(31,95,214,.18)] focus:outline-none short:h-10"
+          >
+            {teams.map(t => <option key={t.name} value={t.name}>{t.name} ({t.players.length}/{TEAM_MAX})</option>)}
+            <option value={NEW_TEAM}>Start a new team</option>
+          </select>
+          {pick !== NEW_TEAM && help.team && (
+            <p id="team-help" aria-live="polite" className="mt-1.5 text-[13px] text-muted">{help.team}</p>
+          )}
+        </div>
+      )}
+      {field("team", "New team name", 18, pick === NEW_TEAM && !!event?.teams && step === "team")}
 
       <div className="mt-[22px] flex items-center gap-2.5 short:mt-3">
         {step !== "code" && (
@@ -167,7 +210,7 @@ export default function SignInCard({ hidden, onSignIn }: { hidden: boolean; onSi
           </button>
         )}
         <button type="submit" className={`h-11 flex-1 rounded-md bg-corp font-semibold text-white hover:bg-corp-dark short:h-10 ${focusRing}`}>
-          {step === "name" ? "Sign in" : "Next"}
+          {step === "team" ? "Sign in" : "Next"}
         </button>
       </div>
       <p className="mt-4 text-[13px] text-muted short:mt-2.5">Forgot your code? Ask your teacher.</p>
