@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MonitorHandle } from "@/lib/game/monitor";
 import { createDirector, type Director, type LockView, type SpeedMode } from "@/lib/heist/director";
+import { errorText } from "@/lib/api";
 import { hintFor } from "@/lib/heist/hints";
-import type { RunDone, RunSpec } from "@/lib/heist/protocol";
+import type { RunDone, RunEvent, RunSpec } from "@/lib/heist/protocol";
 import * as runner from "@/lib/heist/runner";
 
 export type Kind = "out" | "err" | "say" | "sys" | "cmd";
 export interface Line { text: string; kind: Kind }
-/** running: Python is still going. replaying: it is done, and AlgoBot is still playing it back. */
-export type Phase = "idle" | "running" | "replaying";
+/** waiting: for the server, or a turn with AlgoBot. running: Python is still going. replaying: it is done, and AlgoBot is still playing it back. */
+export type Phase = "idle" | "waiting" | "running" | "replaying";
 
 const MAX_LINES = 1500;
 /** errors that come from the runner and not from Python, so no traceback has told the student yet */
@@ -35,6 +36,8 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
   const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** the program opened the lock, but the playback may not have got there yet */
   const won = useRef<(() => void) | null>(null);
+  /** tells whoever started the run that it is over; once */
+  const over = useRef<((done: RunDone | null) => void) | null>(null);
 
   useEffect(() => {
     const off = runner.onStatus(s => setPython(s.phase));
@@ -50,6 +53,12 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     });
   }
 
+  function ended(done: RunDone | null) {
+    const cb = over.current;
+    over.current = null;
+    cb?.(done);
+  }
+
   /** Throw away the current run (another room, other settings, or a new run). A lock it opened stays opened. */
   function abandon() {
     runId.current++;
@@ -58,6 +67,7 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     if (phase === "running") runner.stop();
     won.current?.();
     won.current = null;
+    ended(null);
     monitor.current?.robot.clear();
     monitor.current?.robot.setRate(1);               // it may have been fast-forwarding
     monitor.current?.alarm(false);
@@ -86,57 +96,77 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     print,
 
     /** Runs a program, or stops it if Python is still going. `given`: a function is asked once the last run is out of the
-     *  way (AlgoBot may have been on his way somewhere). `onOpen`: it opened the last lock (once a run at most).
-     *  `onCamera`: it picked what the screen shows (RunSpec.cameras). */
-    run(program: string, given: RunSpec | (() => RunSpec), { mode, next, onOpen, onCamera }:
-      { mode?: SpeedMode; next?: string; onOpen?: () => void; onCamera?: (view: string) => void } = {}) {
+     *  way (AlgoBot may have been on his way somewhere), and may take a while: `live` says if anyone still waits for it.
+     *  `onOpen`: it opened the last lock (once a run at most), with what it had done by then. `onEnd`: always once, null
+     *  if it was thrown away. `onCamera`: it picked what the screen shows (RunSpec.cameras). */
+    run(program: string, given: RunSpec | ((live: () => boolean) => RunSpec | Promise<RunSpec>), { file, mode, next, onOpen, onEnd, onCamera }: {
+      file?: string; mode?: SpeedMode; next?: string; onOpen?: (events: RunEvent[]) => void;
+      onEnd?: (done: RunDone | null, events: RunEvent[]) => void; onCamera?: (view: string) => void;
+    } = {}) {
       if (phase === "running") { runner.stop(); return; }
+      if (phase === "waiting") { abandon(); print("Stopped.\n"); return; }
       abandon();
-      const spec = typeof given === "function" ? given() : given;
       const id = runId.current;
       const live = () => id === runId.current;
-      let told = false;
-      const opened = () => { if (!told) { told = true; onOpen?.(); } };
-      print(`$ python ${spec.file}\n`, "cmd");
-      setPhase("running");
-
-      const d = createDirector({
-        print: (text, kind) => {
-          if (!live()) return;
-          if (kind === "say") {
-            print(`AlgoBot: ${text}\n`, "say");
-            setSay(text);
-            clearTimeout(sayTimer.current);
-            sayTimer.current = setTimeout(() => setSay(""), 1200 + 50 * text.length);
-          } else print(kind === "sys" ? `${text}\n` : text, kind);
-        },
-        lock: v => { if (live()) setView(v); },
-        robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
-        setRate: r => monitor.current?.robot.setRate(r),
-        camera: view => { if (live()) onCamera?.(view); },
-        osd: label => { if (live()) setOsd(label); },
-        opened: () => { if (live()) { setOpen(true); opened(); } },
-        alarm: () => { if (live()) monitor.current?.alarm(true); },
-        end: done => {
-          if (!live()) return;
-          won.current = null;
-          setPhase("idle");
-          setOsd("");
-          monitor.current?.robot.setRate(1);
-          summary(spec, done, next);
-        },
-      }, { mode, sticky: spec.sticky });
-      director.current = d;
-
-      runner.run(program, spec, {
-        events: e => { if (live()) d.push(e); },
-        done: done => {
-          if (!live()) return;
-          if (done.status === "opened") won.current = opened;
-          setPhase(p => (p === "running" ? "replaying" : p));
-          d.finish(done);
-        },
+      const did: RunEvent[] = [];
+      over.current = done => onEnd?.(done, did);
+      if (typeof given !== "function") return begin(given);
+      const asked = given(live);
+      if (!(asked instanceof Promise)) return begin(asked);
+      print(`$ python ${file ?? ""}\n`, "cmd");
+      setPhase("waiting");
+      asked.then(spec => { if (live()) begin(spec, true); }, e => {
+        if (!live()) return;
+        setPhase("idle");
+        ended(null);
+        print(`${errorText(e)}\n`, "err");
       });
+
+      function begin(spec: RunSpec, named = false) {
+        let told = false;
+        const opened = () => { if (!told) { told = true; onOpen?.(did); } };
+        if (!named) print(`$ python ${spec.file}\n`, "cmd");
+        setPhase("running");
+
+        const d = createDirector({
+          print: (text, kind) => {
+            if (!live()) return;
+            if (kind === "say") {
+              print(`AlgoBot: ${text}\n`, "say");
+              setSay(text);
+              clearTimeout(sayTimer.current);
+              sayTimer.current = setTimeout(() => setSay(""), 1200 + 50 * text.length);
+            } else print(kind === "sys" ? `${text}\n` : text, kind);
+          },
+          lock: v => { if (live()) setView(v); },
+          robot: cmd => (live() && monitor.current ? monitor.current.robot.play(cmd) : Promise.resolve()),
+          setRate: r => monitor.current?.robot.setRate(r),
+          camera: view => { if (live()) onCamera?.(view); },
+          osd: label => { if (live()) setOsd(label); },
+          opened: () => { if (live()) { setOpen(true); opened(); } },
+          alarm: () => { if (live()) monitor.current?.alarm(true); },
+          end: done => {
+            if (!live()) return;
+            won.current = null;
+            setPhase("idle");
+            setOsd("");
+            monitor.current?.robot.setRate(1);
+            summary(spec, done, next);
+            ended(done);
+          },
+        }, { mode, sticky: spec.sticky });
+        director.current = d;
+
+        runner.run(program, spec, {
+          events: e => { if (!live()) return; did.push(...e); d.push(e); },
+          done: done => {
+            if (!live()) return;
+            if (done.status === "opened") won.current = opened;
+            setPhase(p => (p === "running" ? "replaying" : p));
+            d.finish(done);
+          },
+        });
+      }
     },
 
     /** A teammate disconnected AlgoBot. A program that was still trying codes breaks there: what it had left to show, an

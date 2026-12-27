@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
  * What a whole team has in common: which locks are open, which room AlgoBot is in, and whether he is connected to the
  * lock there. Connected, he stays, and everybody tries that lock at the same time. Not connected, what he does with
  * his body is one thing after another, whoever asks for it. Everything else (whose
- * program runs, who tries which guess) belongs to one player. For now there is one player, and it is kept in their
- * browser; when teams play together, only this file has to learn about the others.
+ * program runs, who tries which guess) belongs to one player. In an event the server keeps it (lib/team/session.ts):
+ * `tell` is how it hears what happened here, `sync` is what happened elsewhere. In open practice it stays in the browser.
  */
 export interface HeistState {
   /** rooms 1-4, by their place on the map (0-3) */
@@ -24,13 +24,15 @@ export interface Heist {
   move(robot: number): void;
   /** He is connected to its lock, or not any more. `by`: the teammate whose program disconnected him; without it, it was this player's own. */
   connect(on: boolean, by?: string): void;
+  /** What the server says, a teammate's doing: `by` is their name. A lock that is open stays open. */
+  sync(next: Partial<HeistState>, by?: string): void;
   /** a teammate disconnected him */
   onTaken(cb: (by: string) => void): () => void;
   subscribe(cb: (s: HeistState) => void): () => void;
 }
 
-/** `keep` saves every change. */
-export function createHeist(from: Partial<HeistState>, keep?: (s: HeistState) => void): Heist {
+/** `keep` saves every change. `tell` gets AlgoBot's own: this player's program moved him, connected or disconnected him. */
+export function createHeist(from: Partial<HeistState>, keep?: (s: HeistState) => void, tell?: (s: HeistState) => void): Heist {
   let state: HeistState = { opened: Array.from({ length: 4 }, (_, i) => !!from.opened?.[i]), robot: from.robot ?? 0, connected: !!from.robot && !!from.connected };
   const listeners = new Set<(s: HeistState) => void>(), taken = new Set<(by: string) => void>();
   const set = (s: HeistState) => {
@@ -41,11 +43,23 @@ export function createHeist(from: Partial<HeistState>, keep?: (s: HeistState) =>
   return {
     get state() { return state; },
     open(room) { if (!state.opened[room]) set({ ...state, opened: state.opened.map((o, i) => o || i === room) }); },
-    move(robot) { if (robot !== state.robot) set({ ...state, robot, connected: false }); },
+    move(robot) {
+      if (robot === state.robot) return;
+      set({ ...state, robot, connected: false });
+      tell?.(state);
+    },
     connect(on, by) {
       if (on === state.connected || !state.robot) return;
       set({ ...state, connected: on });
-      if (!on && by !== undefined) for (const cb of taken) cb(by);
+      if (by === undefined) tell?.(state);
+      else if (!on) for (const cb of taken) cb(by);
+    },
+    sync(next, by) {
+      const was = state, opened = was.opened.map((o, i) => o || !!next.opened?.[i]), robot = next.robot ?? was.robot;
+      const connected = robot > 0 && (next.connected ?? was.connected);
+      if (robot === was.robot && connected === was.connected && opened.every((o, i) => o === was.opened[i])) return;
+      set({ opened, robot, connected });
+      if (was.connected && (!connected || robot !== was.robot)) for (const cb of taken) cb(by ?? "Somebody");
     },
     onTaken(cb) { taken.add(cb); return () => { taken.delete(cb); }; },
     subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },

@@ -4,6 +4,7 @@
  * The rooms' names, starter code and hints are in rooms.ts, and the program that opens them in solution.ts.
  */
 import { useMemo, useSyncExternalStore } from "react";
+import type { Room } from "@/lib/api";
 import { CHARSETS, type DemoRoom, type LockSpec } from "./protocol";
 import { ROOMS } from "./rooms";
 
@@ -88,13 +89,15 @@ function size(s: RoomSettings): string {
   return rows > 1 ? `${rows} rows of ${each}` : each;
 }
 
+const SAME_CODE = "The code is the same every Run.", NEW_CODE = "New code on every Run.", EACH_RUN = new RegExp(` ?(${SAME_CODE}|${NEW_CODE})`);
+
 /** The room's rules in sentences, written from the numbers. `hand`: for somebody at the keypad, who doesn't press Run. */
 function facts(s: RoomSettings, hand = false): string[] {
   const { code } = shape(s);
   return [
     `${size(s)}, ${keysOf(s).length} keys on the keypad.`,
     s.tries == null ? "No limit on tries." : `The alarm goes off after ${s.tries} ${s.tries === 1 ? "try" : "tries"}.`,
-    ...(hand ? [] : [code ? "The code is the same every Run." : "New code on every Run."]),
+    ...(hand ? [] : [code ? SAME_CODE : NEW_CODE]),
     ...(s.sticky ? ["Right characters stay lit."] : []),
     ...(s.note.trim() ? [s.note.trim()] : []),
   ];
@@ -192,6 +195,16 @@ function buildRoom(s: RoomSettings, i: number): DemoRoom {
     byHand: facts(s, true).join(" "),
     starter: starter(i, s),
     spec: { file, lock, sticky: s.sticky },
+  };
+}
+
+/** A room as the server sends it (lib/api.ts), ready to play. It has no codes in it: every run brings its own. */
+export function playable({ number, name, brief, starter, file, lock, sticky, words }: Room): DemoRoom {
+  const { solutions, hints } = ROOMS[number - 1];
+  return {
+    cam: number - 1, name, brief, starter, solutions, hints,
+    byHand: brief.replace(EACH_RUN, ""),
+    spec: { file, sticky, ...(words ? { words } : {}), lock: { ...lock, secret: { kind: "random", charset: lock.alphabet } } },
   };
 }
 

@@ -76,7 +76,7 @@ export default function JoinScreen() {
   }
 
   function save(ev: EventInfo, who: string, team: string | null) {
-    savePlayer({ name: who, team, event: ev.code, character: player?.character });
+    savePlayer({ name: who, team, event: ev.code, eventId: ev.id, character: player?.character });
   }
   const goOn = () => router.push("/crew");         // pick who you play, then the office
 

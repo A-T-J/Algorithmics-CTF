@@ -3,7 +3,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { EventInfo } from "./events";
 
-/* What the browser remembers between pages and visits. There is no backend yet. */
+/* What the browser remembers between pages and visits. What a team shares is on the server (lib/api.ts). */
 
 const PLAYER = "algoheist.player";
 const HOSTED = "algoheist.hosted";
@@ -11,12 +11,13 @@ const CODE = "algoheist.code.";
 const SCALE = "algoheist.scale";
 
 /**
+ * `event`: its code, and `eventId`: the server's (missing in open practice).
  * `character`: the crew member they play (see lib/crew/roster.ts); missing until they pick one.
  * `story`: they have seen the prologue ("office"), and sent AlgoBot to the rooms ("rooms"); missing: it is still to come.
  * `opened`: the rooms whose lock is open (0-3), `robot`: the one AlgoBot is in (1-4), and `connected`: to its lock; see lib/game/heist.ts.
  */
 export interface Player {
-  name: string; team: string | null; event: string; character?: string;
+  name: string; team: string | null; event: string; eventId?: string; character?: string;
   story?: "office" | "rooms"; opened?: number[]; robot?: number; connected?: boolean;
 }
 
@@ -62,9 +63,11 @@ export const loadHosted = () => (typeof localStorage === "undefined" ? null : pa
 export const loadRenderScale = () => Math.min(1, Math.max(0.6, Number(localStorage.getItem(SCALE)) || 1));
 export const saveRenderScale = (v: number) => localStorage.setItem(SCALE, v.toFixed(2));
 
+/** every event has its own programs: a new one starts with the starters */
+const codeKey = (file: string) => { const p = loadPlayer(); return CODE + (p?.eventId ? `${p.event}/` : "") + file; };
 /** The student's code for a task file, so a refresh never loses work. */
-export const loadCode = (file: string) => localStorage.getItem(CODE + file);
-export const saveCode = (file: string, text: string) => localStorage.setItem(CODE + file, text);
+export const loadCode = (file: string) => localStorage.getItem(codeKey(file));
+export const saveCode = (file: string, text: string) => localStorage.setItem(codeKey(file), text);
 /** the first program, on the PC in the office: it sends AlgoBot to the rooms (components/play/StartDesk.tsx) */
 export const START_FILE = "start.py";
-export const clearCode = (file: string) => localStorage.removeItem(CODE + file);
+export const clearCode = (file: string) => localStorage.removeItem(codeKey(file));

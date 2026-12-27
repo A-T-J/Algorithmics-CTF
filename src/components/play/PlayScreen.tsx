@@ -1,13 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { errorText } from "@/lib/api";
 import { crewMember } from "@/lib/crew/roster";
 import { createHeist, type Heist } from "@/lib/game/heist";
 import type { MonitorHandle } from "@/lib/game/monitor";
 import { roomsFor } from "@/lib/game/tasks";
+import type { LockView } from "@/lib/heist/director";
 import { createHandLock, type HandLock } from "@/lib/heist/handLock";
-import type { DemoRoom } from "@/lib/heist/protocol";
-import { ROOM_NAMES } from "@/lib/heist/settings";
+import type { DemoRoom, LockSpec, RunEvent } from "@/lib/heist/protocol";
+import { playable, ROOM_NAMES } from "@/lib/heist/settings";
 import type { SeatState } from "@/lib/office/engine";
 import { paintPage } from "@/lib/office/pagePicture";
 import type { Place } from "@/lib/office/standby";
@@ -15,6 +18,7 @@ import type { Part } from "@/lib/prologue/story";
 import HandLockHud from "./HandLockHud";
 import { whenIdle } from "@/lib/slice";
 import { clearCode, loadPlayer, savePlayer, START_FILE } from "@/lib/storage";
+import { openSession, type Session } from "@/lib/team/session";
 
 // the CTF and its code editor (~130 KB): downloaded ahead on the pages before this one (lib/preload.ts), and
 // not in the way of the office when this page is opened directly
@@ -26,7 +30,7 @@ const DEV = process.env.NODE_ENV !== "production";
 const BOT = "ALGOBOT";
 
 /** One game: what the team has done so far, the rooms they play, and those rooms' locks for whoever tries one by hand. */
-interface Play { heist: Heist; rooms: readonly DemoRoom[]; locks: (HandLock | null)[] }
+interface Play { heist: Heist; rooms: readonly DemoRoom[]; locks: (HandLock | null)[]; session: Session | null }
 /** what E does where you stand */
 const DOES = { pc: "[E] USE PC", lock: "[E] TRY THE LOCK", ride: "[E] ELEVATOR" } as const;
 
@@ -66,6 +70,8 @@ export default function PlayScreen() {
   const [slow, setSlow] = useState(false);         // it is taking a while
   const [visit, setVisit] = useState(0);           // Next keeps a page you leave, with its state: back here is a new visit
   const [holding, setHolding] = useState(false);   // Tab is down, to skip the film
+  const [notice, setNotice] = useState<string | null>(null);
+  const router = useRouter();
 
   /** the office's canvas back where it was, before anyone sees the office again */
   const giveBack = useCallback(() => {
@@ -82,59 +88,99 @@ export default function PlayScreen() {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    let cancelled = false;
-    const player = loadPlayer(), me = crewMember(player?.character);     // who you picked on /crew
-    const hash = DEV ? location.hash.slice(1).split("-") : [];           // development: #fired starts there, #fired-team with a team
-    const from = (hash[0] as Part) || player?.story || "happy", team = hash[1] === "team" || !!player?.team;
-    const started = from === "office" || from === "rooms", rooms = roomsFor(player?.event);
-    // a room the host left out has no lock to open; development: #rooms-open opens them all
-    const opened = ROOM_NAMES.map((_, cam) => hash[1] === "open" || !rooms.some(r => r.cam === cam) || (started && !!player?.opened?.includes(cam)));
-    const heist = createHeist({ opened, robot: from === "rooms" ? player?.robot || 1 : 0, connected: player?.connected }, s => {
-      const p = loadPlayer();
-      if (p) savePlayer({ ...p, opened: s.opened.flatMap((o, i) => (o ? [i] : [])), robot: s.robot, connected: s.connected });
-    });
-    let now: Part = from, typing: number | null = null;
-    const padOf = (cam: number) => place.current?.office.rooms?.wing.rooms[cam].keypad, his = new Set<number>();
-    /** A keypad nobody types on by hand: the light it should have, and AlgoBot's name on it while he is connected. */
-    function dress(cam: number) {
-      const pad = padOf(cam), s = heist.state, connected = s.connected && s.robot === cam + 1;
-      if (!pad || cam === typing) return;
-      if (connected) { his.add(cam); pad.show(BOT, Array.from(BOT, () => true)); } else if (his.delete(cam)) pad.show("");
-      pad.light(s.opened[cam] ? "open" : connected ? "busy" : "locked");
-    }
-    const unsubscribe = heist.subscribe(s => {
-      place.current?.office.rooms?.setOpened(s.opened);
-      ROOM_NAMES.forEach((_, cam) => dress(cam));
-    });
-    if (DEV) Object.assign(window, { __heist: heist });        // to play the teammate: __heist.connect(false, "sara")
-    const locks = ROOM_NAMES.map((_, cam) => {
-      const room = rooms.find(r => r.cam === cam);
-      if (!room?.spec.lock) return null;
-      const l = createHandLock(room.spec.lock, room.spec.sticky);
-      return {
-        spec: l.spec,
-        get view() { return l.view; },
-        check(guess: string) {
-          const v = l.check(guess);
-          if (v.alarm) place.current?.office.rooms?.alarm(cam);
-          return v;
-        },
+    let cancelled = false, unsubscribe = () => {}, close = () => {};
+    async function begin(session: Session | null) {
+      const player = loadPlayer(), me = crewMember(player?.character);     // who you picked on /crew
+      const hash = DEV ? location.hash.slice(1).split("-") : [];           // development: #fired starts there, #fired-team with a team
+      const bot = session?.state.robot ?? null, seen = (hash[0] as Part) || player?.story || "happy", team = hash[1] === "team" || !!player?.team;
+      const from = seen === "office" && bot ? "rooms" : seen;            // a teammate has sent him off meanwhile
+      const started = from === "office" || from === "rooms", rooms = session ? session.state.rooms.map(playable) : roomsFor(player?.event);
+      const isOpen = (cam: number) => (session ? !!session.state.rooms.find(r => r.number === cam + 1)?.opened : started && !!player?.opened?.includes(cam));
+      // a room the host left out has no lock to open; development: #rooms-open opens them all
+      const opened = ROOM_NAMES.map((_, cam) => hash[1] === "open" || !rooms.some(r => r.cam === cam) || isOpen(cam));
+      const heist = createHeist({ opened, ...(session ? { robot: bot?.room ?? (from === "rooms" ? 1 : 0), connected: bot?.connected } : { robot: from === "rooms" ? player?.robot || 1 : 0, connected: player?.connected }) }, s => {
+        const p = loadPlayer();
+        if (p) savePlayer({ ...p, opened: s.opened.flatMap((o, i) => (o ? [i] : [])), robot: s.robot, connected: s.connected });
+      }, s => session?.robot(s.robot, s.connected));
+      let now: Part = from, typing: number | null = null;
+      const padOf = (cam: number) => place.current?.office.rooms?.wing.rooms[cam].keypad, his = new Set<number>();
+      /** A keypad nobody types on by hand: the light it should have, and AlgoBot's name on it while he is connected. */
+      function dress(cam: number) {
+        const pad = padOf(cam), s = heist.state, connected = s.connected && s.robot === cam + 1;
+        if (!pad || cam === typing) return;
+        if (connected) { his.add(cam); pad.show(BOT, Array.from(BOT, () => true)); } else if (his.delete(cam)) pad.show("");
+        pad.light(s.opened[cam] ? "open" : connected ? "busy" : "locked");
+      }
+      const offs = [heist.subscribe(s => {
+        place.current?.office.rooms?.setOpened(s.opened);
+        ROOM_NAMES.forEach((_, cam) => dress(cam));
+      })];
+      unsubscribe = () => { for (const off of offs) off(); };
+      if (DEV) Object.assign(window, { __heist: heist });        // to play the teammate: __heist.connect(false, "sara")
+
+      // What teammates do with him, he does here too. Meanwhile his steps are theirs, not news of ours.
+      let following = 0;
+      async function follow(was: boolean) {
+        following++;
+        try { await place.current?.story()?.follow(heist.state.robot, heist.state.connected, was); } finally { following--; }
+      }
+      if (session) offs.push(
+        session.subscribe(() => heist.sync({ opened: ROOM_NAMES.map((_, cam) => isOpen(cam)) })),
+        session.onRobot(r => {
+          const was = heist.state.connected;
+          heist.sync({ robot: r.room, connected: r.connected }, r.by ?? undefined);
+          void follow(was);
+        }),
+      );
+      const lockOf = (cam: number, codes?: () => LockSpec, tried?: (v: LockView) => void): HandLock | null => {
+        const room = rooms.find(r => r.cam === cam);
+        if (!room?.spec.lock) return null;
+        const l = createHandLock(room.spec.lock, room.spec.sticky, codes);
+        return {
+          spec: l.spec,
+          get view() { return l.view; },
+          check(guess: string) {
+            const v = l.check(guess);
+            if (v.alarm) place.current?.office.rooms?.alarm(cam);
+            tried?.(v);
+            return v;
+          },
+        };
       };
-    });
+      // in an event a lock's code comes from the server, once somebody walks up to it
+      const locks = ROOM_NAMES.map((_, cam) => (session ? null : lockOf(cam)));
+      async function fetchLock(on: Session, cam: number) {
+        const ask = () => on.start(cam + 1, "# by hand");
+        try {
+          let run = await ask(), tries: RunEvent[] = [];
+          locks[cam] = lockOf(cam, () => run.spec.lock!, v => {
+            if (!v.alarm) tries.push({ k: "check", guess: v.guess, right: v.right, tries: v.tries, opened: v.opened });
+            if (!v.alarm && !v.opened) return;
+            void on.finish(run, tries).catch(() => {});
+            tries = [];
+            if (v.alarm) void ask().then(r => { run = r; }, () => {});       // there before the alarm is over
+          });
+          if (!cancelled) setGame(g => g && { ...g, locks: [...locks] });
+        } catch (e) {
+          if (cancelled) return;
+          place.current?.office.rooms?.leave();
+          setNotice(errorText(e));
+          setTimeout(() => setNotice(null), 4000);
+        }
+      }
 
-    function onState(s: { part: Part; film: boolean }) {
-      now = s.part;
-      setStory(s);
-      if (s.film || (now !== "office" && now !== "rooms")) return;
-      const p = loadPlayer();
-      if (p && p.story !== now) savePlayer({ ...p, story: now });
-      // he has left the office (told in the middle of a frame: let it finish)
-      if (now === "rooms") setTimeout(() => { giveBack(); setScreen(s => (s === "desk" ? "static" : s)); }, 0);
-    }
+      function onState(s: { part: Part; film: boolean }) {
+        now = s.part;
+        setStory(s);
+        if (s.film || (now !== "office" && now !== "rooms")) return;
+        if (now === "office" && session && heist.state.robot) setTimeout(() => void follow(false), 0);     // he left during the film
+        const p = loadPlayer();
+        if (p && p.story !== now) savePlayer({ ...p, story: now });
+        // he has left the office (told in the middle of a frame: let it finish)
+        if (now === "rooms") setTimeout(() => { giveBack(); setScreen(s => (s === "desk" ? "static" : s)); }, 0);
+      }
 
-    // the office built in the background on the way here, or a new one; three.js loads on demand. One task later, so
-    // React's development double effect (mount, unmount, mount) can't take the waiting office and throw it away.
-    const t = setTimeout(async () => {
+      // the office built in the background on the way here, or a new one; three.js loads on demand
       const { openOffice } = await import("@/lib/office/standby");
       if (cancelled) return;
       if (page.current) page.current.style.visibility = "hidden";       // left while seated, it still covers the window
@@ -143,14 +189,14 @@ export default function PlayScreen() {
       setSeat("walking");
       setNear(null);
       setLock(null);
-      setGame({ heist, rooms, locks });
+      setGame({ heist, rooms, locks, session });
       setThirsty(false);
       setShown(false);
       setReady(false);
       setSlow(false);
       setScreen(from !== "rooms" ? "desk" : "game");
       if (from !== "rooms" && from !== "office") clearCode(START_FILE);
-      const o = await openOffice(el, { id: me.id, female: me.female }, {
+      const o = await openOffice(el!, { id: me.id, female: me.female }, {
         overlay: page.current,
         paintPage: (g, w, h) => {
           if (now === "happy" || now === "adam" || now === "fired") { paintWork(g, w, h); return; }
@@ -164,6 +210,7 @@ export default function PlayScreen() {
           setLock(room);
           const left = typing;
           typing = room;
+          if (room !== null && session && !locks[room]) void fetchLock(session, room);
           if (room !== null) padOf(room)?.light("busy");
           else if (left !== null) dress(left);
         },
@@ -173,7 +220,7 @@ export default function PlayScreen() {
         onRise: giveBack,
         onReady: () => setReady(true),
       }, {
-        from, team, onState, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => heist.move(room), onLink: on => heist.connect(on),
+        from, team, onState, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => { if (!following) heist.move(room); }, onLink: on => { if (!following) heist.connect(on); },
         onFeed: () => { for (const f of [feed, gameFeed]) fade(f.current, "1"); },
       });
       if (cancelled) { o.dispose(); return; }
@@ -183,6 +230,21 @@ export default function PlayScreen() {
         ROOM_NAMES.forEach((_, cam) => dress(cam));
         o.office.rooms?.monitor.show(Math.max(0, heist.state.robot - 1), []);
       }, () => {});
+    }
+
+    // One task later, so React's development double effect (mount, unmount, mount) can't take the waiting office and throw it away.
+    const t = setTimeout(async () => {
+      const id = loadPlayer()?.eventId;
+      if (!id) return begin(null);                 // open practice
+      const opening = openSession(id, () => {      // the host took them out, or this browser never was in it
+        const p = loadPlayer();
+        if (cancelled || !p) return;
+        savePlayer({ ...p, event: "", eventId: undefined, team: null });
+        router.push("/join");
+      });
+      close = opening.close;
+      const session = await opening.ready;
+      if (!cancelled) await begin(session);
     }, 0);
     const late = setTimeout(() => setSlow(true), 1500);
     return () => {
@@ -190,10 +252,11 @@ export default function PlayScreen() {
       clearTimeout(t);
       clearTimeout(late);
       unsubscribe();
+      close();
       place.current?.dispose();
       place.current = null;
     };
-  }, [page1, giveBack]);
+  }, [page1, giveBack, router]);
 
   // your monitor: your own work until everyone is gone, then the page as it is now. Once more when the film is over:
   // skipped, its part changes while the room is still full.
@@ -273,7 +336,7 @@ export default function PlayScreen() {
       )}
       {walking && <div style={HINT}>Click to look around · WASD move · Shift run</div>}
       {/* what to do; at the PC, the key that does it */}
-      {walking && <p style={PROMPT}>{near ? DOES[near] : thirsty ? "[E] DRINK WATER" : "Get AlgoBot into ADAM's vault from your PC."}</p>}
+      {walking && <p style={PROMPT}>{notice ?? (near ? DOES[near] : thirsty ? "[E] DRINK WATER" : "Get AlgoBot into ADAM's vault from your PC.")}</p>}
       {/* close up at a lock: type on it by hand. A click must not take the mouse for looking around: Esc would only free it */}
       {lock !== null && <div className="absolute inset-0" />}
       {typed && hand && (
@@ -300,7 +363,8 @@ export default function PlayScreen() {
           <div style={{ position: "absolute", inset: 0, visibility: screen === "game" ? undefined : "hidden" }}>
             <Suspense fallback={null}>
               <Game
-                key={visit} active={shown && screen === "game"} rooms={game.rooms} heist={game.heist} monitor={monitor}
+                key={visit} active={shown && screen === "game"} rooms={game.rooms} heist={game.heist} session={game.session} monitor={monitor}
+                settle={() => place.current?.story()?.settle(game.heist.state.robot)}
                 feed={gameFeed} still={gameStill} onLeave={leave} onReady={onGame}
               />
             </Suspense>

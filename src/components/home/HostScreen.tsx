@@ -12,11 +12,13 @@ import TitleBar from "@/components/crt/TitleBar";
 import TeacherSignIn from "@/components/home/TeacherSignIn";
 import RoomList from "@/components/rooms/RoomList";
 import { useAccountSetups } from "@/components/home/useAccountSetups";
+import Scoreboard from "@/components/game/Scoreboard";
+import { useClock } from "@/components/game/useClock";
 import { usePoll } from "@/components/usePoll";
 import { useWarmUp } from "@/components/useWarmUp";
 import { ApiError, createEvent, endEvent, errorText, eventState, hostedEvents, signOut, startEvent, teacher, type EventState } from "@/lib/api";
 import { TEAM_SIZES, dayAndTime, describeEvent, fromServer, modeLabel, type EventInfo } from "@/lib/events";
-import { buildRooms, isDefault, validRooms, type RoomSettings } from "@/lib/heist/settings";
+import { buildRooms, validRooms, type RoomSettings } from "@/lib/heist/settings";
 import { clearHosted, saveHosted, useHosted } from "@/lib/storage";
 
 // it brings the cameras and the code editor, which the first step can do without
@@ -24,7 +26,6 @@ const RoomsSetup = lazy(() => import("@/components/rooms/RoomsSetup"));
 
 const SIZE_OPTIONS = TEAM_SIZES.map(n => ({ value: n, label: modeLabel(n) }));
 /** shown while the rooms differ from the default: students' games don't ask the server for them yet */
-const LOCAL_ONLY = "Only games in this browser get these rooms, for now.";
 
 interface Basics { teamSize: number; minutes: string }
 
@@ -56,9 +57,7 @@ export default function HostScreen() {
         minutes: Number(basics.minutes),
         rooms: buildRooms(setup).filter((_, i) => setup[i].on),
       });
-      // the clock starts now: students join and play until it runs out
-      const event = await startEvent(made.id).catch(() => made);
-      saveHosted(fromServer(event, setup));
+      saveHosted(fromServer(made, setup));             // the clock waits for Start
       setMaking(null);
     } catch (e) {
       setMaking({ error: errorText(e) });
@@ -132,7 +131,7 @@ function HostForm({ value, onChange, onNext }: { value: Basics; onChange: (v: Ba
           maxLength={3}
           value={value.minutes}
           onChange={e => { onChange({ ...value, minutes: e.target.value }); setError(false); }}
-          help="How long students can join and play."
+          help="The clock starts when you press Start."
           error={error && "Enter a number of minutes, 5 to 600."}
         />
         <div className="mt-6 flex justify-end"><Button type="submit">Next: the rooms</Button></div>
@@ -178,8 +177,16 @@ function whoIsIn({ board }: EventState, teams: boolean) {
 function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
   const [armed, setArmed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);       // pressed here; the next poll says so too
   const state = usePoll(event.id, eventState, 4000);
-  const over = state.data?.event.secondsLeft === 0;
+  const now = state.data?.event, over = now?.secondsLeft === 0, waiting = !!now && !now.startedAt;
+  // the server's seconds, counted down here until it answers again
+  const [endsAt, setEndsAt] = useState<number | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setEndsAt(now?.secondsLeft == null ? null : performance.now() + now.secondsLeft * 1000), 0);
+    return () => clearTimeout(t);
+  }, [now]);
+  const clock = useClock(endsAt);
 
   // ending throws the event away, so it asks once more
   useEffect(() => {
@@ -199,23 +206,34 @@ function HostedEvent({ event }: { event: EventInfo & { id: string } }) {
     }
   }
 
-  // TODO: the scoreboard comes when the game reports its solves
+  async function start() {
+    try {
+      const e = await startEvent(event.id);
+      setProblem(null);
+      setEndsAt(performance.now() + (e.secondsLeft ?? 0) * 1000);
+      setStarted(true);
+    } catch (e) { setProblem(errorText(e)); }
+  }
+
   return (
     <Dialog name="event">
       <p className="text-ph-dim">Event code</p>
       <p className="mt-2 text-display tracking-[0.1em]">{event.code}</p>
-      <p className="mt-3 text-ph-dim">{over ? "This event is over." : describeEvent(event)}</p>
-      <p className="mt-4">Students pick Join on the home screen and type this code.</p>
+      <p className="mt-3 text-ph-dim">{over ? "This event is over." : waiting && !started ? `${event.mode}, ${now.minutes} minutes. Not started yet.` : clock ? `${clock.text} left` : describeEvent(event)}</p>
+      {!over && <p className="mt-4">Students pick Join on the home screen and type this code.</p>}
       <p role="status" className="mt-2 line-clamp-3">{state.data ? whoIsIn(state.data, event.teams) : state.error ?? "..."}</p>
+      {state.data && !waiting && state.data.board.length > 0 && (
+        <div className="mt-4 max-h-[12lh] w-[64ch] max-w-full overflow-y-auto"><Scoreboard board={state.data.board} rooms={state.data.rooms} /></div>
+      )}
       {validRooms(event.rooms) && (
         <div className="mt-4">
           <p className="text-ph-dim">Rooms</p>
           <RoomList rooms={event.rooms} />
-          {!isDefault(event.rooms) && <p className="mt-1 text-ph-dim">{LOCAL_ONLY}</p>}
         </div>
       )}
       {problem && <p role="alert" className="mt-2 text-ph-hi">{problem}</p>}
-      <div className="mt-6 flex justify-end">
+      <div className="mt-6 flex justify-end gap-[2ch]">
+        {waiting && !started && <Button onClick={() => void start()}>Start the clock</Button>}
         <Button onClick={() => (armed ? void end() : setArmed(true))}>{armed ? "Press again to end" : "End event"}</Button>
       </div>
     </Dialog>

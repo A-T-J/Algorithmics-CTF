@@ -562,6 +562,33 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       stage.visit.aim(null);
       to.getContext("2d")!.drawImage(stage.snap(cam), 0, 0, to.width, to.height);
     },
+    /**
+     * A teammate sent him to this room, connected him or disconnected him: he does it here too. Still in the office, he is
+     * there at once, and the PC goes over to the rooms. In the film: nothing, it is asked again when that is over.
+     */
+    async follow(at: number, connected: boolean, was: boolean) {
+      if (!algo || isFilm(part)) return;
+      if (part !== "rooms") {
+        const done = next;
+        script = next = null;
+        algo.clear();
+        unblock();
+        algo.enter(at, "now");
+        part = "rooms";
+        done?.();
+        tell();
+        return;
+      }
+      if (algo.room !== at) await algo.play({ kind: "goto", room: `room${at}` });
+      else if (was && !connected) await algo.play({ kind: "disconnect" });
+      if (connected) await algo.play({ kind: "connect" });
+    },
+    /** he stands at this room's lock, whatever he was doing: a program of yours starts from there */
+    settle(at: number) {
+      if (!algo || part !== "rooms") return;
+      algo.clear();
+      if (algo.room !== at) algo.enter(at, "now");
+    },
     /** you pressed a key */
     typed() { typingUntil = clock + 0.9; },
     /** play one robot call; resolves when he has done it (goto: when he has left the office) */

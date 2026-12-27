@@ -48,8 +48,24 @@ export interface Room {
   /** the student's file, like "task1.py" */
   file: string;
   lock: Omit<LockSpec, "secret">;
+  sticky: boolean;
+  words: string[] | null;
   /** my team has opened it */
   opened: boolean;
+  /** the player who did */
+  openedBy: string | null;
+}
+
+/** The team's AlgoBot, once somebody has sent him out of the office. */
+export interface TeamRobot {
+  /** 1-4 */
+  room: number;
+  connected: boolean;
+  /** goes up with every change */
+  version: number;
+  /** who did the last thing with him */
+  by: string | null;
+  byId: string | null;
 }
 
 /** One line of the scoreboard. Before the start, the list of who is in. */
@@ -72,6 +88,8 @@ export interface EventState {
   /** null for a host who isn't playing */
   me: Me | null;
   rooms: Room[];
+  /** null: still in the office */
+  robot: TeamRobot | null;
   board: TeamScore[];
 }
 
@@ -268,8 +286,42 @@ export const startRun = (eventId: string, room: number, program: string) =>
 export const finishRun = (run: Run, events: readonly RunEvent[]) =>
   call<RunResult>("finish_run", { run_id: run.id, guesses: events.flatMap(e => (e.k === "check" ? [e.guess] : [])) });
 
+/** What my program did with AlgoBot: the room he is in now (1-4), and whether he is connected to its lock. */
+export const robotDid = (eventId: string, room: number, connected: boolean) =>
+  call<TeamRobot>("robot_did", { event_id: eventId, room, connected });
+
+/** Stand in line for AlgoBot (again every few seconds, or the place is lost), or leave it. Nobody `ahead`: it is my turn. */
+export const robotTurn = (eventId: string, want: boolean) =>
+  call<{ ahead: string[]; robot: TeamRobot | null }>("robot_turn", { event_id: eventId, want });
+
 /** A player's last program in each room: their own (after changing laptops), or anyone's for the host. */
 export const playerPrograms = (playerId: string) => call<Program[]>("player_programs", { player_id: playerId });
+
+/* ---------- the team's channel ---------- */
+
+export interface TeamChannel {
+  /** To every teammate's browser, if it is there. Lost while offline. */
+  send(event: string, payload: object): void;
+  readonly up: boolean;
+  close(): void;
+}
+
+/** Listen to the team: `on` gets what teammates send, and the server's own "robot" and "turn" (8___robots_table.sql, 9___turns_table.sql). */
+export function teamChannel(teamId: string, on: (event: string, payload: Record<string, unknown>) => void, onUp?: (up: boolean) => void): TeamChannel {
+  let up = false, closed = false, send: TeamChannel["send"] = () => {}, leave = () => {};
+  void (async () => {
+    const db = await client();
+    await signedIn(db);
+    await db.realtime.setAuth();
+    if (closed) return;
+    const channel = db.channel(`team:${teamId}`, { config: { private: true, broadcast: { self: false } } })
+      .on("broadcast", { event: "*" }, m => on(m.event, m.payload ?? {}))
+      .subscribe(status => { up = status === "SUBSCRIBED"; if (!closed) onUp?.(up); });
+    send = (event, payload) => { if (up) void channel.send({ type: "broadcast", event, payload }); };
+    leave = () => void db.removeChannel(channel);
+  })().catch(() => {});                            // no channel: the event's poll still brings the robot and the doors
+  return { send: (event, payload) => send(event, payload), get up() { return up; }, close() { closed = true; up = false; leave(); } };
+}
 
 /* ---------- the connection ---------- */
 
