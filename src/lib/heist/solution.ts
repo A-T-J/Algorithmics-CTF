@@ -80,31 +80,32 @@ function oneAtATime(keys: string, many: boolean): string[] {
   return many ? ["r = 0", "while r < lock.number_of_rows:", ...indent(row), "    r = r + 1"] : row;
 }
 
-/** `short`: the guess written out, for a small lock where right characters stay lit */
+/** `short`: the guess written out, for a small lock */
 function allAtOnce(keys: string, sticky: boolean, many: boolean, short: string | null): string[] {
-  if (sticky && short) return [`for letter in ${keys}:`, `    lock.check(${short})`];
   const save = many
     ? ["for r, row in enumerate(result):", "    for i, right in enumerate(row):", "        if right:", "            code[r][i] = letter"]
     : ["for i, right in enumerate(result):", "    if right:", "        code[i] = letter"];
   return [
     `for letter in ${keys}:`,
-    ...indent(filled("guess", "letter", many)),
-    ...indent(sticky ? ["lock.check(guess)"] : ["result = lock.check(guess)", ...save]),
+    ...(short ? [] : indent(filled("guess", "letter", many))),
+    ...indent(sticky ? [`lock.check(${short ?? "guess"})`] : [`result = lock.check(${short ?? "guess"})`, ...save]),
   ];
 }
 
 /** The solution, as Python. */
 export function solution(s: RoomSettings): string {
-  const { way, letters } = plan(s), many = shape(s).rows > 1;
+  const { way, letters } = plan(s), many = shape(s).rows > 1, blank = writtenOut(s, "'?'");
   const keys = letters == null ? "lock.possible_characters" : "letters";
   const search = way === "one" ? oneAtATime(keys, many) : allAtOnce(keys, s.sticky, many, writtenOut(s, "letter"));
   return [
     comment(explain(s)),
     "",
+    "import algobot",
     "import lock",
     "",
+    "algobot.connect_to_lock()",
     ...(letters == null ? [] : [`letters = '${letters.replace(/[\\']/g, "\\$&")}'`, ""]),
-    ...(s.sticky ? search : [...filled("code", "'?'", many), "", ...search, "", "lock.check(code)", "print(code)"]),
+    ...(s.sticky ? search : [...(blank ? [`code = ${blank}`] : filled("code", "'?'", many)), "", ...search, "", "lock.check(code)", "print(code)"]),
     "",
   ].join("\n");
 }

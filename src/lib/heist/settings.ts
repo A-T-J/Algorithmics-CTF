@@ -55,7 +55,7 @@ export const DEFAULT: Settings = {
   name: null,
   rooms: [
     { on: true, code: null, keys: ["digits", "upper"], rows: 1, length: 6, tries: null, sticky: true, note: "" },
-    { on: true, code: null, keys: ALL, rows: 1, length: 16, tries: 120, sticky: false, note: "" },
+    { on: true, code: null, keys: ["digits", "upper"], rows: 1, length: 6, tries: 50, sticky: false, note: "" },
     { on: true, code: null, keys: ["digits"], rows: 10, length: 6, tries: 15, sticky: false, note: "" },
     { on: true, code: "i need a raise ai also likes money", keys: ALL, rows: 1, length: 16, tries: 32, sticky: false, note: "ADAM only types small letters and spaces." },
   ],
@@ -170,8 +170,10 @@ function starter(i: number, s: RoomSettings): string {
     own.split("\n", 1)[0],                           // "# Task 1 - The front door"
     ...comments.map(comment),
     "",
+    "import algobot",
     "import lock",
     "",
+    "algobot.connect_to_lock()",
     oneCheck(s) ?? (many ? MANY_ROWS : ONE_ROW),
   ].join("\n");
 }

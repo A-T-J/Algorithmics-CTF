@@ -69,6 +69,12 @@ const CLUE: Member = { name: "words", info: "Every word ADAM uses, most used fir
 /** on the map AlgoBot goes from room to room himself */
 const GOTO: Member = { name: "goto", args: '("room2")', snippet: '"${room2}"', info: "Sends AlgoBot to a room whose door is open.", first: true };
 
+/** at a room's lock */
+const LOCK: Member[] = [
+  { name: "connect_to_lock", args: "()", info: "Connects AlgoBot to the lock of the room he is in. Do this before lock.check(). He stays connected when your program ends.", first: true },
+  { name: "disconnect_from_lock", args: "()", info: "Disconnects him, so that he can go to another room.", first: true },
+];
+
 const CAMERA: Module = { name: "camera", about: "your screen", parts: [{ of: "camera", members: [
   { name: "show", args: '("all")', snippet: '"${all}"', info: 'What your screen shows: one camera, like "room1" or "room2", or "all" four at once.' },
 ] }] };
@@ -78,7 +84,7 @@ const CAMERA: Module = { name: "camera", about: "your screen", parts: [{ of: "ca
 export function modules({ rows, words = false, rooms = false }: { rows: boolean; words?: boolean; rooms?: boolean }): Module[] {
   const lock = [...lockMembers(rows), ...(words ? [CLUE] : [])];
   return [
-    algobot(rooms ? [GOTO, ...USEFUL] : USEFUL),
+    algobot([...(rooms ? [GOTO] : []), ...LOCK, ...USEFUL]),
     ...(rooms ? [CAMERA] : []),
     { name: "lock", about: "the keypad on the door", parts: [{ of: "lock", members: lock }] },
   ];

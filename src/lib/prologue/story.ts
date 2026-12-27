@@ -45,6 +45,8 @@ export interface StoryPage {
   first?: number;
   /** he walked into this room (1-4) */
   onRobot?(room: number): void;
+  /** he connected to the lock of the room he is in, or disconnected from it */
+  onLink?(connected: boolean): void;
   /** the camera on your screen has a new picture */
   onFeed?(): void;
 }
@@ -402,7 +404,9 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
       b.face("normal");
       yield 0.9;
     }
-    if (call.kind === "goto") {
+    // at the first room's lock: the same program goes on there, once he has walked in
+    if (call.kind === "connect" || call.kind === "disconnect") void algo?.play(call);
+    else if (call.kind === "goto") {
       unblock();
       w.go([P(-1.2, 2.15), P(0.15, 2.05)], 1.35, Math.PI);         // behind your chair
       yield () => w.arrived;
@@ -464,6 +468,7 @@ export function createStory(stage: OfficeStage, me: string, plates: readonly Nam
     bot = b;
     algo = createRobot(b, { onRide: from => stage.visit.ride.robot(from) });
     algo.onWay = w => { if (w.room) o.onRobot?.(w.room); };
+    algo.onLink = on => o.onLink?.(on);
     stage.visit.robot = algo;
   });
   let seated = seat(me);

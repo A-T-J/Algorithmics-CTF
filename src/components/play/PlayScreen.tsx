@@ -22,6 +22,8 @@ const Game = lazy(() => import("@/components/game/Game"));
 const StartDesk = lazy(() => import("./StartDesk"));
 
 const DEV = process.env.NODE_ENV !== "production";
+/** on the display of the lock AlgoBot is connected to */
+const BOT = "ALGOBOT";
 
 /** One game: what the team has done so far, the rooms they play, and those rooms' locks for whoever tries one by hand. */
 interface Play { heist: Heist; rooms: readonly DemoRoom[]; locks: (HandLock | null)[] }
@@ -87,11 +89,24 @@ export default function PlayScreen() {
     const started = from === "office" || from === "rooms", rooms = roomsFor(player?.event);
     // a room the host left out has no lock to open; development: #rooms-open opens them all
     const opened = ROOM_NAMES.map((_, cam) => hash[1] === "open" || !rooms.some(r => r.cam === cam) || (started && !!player?.opened?.includes(cam)));
-    const heist = createHeist({ opened, robot: from === "rooms" ? player?.robot || 1 : 0 }, s => {
+    const heist = createHeist({ opened, robot: from === "rooms" ? player?.robot || 1 : 0, connected: player?.connected }, s => {
       const p = loadPlayer();
-      if (p) savePlayer({ ...p, opened: s.opened.flatMap((o, i) => (o ? [i] : [])), robot: s.robot });
+      if (p) savePlayer({ ...p, opened: s.opened.flatMap((o, i) => (o ? [i] : [])), robot: s.robot, connected: s.connected });
     });
-    const unsubscribe = heist.subscribe(s => place.current?.office.rooms?.setOpened(s.opened));
+    let now: Part = from, typing: number | null = null;
+    const padOf = (cam: number) => place.current?.office.rooms?.wing.rooms[cam].keypad, his = new Set<number>();
+    /** A keypad nobody types on by hand: the light it should have, and AlgoBot's name on it while he is connected. */
+    function dress(cam: number) {
+      const pad = padOf(cam), s = heist.state, connected = s.connected && s.robot === cam + 1;
+      if (!pad || cam === typing) return;
+      if (connected) { his.add(cam); pad.show(BOT, Array.from(BOT, () => true)); } else if (his.delete(cam)) pad.show("");
+      pad.light(s.opened[cam] ? "open" : connected ? "busy" : "locked");
+    }
+    const unsubscribe = heist.subscribe(s => {
+      place.current?.office.rooms?.setOpened(s.opened);
+      ROOM_NAMES.forEach((_, cam) => dress(cam));
+    });
+    if (DEV) Object.assign(window, { __heist: heist });        // to play the teammate: __heist.connect(false, "sara")
     const locks = ROOM_NAMES.map((_, cam) => {
       const room = rooms.find(r => r.cam === cam);
       if (!room?.spec.lock) return null;
@@ -106,7 +121,6 @@ export default function PlayScreen() {
         },
       };
     });
-    let now: Part = from, typing: number | null = null;
 
     function onState(s: { part: Part; film: boolean }) {
       now = s.part;
@@ -148,9 +162,10 @@ export default function PlayScreen() {
         onPrompt: setNear,
         onLock: room => {
           setLock(room);
-          const at = room ?? typing, pad = at !== null && place.current?.office.rooms?.wing.rooms[at].keypad;
-          if (pad) pad.light(room !== null ? "busy" : heist.state.opened[at!] ? "open" : "locked");
+          const left = typing;
           typing = room;
+          if (room !== null) padOf(room)?.light("busy");
+          else if (left !== null) dress(left);
         },
         onCooler: setThirsty,
         onSeat: setSeat,
@@ -158,13 +173,14 @@ export default function PlayScreen() {
         onRise: giveBack,
         onReady: () => setReady(true),
       }, {
-        from, team, onState, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => heist.move(room),
+        from, team, onState, robot: heist.state.robot, first: rooms[0].cam + 1, onRobot: room => heist.move(room), onLink: on => heist.connect(on),
         onFeed: () => { for (const f of [feed, gameFeed]) fade(f.current, "1"); },
       });
       if (cancelled) { o.dispose(); return; }
       place.current = o;
       void o.office.built.then(() => {
         o.office.rooms?.setOpened(heist.state.opened, true);
+        ROOM_NAMES.forEach((_, cam) => dress(cam));
         o.office.rooms?.monitor.show(Math.max(0, heist.state.robot - 1), []);
       }, () => {});
     }, 0);

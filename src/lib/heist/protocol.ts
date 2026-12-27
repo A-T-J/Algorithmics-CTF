@@ -44,6 +44,8 @@ export interface RunSpec {
   room?: string;
   /** where AlgoBot is when the program starts: "office" (also when missing), "room1", ... */
   at?: string;
+  /** he is still connected to the lock there, from a program before this one (`algobot.connect_to_lock()`) */
+  connected?: boolean;
   /** the cameras `camera.show()` can pick, like ["room1", "room2"]; without it there are none on this computer */
   cameras?: string[];
 }
@@ -57,7 +59,9 @@ export type RobotCall =
   | { kind: "say"; text: string }
   | { kind: "face"; name: Face }
   | { kind: "walk"; steps: number }
-  | { kind: "goto"; room: string };
+  | { kind: "goto"; room: string }
+  /** to the lock of the room he is in: only then does `lock.check()` work, and he can't leave until he is disconnected */
+  | { kind: "connect" | "disconnect" };
 
 /** What the robot plays: the calls, plus the moves the director adds around them. */
 export type RobotCommand =

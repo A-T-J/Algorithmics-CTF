@@ -1,0 +1,118 @@
+# AlgoBot: how he works
+
+How AlgoBot behaves in the game today (27 December 2026). If you change a rule in the code, change it here too.
+
+There is **one AlgoBot for the whole team**. Players control him with Python, from the PC in the office. He walks through the same rooms the players can walk into.
+
+A normal program:
+
+```python
+import algobot
+import lock
+
+algobot.disconnect_from_lock()     # let go of the lock he is at
+algobot.goto("room2")              # walk to the next room
+algobot.connect_to_lock()          # connect to the lock there
+lock.check(["A", "A", "A", "A", "A", "A"])
+```
+
+## The rules
+
+1. **He has to be in the room.** `lock.check()` only works when he is in the room of that program. (Every room has its own program, like `task2.py`.)
+2. **He has to be connected.** `lock.check()` only works after `algobot.connect_to_lock()`.
+3. **Connected, he can't leave.** `goto()` to another room, `walk()` and turning give an error until somebody runs `algobot.disconnect_from_lock()`. Dancing, waving, talking and so on still work.
+4. **He stays connected** when the program ends, when the lock opens, after an alarm, and after a page reload.
+5. **He never goes to the next room by himself.** When a lock opens, somebody disconnects him and sends him on.
+
+Breaking rule 1, 2 or 3 stops the program with a message that says which line to add. It never costs a try.
+
+| | Connected | Not connected |
+|---|---|---|
+| `lock.check()` | works | error |
+| `goto()` to another room, `walk()`, `turn_left()`, `turn_right()` | error | works |
+| `dance()`, `wave()`, `say()`, `face()` and the other fun ones | works | works |
+| A player trying the lock by hand | works | works |
+| The keypad in the room | says ALGOBOT, amber light | empty, red light |
+
+Once a lock is open, its light is green in both cases.
+
+## His functions
+
+None of them returns anything. In the game, `help(algobot)` prints this list and F2 shows it.
+
+| Function | What he does |
+|---|---|
+| `algobot.goto("room2")` | Walks to a room whose way is open, forwards or backwards. `"Room 2"` works too. He can't go back to the office. |
+| `algobot.connect_to_lock()` | Walks to the keypad, presses 3 keys and nods. |
+| `algobot.disconnect_from_lock()` | Presses 1 key, and he is free. Works from any room's program. |
+| `algobot.walk(3)` | 3 steps of half a metre, from -20 to 20. A negative number walks backwards. He stops at the walls. |
+| `algobot.turn_left()`, `algobot.turn_right()` | A quarter turn. |
+| `algobot.say("Hi!")` | A speech bubble, and a line in the output. 120 characters at most. |
+| `algobot.face("sad")` | `"normal"`, `"angry"`, `"sad"` or `"surprised"`. |
+| `wave` `dance` `jump` `yes` `no` `thumbs_up` `punch` `sit` `fall` | Just for fun. They never open a lock or cost a try. |
+
+- `connect_to_lock()`, `disconnect_from_lock()` and `goto()` do nothing if there is nothing to do. So the same program can run twice without an error.
+- A room opens for `goto()` when the lock before it is open. A program that opens a lock can go on to the next room straight away, after disconnecting him.
+- `"room2"` is the second room the team plays. If the host left a room out, that is not always the second room on the map.
+- What the screen shows is a separate module: `camera.show("room1")` or `camera.show("all")`.
+
+He types every `lock.check()` himself, and reacts by himself too: a nod for a new best try, a thumbs up when the lock opens. At the alarm he shakes his head and sits down, and he looks sad when the program has an error.
+
+## What happens when
+
+| Situation | Result |
+|---|---|
+| **The first program** | He is switched off in the office. The first program wakes him up, and `goto("room1")` sends him to the rooms. That program can also connect him, but it has no lock to check. |
+| **The program ends** | He stays where he is, connected or not. |
+| **Run is pressed again during the playback** | The rest of the old playback is dropped. If he was walking to a room, he is there at once. A lock the old program opened stays open. |
+| **Esc skips the playback** | Everything left is shown at once, but he still walks, connects and disconnects. |
+| **A teammate disconnects him while your program is trying codes** | Your program breaks, the lock stays shut, and the output says `Your program stopped: sara disconnected AlgoBot from the lock.` |
+| **A teammate disconnects him at another moment** | Your program goes on. The output only says who did it. |
+| **A player comes to the keypad** | He steps aside, and comes back when they leave. He stays connected. |
+| **A player opens the lock by hand** | It counts. The door is open for everybody, and for him. |
+| **The page is reloaded** | He is at the lock of the same room, connected or not as before. |
+| **A new game starts on /crew** | Everything about him is forgotten. |
+
+## How a run is played
+
+Python runs the whole program at once, in a moment. After that, AlgoBot plays it back so that it can be watched:
+
+- Tries 1 to 3 play at normal speed, 4 to 10 at 3x. The rest is sped up to take about 8 seconds.
+- When it goes very fast (8x and more) he stops typing every guess. The lock on the screen still shows them.
+- The try that opens the lock, the alarm, `goto`, `connect` and `disconnect` always play at normal speed and are never left out.
+- The first 12 other moves (dancing, walking, talking) always play. Later ones are left out while the playback is fast, but what he says is still printed.
+
+**What counts is the playback.** The team's state (his room, connected or not) changes when he really gets there on the screen, not when Python runs the line.
+
+Limits for one program: 200 moves, 200 orders (`goto`, connect, disconnect), 20,000 tries and 15 seconds of Python. Moves and orders over the limit are ignored; the other two stop the program.
+
+## Where it is in the code
+
+| File | What it does |
+|---|---|
+| [prelude.ts](../src/lib/heist/prelude.ts) | The Python side: his functions, the rules above, every error message, `help()` |
+| [protocol.ts](../src/lib/heist/protocol.ts) | The types everybody shares: what a program knows when it starts, and his commands |
+| [director.ts](../src/lib/heist/director.ts) | The playback: speeds, skipping, what is left out |
+| [robot.ts](../src/lib/game/robot.ts) | His body: walking, typing, gestures, stepping aside |
+| [heist.ts](../src/lib/game/heist.ts) | What the team shares: open locks, his room, connected or not |
+| [map.ts](../src/lib/game/map.ts) | Where the rooms and keypads are, and the ways he walks |
+| [useRun.ts](../src/components/game/useRun.ts) | One press of Run, and what a teammate's disconnect prints |
+| [hints.ts](../src/lib/heist/hints.ts), [modules.ts](../src/lib/heist/modules.ts) | The hints under an error; the F2 list and the completion in the editor |
+| [rooms.ts](../src/lib/heist/rooms.ts), [settings.ts](../src/lib/heist/settings.ts), [solution.ts](../src/lib/heist/solution.ts) | The starter programs and solutions |
+| [story.ts](../src/lib/prologue/story.ts), [StartDesk.tsx](../src/components/play/StartDesk.tsx) | Him in the office, and the first program |
+
+**A new function** needs four files: `protocol.ts` (the command), `prelude.ts` (the Python and its `help()`), `robot.ts` (what his body does) and `modules.ts` (the F2 list). For a move he should also do in the office, before he leaves for the rooms, add it to `story.ts`. If it moves him from room to room, or decides whether he can try the lock, also add it to `ORDERS` in `director.ts`, so that it is never skipped.
+
+**The preview on /host and the page /dev/heist** have an AlgoBot of their own. He is already in the room, and every run starts not connected.
+
+**To play the teammate** while developing, open the browser's console on /play while a program is trying codes:
+
+```js
+__heist.connect(false, "sara")
+```
+
+## Not built yet
+
+- **Other players.** Today every player has their own game, saved in their browser. The plan is in [multiplayer-plan.md](multiplayer-plan.md). A teammate's laptop will have to call `heist.connect(false, name)`.
+- **The waiting line.** Connected, everybody will try codes at the same time, with no waiting. Not connected, his moves are shared, so a second player will wait in line.
+- **A speed key on /play.** When moves are left out, the output says "Press F4 for 1x", but only /dev/heist has that key.

@@ -5,13 +5,18 @@ Written on 24 December 2026. Nothing in it is built yet.
 > **Changed on 27 December 2026.** The rooms are now real places behind the office, on one map: you can walk into them and
 > try the locks by hand (`src/lib/game/map.ts`). So some of this plan is out of date:
 >
-> - There is **one AlgoBot for the whole team**, not one on each laptop. What he does with his body (walking, `goto`) is
->   shared: a second player waits in line for it. Once he stands at a lock, everybody tries their own guesses there at
->   the same time, each against their own code.
-> - He doesn't walk on by himself when a door opens. Somebody sends him: `algobot.goto("room2")`.
+> - There is **one AlgoBot for the whole team**, not one on each laptop. `algobot.connect_to_lock()` connects him to the
+>   lock of the room he is in, and he stays connected, also after the program ends, until somebody's program says
+>   `algobot.disconnect_from_lock()`.
+>   - **Connected:** everybody tries their own guesses at the same time, each against their own code. Nobody waits.
+>   - **Not connected:** what he does with his body (walking, `goto`) is shared, so a second player waits in line for it.
+>   - If a teammate disconnects him while your program is still trying codes, your program breaks and prints their name.
+>     The page already does this (`disconnected` in `src/components/game/useRun.ts`); the message from the teammate's laptop
+>     has to call `heist.connect(false, name)`. The waiting line is not built yet.
+> - He doesn't walk on by himself when a door opens. Somebody disconnects him and sends him: `algobot.goto("room2")`.
 > - The elevator ride is a short scene that each player sees alone.
 > - "What the rooms need" in section 2 is done. There is no second 3D view for the cameras any more.
-> - What a team shares (open locks, AlgoBot's room) is in one place: `src/lib/game/heist.ts`.
+> - What a team shares (open locks, AlgoBot's room, whether he is connected) is in one place: `src/lib/game/heist.ts`.
 
 A team of up to 4 shares one office and one heist. You see your teammates walk, sit and stand up. There is one AlgoBot: everybody watches him on their own screen, and when one of you opens a door, he goes through it on every screen.
 

@@ -22,15 +22,18 @@ export function hintFor(err: RunError): string | null {
 
   switch (type) {
     case "RobotError":
-      // the one that needs a second step: goto only works after the import
+      // the ones that need more than the message says: these only work after the import, and before the lock
       if ((m = msg.match(/^AlgoBot isn't at this lock.*goto\("(room\d)"\)/)))
-        return `Put  import algobot  at the top, and algobot.goto("${m[1]}") before the first lock.check().`;
+        return `Put  import algobot  at the top. Before the first lock.check(), write algobot.goto("${m[1]}") and then algobot.connect_to_lock().`;
+      if (/^AlgoBot isn't connected to this lock/.test(msg))
+        return "Put  import algobot  at the top, and algobot.connect_to_lock() before the first lock.check().";
       return null;
 
     case "NameError":
       if ((m = msg.match(/name '(\w+)' is not defined/))) {
         const name = m[1];
         if (/^(algobot|robot)$/i.test(name)) return "Put import algobot at the top of your program, then write algobot.dance().";
+        if (/^(goto|connect_to_lock|disconnect_from_lock)$/.test(name)) return `That is something AlgoBot does. Write algobot.${name}(${name === "goto" ? '"room1"' : ""}), with import algobot at the top.`;
         if (/^(lock|vault)$/i.test(name)) return "Put import lock at the top of your program, then write lock.check(guess).";
         if (/^(cameras?|cam|crt|screen)$/i.test(name)) return 'Put import camera at the top of your program, then write camera.show("all").';
         if (/^(true|false|none)$/.test(name)) return `Python writes it with a capital letter: ${name[0].toUpperCase()}${name.slice(1)}.`;
@@ -106,6 +109,8 @@ export function hintFor(err: RunError): string | null {
       return null;
 
     case "ValueError":
+      if ((m = msg.match(/^The lock has (\d+) characters; your guess has (\d+)/)) && Number(m[2]) > Number(m[1]))
+        return "Your guess is too long. append() makes a list longer; code[0] = letter changes what is already in it.";
       if ((m = msg.match(/^The lock has (\d+) characters/)))
         return `Your guess needs exactly ${m[1]} characters: append to it while len(guess) < lock.length.`;
       if ((m = msg.match(/^The lock has (\d+) rows/)))

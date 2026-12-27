@@ -37,7 +37,7 @@ export default function ModulesPanel(room: { rows: boolean; words: boolean; room
                   {m.parts.map(p => (
                     <div key={p.title ?? p.of} className="mt-2">
                       {p.title && <h3 className="font-normal text-ph-hi">{p.title}</h3>}
-                      <dl className="grid grid-cols-[24ch_1fr] gap-x-[2ch]">
+                      <dl className="grid grid-cols-[30ch_1fr] gap-x-[2ch]">
                         {p.members.map(f => (
                           <div key={f.name} className="contents">
                             <dt>{p.of}.{f.name}{f.args}</dt>

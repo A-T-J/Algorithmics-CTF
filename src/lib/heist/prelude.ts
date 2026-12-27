@@ -42,9 +42,9 @@ export function makeSecret(lock: LockSpec, pick: (n: number) => number = randomI
 
 /** What Python's `_heist` module exposes. Only plain strings and numbers cross the bridge. */
 export interface HeistApi {
-  /** JSON: { words, rooms, at, cameras, lock: { rows, length, alphabet, maxTries } or null }; rooms and at as they are right now */
+  /** JSON: { words, rooms, room, at, connected, cameras, lock: { rows, length, alphabet, maxTries } or null }; rooms, at and connected as they are right now */
   info(): string;
-  /** the guess row after row; "1011..." one digit per character, or "alarm:N", "away:room2", "limit" or "len" */
+  /** the guess row after row; "1011..." one digit per character, or "alarm:N", "away", "unconnected", "limit" or "len" */
   check(guess: string): string;
   tries(): number;
   robot(kind: string, arg?: unknown): void;
@@ -76,9 +76,14 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
   let deadTries = 0;
   let robotCalls = 0;
   let at = spec.at ?? "office";
-  let gotos = 0;
+  let connected = spec.connected ?? false;
+  /** goto, connect and disconnect: they have a limit of their own, so a chatty program can still send him to the lock */
+  let orders = 0;
   let view: string | null = null;                  // what this program put on the screen last
   let switches = 0;
+
+  /** he is not in the room of this program's lock */
+  const away = () => !!spec.room && at !== spec.room;
 
   /** the rooms goto() may go to now: once this program opens its lock, the room behind it too */
   const reach = () => {
@@ -92,7 +97,9 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
       return JSON.stringify({
         words: spec.words ?? null,
         rooms: reach(),
+        room: spec.room ?? null,
         at,
+        connected,
         cameras: spec.cameras ?? null,
         lock:spec.lock && { rows: spec.lock.rows, length: spec.lock.length, alphabet: spec.lock.alphabet, maxTries: spec.lock.maxTries },
       });
@@ -100,8 +107,9 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
     check(guess) {
       if (!spec.lock) return "len";
       if (dead) return `alarm:${deadTries}`;
-      // AlgoBot types on this keypad, so he has to be in its room; this costs no try
-      if (spec.room && at !== spec.room) return `away:${spec.room}`;
+      // AlgoBot types on this keypad, so he has to be in its room and connected to it; this costs no try
+      if (away()) return "away";
+      if (!connected) return "unconnected";
       if (open) return "1".repeat(chars.length);
       const g = Array.from(String(guess));
       if (g.length !== chars.length) return "len";
@@ -126,14 +134,22 @@ export function createHeistRun(spec: RunSpec, emit: (e: RunEvent) => void, pick:
     tries: () => tries,
     robot(kind, arg) {
       if (kind === "goto") {
-        // a limit of its own, so a chatty program can still send him to the lock; `at` changes only when the move is sent
         const room = String(arg);
-        if (room === at || gotos >= MAX_ROBOT_CALLS || !reach()?.includes(room)) return;
-        gotos++;
+        if (room === at || connected || orders >= MAX_ROBOT_CALLS || !reach()?.includes(room)) return;
+        orders++;
         at = room;
         emit({ k: "robot", call: { kind: "goto", room } });
         return;
       }
+      if (kind === "connect" || kind === "disconnect") {
+        const on = kind === "connect";
+        if (on === connected || (on && away()) || orders >= MAX_ROBOT_CALLS) return;
+        orders++;
+        connected = on;
+        emit({ k: "robot", call: { kind } });
+        return;
+      }
+      if (connected && (kind === "walk" || kind === "turn_left" || kind === "turn_right")) return;
       if (robotCalls >= MAX_ROBOT_CALLS) return;
       let call: RobotCall;
       if (kind === "say") call = { kind: "say", text: String(arg ?? "").slice(0, 120) };
@@ -190,7 +206,8 @@ _STEPS_MSG = ("Stopped: your loop went round 5,000,000 times without finishing. 
 _LIMIT_MSG = ("Stopped: your program checked the vault 20,000 times without finishing. "
               "Does something inside the loop change, so the loop can end?")
 _ALARM_MSG = "ALARM! The alarm went off after {} tries. Fix your code and press F5."
-_AWAY_MSG = "AlgoBot isn't at this lock. Send him here first: algobot.goto(\"{}\")"
+_UNCONNECTED_MSG = "AlgoBot isn't connected to this lock. Connect him first: algobot.connect_to_lock()"
+_HELD_MSG = "AlgoBot is connected to the lock{}, so he can't {}. Disconnect him first: algobot.disconnect_from_lock()"
 _IMPORT_MSG = "AlgoBot only packed algobot, camera, lock, random, string, math and time."
 _INPUT_MSG = ("AlgoBot can't hear you: there's no keyboard inside the vault. "
               "Put the value in a variable instead.")
@@ -275,8 +292,10 @@ class Lock:
         if extra or kw:
             raise TypeError('lock.check() takes one guess, like lock.check(guess).')
         r = _heist.check(self._text(guess))
-        if r.startswith("away"):
-            raise RobotError(_AWAY_MSG.format(r.split(":")[1]))
+        if r == "away":
+            raise RobotError(_away_msg(_now()))
+        if r == "unconnected":
+            raise RobotError(_UNCONNECTED_MSG)
         if r.startswith("alarm"):
             msg = _ALARM_MSG.format(r.split(":")[1])
             if _run["alarm"] is None:
@@ -363,8 +382,9 @@ def _lock_manual(v):
 _GESTURES = ["wave", "dance", "jump", "yes", "no", "thumbs_up", "punch", "sit", "fall",
              "turn_left", "turn_right"]
 _FACES = ["normal", "angry", "sad", "surprised"]
-_ROBOT_NAMES = _GESTURES + ["say", "face", "walk"]
+_ROBOT_NAMES = _GESTURES + ["say", "face", "walk", "connect_to_lock", "disconnect_from_lock"]
 _ROOMS = ("room1", "room2", "room3", "room4")
+_TURNS = ("turn_left", "turn_right")
 
 
 def _robot_names():
@@ -372,6 +392,9 @@ def _robot_names():
 
 
 _ROBOT_MANUAL = "\n".join([
+    "At a lock:",
+    "  algobot.connect_to_lock()       before lock.check()",
+    "  algobot.disconnect_from_lock()  before he can leave",
     "Useful:",
     "  algobot.walk(3)        steps, from -20 to 20",
     "  algobot.turn_left()    algobot.turn_right()",
@@ -391,10 +414,25 @@ def _send(kind, arg=None):
     _heist.robot(kind, arg)
 
 
+def _now():
+    """Where he is, what is open and whether he is connected, at this moment of the program."""
+    return json.loads(_heist.info())
+
+
+def _away_msg(now):
+    """He is not in the room of this program's lock: what brings him here."""
+    if now["connected"]:
+        return (f"AlgoBot is still connected to the lock in {now['at']}. Disconnect him with "
+                f"algobot.disconnect_from_lock(), then send him here: algobot.goto(\"{now['room']}\")")
+    return f"AlgoBot isn't at this lock. Send him here first: algobot.goto(\"{now['room']}\")"
+
+
 def _gesture(name):
     def move(self, *args, **kwargs):
         if args or kwargs:
             raise RobotError(f"algobot.{name}() doesn't need anything in the brackets.")
+        if name in _TURNS and _now()["connected"]:
+            raise RobotError(_HELD_MSG.format("", "turn"))
         _send(name)
     move.__name__ = move.__qualname__ = name
     return move
@@ -421,10 +459,12 @@ class AlgoBot:
             raise RobotError(base)
         if not -20 <= a <= 20:
             raise RobotError(f"algobot.walk() can go from -20 to 20 steps; you asked for {a}.")
+        if _now()["connected"]:
+            raise RobotError(_HELD_MSG.format("", "walk"))
         _send("walk", a)
 
     def goto(self, *args, **kwargs):
-        now = json.loads(_heist.info())  # where he is and what is open, at this moment of the program
+        now = _now()
         rooms = now["rooms"]
         if not rooms:
             return self.__getattr__("goto")
@@ -438,7 +478,25 @@ class AlgoBot:
             if now["at"] == "office" and furthest == "room1":
                 raise RobotError(f'{room} is still locked. Start with algobot.goto("room1").')
             raise RobotError(f"{room} is still locked. Open room {furthest[-1]} first.")
+        if room != now["at"] and now["connected"]:
+            raise RobotError(_HELD_MSG.format(f" in {now['at']}", "leave"))
         _send("goto", room)
+
+    # both do nothing when there is nothing to do, so that a program can start with them every time it runs
+    def connect_to_lock(self, *args, **kwargs):
+        if args or kwargs:
+            raise RobotError("algobot.connect_to_lock() doesn't need anything in the brackets. He connects to the lock of the room he is in.")
+        now = _now()
+        if now["rooms"] and now["at"] == "office":
+            raise RobotError(f"There is no lock in the office. Send AlgoBot to a room first: algobot.goto(\"{now['room'] or max(now['rooms'])}\")")
+        if now["room"] and now["at"] != now["room"]:
+            raise RobotError(_away_msg(now))
+        _send("connect")
+
+    def disconnect_from_lock(self, *args, **kwargs):
+        if args or kwargs:
+            raise RobotError("algobot.disconnect_from_lock() doesn't need anything in the brackets.")
+        _send("disconnect")
 
     def say(self, *args, **kwargs):
         if kwargs or len(args) != 1:

@@ -24,24 +24,25 @@ const GUESS_BY_HAND = py`
 # One guess, typed by hand. The code changes on every Run,
 # so this almost never opens the door.
 
+import algobot
 import lock
 
+algobot.connect_to_lock()
 guess = ['A', '7', 'K', 'Q', '2', 'X']
 result = lock.check(guess)
 print(result)
 `;
 
 const FRONT = py`
-# The front door program, with a guess as long as this lock.
-# It finds every character, but nothing stays lit here.
+# The front door program. It finds every character,
+# but nothing stays lit here.
 
+import algobot
 import lock
 
+algobot.connect_to_lock()
 for letter in lock.possible_characters:
-    guess = []
-    while len(guess) < lock.length:
-        guess.append(letter)
-    lock.check(guess)
+    lock.check([letter, letter, letter, letter, letter, letter])
 `;
 
 const LASER_ROBOT = py`
@@ -49,6 +50,7 @@ import algobot
 import lock
 
 algobot.say('Lasers. Sure.')
+algobot.connect_to_lock()
 
 code = []
 while len(code) < lock.length:
@@ -73,7 +75,10 @@ const LASER = py`
 # The laser hall program: the same character everywhere,
 # for every key in lock.possible_characters.
 
+import algobot
 import lock
+
+algobot.connect_to_lock()
 
 code = []
 while len(code) < lock.length:
@@ -104,8 +109,10 @@ export const ROOMS: readonly BaseRoom[] = [
 # Any A in the code lights up and stays lit.
 # When all 6 are lit, the door opens.
 
+import algobot
 import lock
 
+algobot.connect_to_lock()
 lock.check(['A', 'A', 'A', 'A', 'A', 'A'])
 
 # Your turn: try every character, not only A.
@@ -126,18 +133,19 @@ lock.check(['A', 'A', 'A', 'A', 'A', 'A'])
     file: "task2.py",
     starter: py`
 # Task 2 - The laser hall
-# 16 characters, 95 possible keys.
-# The alarm goes off after 120 tries.
-# Your front door loop is a good start, but here nothing
-# stays lit. Save every right character in code.
+# Like the front door, but here the lights go out again.
+# Your program has to remember the right letters.
+# The alarm goes off after 50 tries.
 
+import algobot
 import lock
 
-code = []
-while len(code) < lock.length:
-    code.append('?')
+algobot.connect_to_lock()
+code = ['?', '?', '?', '?', '?', '?']
 
-# Your code here
+for letter in lock.possible_characters:
+    result = lock.check([letter, letter, letter, letter, letter, letter])
+    # If result[0] is True, save the letter in code[0].
 
 lock.check(code)
 print(code)
@@ -147,9 +155,9 @@ print(code)
       { label: "With robot", code: LASER_ROBOT },
     ],
     hints: [
-      "Use the front door loop again: the same letter everywhere, one try for each key. The guess needs 16 characters now, so build it with while and append.",
-      "Keep what the lock says: result = lock.check(guess). It is a list with True everywhere the letter is right.",
-      "Loop over lock.possible_characters; for each letter build a guess of 16 copies; then for i, right in enumerate(result): and save the letter where it is right.",
+      "result is a list with True where the letter is right, and result[0] is the first one. Inside the loop, write if result[0]: and under it code[0] = letter.",
+      "Press Run: the first character of code is right now. The same two lines work for 1, 2, 3, 4 and 5.",
+      "Or do all six at once: for i, right in enumerate(result): then if right: then code[i] = letter.",
     ],
   },
   {
@@ -162,7 +170,10 @@ print(code)
 # [[...], [...], ...] with one list for every row.
 # It calls security after 15 tries.
 
+import algobot
 import lock
+
+algobot.connect_to_lock()
 
 guess = []
 while len(guess) < lock.number_of_rows:
@@ -196,7 +207,10 @@ print(result[0])        # the first row: True where the 0 is right
 # lock.possible_characters has 95 characters.
 # The alarm goes off after 32 tries.
 
+import algobot
 import lock
+
+algobot.connect_to_lock()
 
 code = []
 while len(code) < lock.length:

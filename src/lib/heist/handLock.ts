@@ -42,7 +42,7 @@ export function createHandLock(spec: LockSpec, sticky: boolean): HandLock {
     check(guess) {
       if (!run || view?.opened || view?.alarm) {
         view = null;
-        run = createHeistRun({ file: "", lock: spec, sticky }, answer);
+        run = createHeistRun({ file: "", lock: spec, sticky, connected: true }, answer);
       }
       // too long is cut, too short is filled up with spaces: the keypad never complains
       const typed = Array.from(guess).slice(0, size);

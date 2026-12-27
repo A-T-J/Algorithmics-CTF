@@ -85,12 +85,14 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
     open,
     print,
 
-    /** Runs a program, or stops it if Python is still going. `onOpen`: it opened the last lock (once a run at most).
+    /** Runs a program, or stops it if Python is still going. `given`: a function is asked once the last run is out of the
+     *  way (AlgoBot may have been on his way somewhere). `onOpen`: it opened the last lock (once a run at most).
      *  `onCamera`: it picked what the screen shows (RunSpec.cameras). */
-    run(program: string, spec: RunSpec, { mode, next, onOpen, onCamera }:
+    run(program: string, given: RunSpec | (() => RunSpec), { mode, next, onOpen, onCamera }:
       { mode?: SpeedMode; next?: string; onOpen?: () => void; onCamera?: (view: string) => void } = {}) {
       if (phase === "running") { runner.stop(); return; }
       abandon();
+      const spec = typeof given === "function" ? given() : given;
       const id = runId.current;
       const live = () => id === runId.current;
       let told = false;
@@ -135,6 +137,18 @@ export function useRun(monitor: RefObject<MonitorHandle | null>) {
           d.finish(done);
         },
       });
+    },
+
+    /** A teammate disconnected AlgoBot. A program that was still trying codes breaks there: what it had left to show, an
+     *  open door too, never happened. */
+    disconnected(by: string) {
+      const who = `${by} disconnected AlgoBot from the lock`;
+      if (phase === "idle" || !director.current?.checking) { print(`${who}.\n`); return; }
+      won.current = null;
+      abandon();
+      setView(view);                                 // the tries it did have
+      print(`Your program stopped: ${who}.\n`, "err");
+      print("hint: To go on, connect him again: algobot.connect_to_lock()\n");
     },
 
     /** Jump to the end of the playback. */

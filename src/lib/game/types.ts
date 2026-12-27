@@ -26,7 +26,7 @@ export interface Keypad extends Part {
   show(text: string, right?: readonly boolean[]): void;
   /** the key for this character goes down and comes back up */
   press(ch: string): void;
-  /** red: locked. green: open. busy: somebody is typing */
+  /** red: locked. green: open. busy: somebody is typing, or AlgoBot is connected to it */
   light(state: "locked" | "busy" | "open"): void;
   update(dt: number, t: number): void;
   dispose(): void;
@@ -100,6 +100,8 @@ export interface Robot {
   aside(v: boolean): void;
   /** he has reached this point of his way (which camera sees him) */
   onWay?: (w: Way) => void;
+  /** he has just connected to the lock of the room he is in, or disconnected from it */
+  onLink?: (connected: boolean) => void;
   update(dt: number): void;
   dispose(): void;
 }

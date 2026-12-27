@@ -242,6 +242,18 @@ export function createRobot(bot: Bot, o: { onRide?: (from: "low" | "high") => Pr
     ];
   }
 
+  /** his hand goes to the keypad for `n` keys. Stopped in the middle, he is done with it too. */
+  const typing = (n: number, end?: () => void) => [
+    ...walkTo(() => stepped ? pos : lock().stand),                  // made room: he works the lock from where he is
+    look("keypad"),
+    plan(true, () => {
+      const { x, y, z } = lock().key;
+      keyPoint.set(x, y, z);
+      reachGoal = 1; typeT = 0; typeN = n;
+      return { len: 0.35 + 0.12 * n, cut: true, tick: t => { typeT = t; }, end: () => { reachGoal = 0; typeT = -1; end?.(); } };
+    }),
+  ];
+
   function expand(c: RobotCommand): Plan[] {
     switch (c.kind) {
       case "wave": case "dance": case "thumbs_up":
@@ -288,17 +300,11 @@ export function createRobot(bot: Bot, o: { onRide?: (from: "low" | "high") => Pr
       case "face":
         return [face(c.name)];
       case "type":
-        if (!room) return [];                                       // no lock in the office
-        return [
-          ...walkTo(() => stepped ? pos : lock().stand),            // made room: he works the lock from where he is
-          look("keypad"),
-          plan(true, () => {
-            const { x, y, z } = lock().key;
-            keyPoint.set(x, y, z);
-            reachGoal = 1; typeT = 0; typeN = Math.max(0, c.length);
-            return { len: 0.35 + 0.12 * typeN, cut: true, tick: t => { typeT = t; }, end: () => { reachGoal = 0; typeT = -1; } };
-          }),
-        ];
+        return room ? typing(Math.max(0, c.length)) : [];           // no lock in the office
+      case "connect":
+        return room ? [...typing(3, () => robot.onLink?.(true)), clip("Yes", false, 1.5)] : [];
+      case "disconnect":
+        return room ? typing(1, () => robot.onLink?.(false)) : [];
       case "react":
         switch (c.mood) {
           case "best": return [clip("Yes", false, 1.5)];

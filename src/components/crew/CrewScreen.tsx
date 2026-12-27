@@ -96,7 +96,7 @@ export default function CrewScreen() {
     setWho(p.handle);
     await sleep(900);                              // a beat to read it, then into the office
     if (run !== loginRun.current) return;
-    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id, story: undefined, opened: undefined, robot: undefined });   // the prologue comes next
+    savePlayer({ ...(player ?? { name: p.name, team: null, event: "" }), character: p.id, story: undefined, opened: undefined, robot: undefined, connected: undefined });   // the prologue comes next
     router.push("/play");
   }
   // leaving the page (Back) cancels a login in progress, so it can't pull you into the office

@@ -100,9 +100,11 @@ export default function StartDesk({ active, signal, feed, still, perform, onType
       events: es => {
         for (const e of es) {
           if (e.k === "out" || e.k === "err") print(e.text, e.k);
-          if (e.k !== "robot" || gone) continue;
+          if (e.k !== "robot") continue;
           const { call } = e;
-          if (call.kind === "goto") gone = true;           // whatever comes after it, he has left
+          // he has left: all he still does for this program is connect to the lock there
+          if (gone && call.kind !== "connect" && call.kind !== "disconnect") continue;
+          if (call.kind === "goto") gone = true;
           queue = queue.then(async () => {
             if (!alive.current) return;
             if (call.kind === "say") { print(`AlgoBot: ${call.text}\n`, "say"); setSay(call.text); }

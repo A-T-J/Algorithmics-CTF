@@ -43,7 +43,7 @@ export default function Game({ active, rooms, heist, monitor: cameras, feed, sti
   /** the page is there, to be painted on your monitor */
   onReady: () => void;
 }) {
-  const { opened, robot } = useHeist(heist);
+  const { opened, robot, connected } = useHeist(heist);
   const cracked = useMemo(() => rooms.map(r => opened[r.cam]), [rooms, opened]);
   /** where AlgoBot is, in the list; -1: a room nobody plays */
   const at = rooms.findIndex(r => r.cam === robot - 1);
@@ -76,8 +76,12 @@ export default function Game({ active, rooms, heist, monitor: cameras, feed, sti
   const live = phase !== "idle" && at >= 0 ? rooms[at].cam : room.cam;
   useEffect(() => { cameras.current?.show(live, []); }, [cameras, live, active]);
   useEffect(() => { cameras.current?.pick(solo); }, [cameras, solo, active]);
-  const away = at !== current && !cracked[current] &&
-    `AlgoBot is in ${at < 0 ? "another room" : `room ${at + 1}`}. Send him here first: algobot.goto("${nameOf(current)}")\n`;
+  /** what AlgoBot needs before he can try this lock */
+  const first = cracked[current] || (at === current && connected) ? ""
+    : at === current ? "AlgoBot isn't connected to this lock yet: algobot.connect_to_lock()\n"
+    : `AlgoBot is in ${at < 0 ? "another room" : `room ${at + 1}`}. ${connected ? "Disconnect him, then send him here: algobot.disconnect_from_lock() and" : "Send him here first:"} algobot.goto("${nameOf(current)}")\n`;
+  // every render, so that it is always this render's program
+  useEffect(() => heist.onTaken(program.disconnected));
 
   // Python starts once they sit down: the office has stopped drawing by then, so it gets the whole laptop
   useEffect(() => { if (active) runner.warmUp(); }, [active]);
@@ -85,11 +89,15 @@ export default function Game({ active, rooms, heist, monitor: cameras, feed, sti
   function run() {
     setModules(false);                               // back to the cameras, to watch him
     const next = names[current + 1];
-    program.run(loadCode(spec.file) ?? room.starter, {
-      ...spec, room: nameOf(current), at: at < 0 ? "office" : nameOf(at), rooms: names.flatMap((_, i) => (reachable(i) ? [nameOf(i)] : [])),
-      cameras: names.map((_, i) => nameOf(i)),        // every room's, locked or not: they are all on the screen anyway
+    program.run(loadCode(spec.file) ?? room.starter, () => {
+      const now = heist.state, there = rooms.findIndex(r => r.cam === now.robot - 1);
+      return {
+        ...spec, room: nameOf(current), at: there < 0 ? "office" : nameOf(there), connected: now.connected,
+        rooms: names.flatMap((_, i) => (i === 0 || now.opened[rooms[i - 1].cam] ? [nameOf(i)] : [])),
+        cameras: names.map((_, i) => nameOf(i)),      // every room's, locked or not: they are all on the screen anyway
+      };
     }, {
-      next: next && `Next: ${current + 2} ${next.toLowerCase()}, at the bottom right. To send him there: algobot.goto("${nameOf(current + 1)}")`,
+      next: next && `Next: ${current + 2} ${next.toLowerCase()}, at the bottom right. To send him there: algobot.disconnect_from_lock(), then algobot.goto("${nameOf(current + 1)}")`,
       onOpen: () => heist.open(room.cam),
       onCamera: view => setSolo(view === "all" ? null : rooms[Number(view.slice(4)) - 1].cam),
     });
@@ -142,7 +150,7 @@ export default function Game({ active, rooms, heist, monitor: cameras, feed, sti
                 <canvas ref={still} width={704} height={608} className="absolute inset-0 size-full" />
                 <div ref={feed} aria-hidden="true" className="absolute inset-0 overflow-hidden" />
               </CameraView>
-              <LockPanel brief={`${away || ""}${room.brief}`} spec={spec} view={program.view} />
+              <LockPanel brief={first + room.brief} spec={spec} view={program.view} />
             </Panel>
           </div>
           {modules && <ModulesPanel rows={spec.lock!.rows > 1} words={!!spec.words} rooms />}

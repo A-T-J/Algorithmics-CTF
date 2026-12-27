@@ -118,6 +118,8 @@ How it fits together:
 
 ### 0.4 The robot's functions
 
+> **Out of date since 27 December 2026.** How AlgoBot really works now is in [algobot.md](algobot.md). Players write `algobot` and `lock` instead of `robot` and `vault`, send him to a room and connect him to its lock.
+
 There are two objects, with two jobs (Part 3):
 - **`vault` is the lock**, and the only thing that matters for the game: `vault.check(guess)`, `vault.LENGTH`, `vault.ALPHABET`, and `vault.LOCKS` in the elevator.
 - **`robot` is AlgoBot's body**, and only for fun. Robot calls never open a lock or cost a try, so curiosity is never punished.
@@ -1983,6 +1985,8 @@ Recommendation per room and track (the puzzles section has the final say):
 ---
 
 ## Part 3. The robot API
+
+> **Out of date since 27 December 2026.** This was the plan. How AlgoBot really works now is in [algobot.md](algobot.md).
 
 > **Merge note.** Part 0 (0.6) settles the open points in this part:
 > - **"60 seconds" (§5.7):** the elevator uses a per-floor tries budget shown as a keypad clock (Part 1).

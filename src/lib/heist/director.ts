@@ -42,6 +42,8 @@ export interface DirectorOptions {
 }
 
 export interface Director {
+  /** there are still tries on the lock to be seen, and it is not open yet */
+  readonly checking: boolean;
   /** streamed from the worker, in order, possibly before finish() */
   push(events: RunEvent[]): void;
   /** the worker is done; the total number of checks is now known */
@@ -79,6 +81,9 @@ const SWITCH_MS = 700;
 /** seconds one check takes at 1x: 0.35 s reach + 0.12 s per character + 0.35 s result */
 const baseSec = (len: number) => 0.7 + 0.12 * len;
 const countRight = (right: boolean[]) => right.reduce((n, r) => n + (r ? 1 : 0), 0);
+
+/** what decides where he is and whether he can try the lock */
+const ORDERS: ReadonlySet<RobotCall["kind"]> = new Set<RobotCall["kind"]>(["goto", "connect", "disconnect"]);
 
 const ABORT = Symbol("director-abort");
 
@@ -344,7 +349,7 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
   }
 
   async function playMove(call: RobotCall, i: number) {
-    if (call.kind === "goto") {                        // never left out: he has to get there
+    if (ORDERS.has(call.kind)) {                       // never left out: he has to get there, and to the lock
       setRateNow(1);
       await settle();
       await robot(call);
@@ -429,7 +434,7 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
         if (idx > printedThrough) out.print(e.text, e.k);
       } else if (e.k === "robot") {
         if (e.call.kind === "say" && idx > printedThrough) out.print(e.call.text, "say");
-        if (e.call.kind === "goto") void out.robot(e.call);      // he still has to walk there
+        if (ORDERS.has(e.call.kind)) void out.robot(e.call);     // he still has to walk there
       } else if (e.k === "camera") {
         out.camera(e.view);
       } else if (e.k === "check") {
@@ -466,7 +471,12 @@ export function createDirector(out: DirectorOutputs, opts: DirectorOptions = {})
 
   void loop();
 
+  const tries = (e: RunEvent) => e.k === "check" || e.k === "alarm";
+
   return {
+    get checking() {
+      return !ended && !disposed && !opened && !alarmed && (queue.slice(idx).some(tries) || (!done && queue.some(tries)));
+    },
     push(events: RunEvent[]) {
       if (ended || disposed) return;
       for (const e of events) queue.push(e);
